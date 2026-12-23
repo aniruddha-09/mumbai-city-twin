@@ -1,5 +1,7 @@
+import { STREET } from "../data/home";
 import { PLACES } from "../data/my-life";
 import { SIZE } from "./campus";
+import { HALL, Society } from "./society";
 import { Track, type City } from "../sim/city";
 import { place } from "../sim/scenarios";
 
@@ -16,13 +18,13 @@ export const BRIDGE = { along: 1.33, foot: 0.62, top: 0.36, half: 0.07, height: 
 /** A lane from the nearest road to the footbridge of a station. Most stations have one on each side of the tracks. */
 export type Lane = { hub: string; /** The stop it leads to. Lines that share their platforms share it. */ stop: Stop; x0: number; z0: number; x1: number; z1: number; side: number };
 /** gate is where it meets the footpath, out the direction away from the road. */
-export type Ground = Point & { r: number; gate: Point; out: number };
+export type Ground = Point & { r: number; gate: Point; out: number; /** Has a name board of its own. */ own?: boolean };
 const LANE = 0.13, GROUND = 0.62;
 
 /** Everything about the city that a person on foot runs into: roads to follow, walls, platforms. */
 export class Town {
   readonly tracks: (Track | null)[]; readonly stops: Stop[] = [];
-  readonly lanes: Lane[] = []; /** Open pieces of ground next to a road, by the key of their place. Nothing is built on them. */ readonly grounds = new Map<string, Ground>();
+  readonly lanes: Lane[] = []; /** Open pieces of ground next to a road, by the key of their place. Nothing is built on them. */ readonly grounds = new Map<string, Ground>(); /** The road in BEST Nagar. */ readonly society: Society | null = null;
   private readonly roadsAt = new Map<number, number[]>(); private readonly wallsAt = new Map<number, number[]>(); /** Roads that meet at a junction: the far end, and the road. */ readonly out: [number, number][][];
 
   /** blocks: x, z, width, depth, height, angle, kind for every building. solid lists the ones that are really drawn. */
@@ -47,7 +49,11 @@ export class Town {
       if (!found.length) { const side = 0, foot = this.spot(s, BRIDGE.along, BRIDGE.foot), at = this.nearestRoad(foot.x, foot.z); found.push({ hub: s.hub, stop: s, x0: at.x, z0: at.z, x1: foot.x, z1: foot.z, side }); }
       this.lanes.push(...found);
     }
-    for (const [k, p] of Object.entries(PLACES)) if (p.ground) { const [x, z] = place(p.lon, p.lat); if (this.nearestRoad(x, z).road >= 0) this.grounds.set(k, this.ground(x, z, p.ground === "college" ? SIZE : GROUND)); }
+    const [px, pz] = place(STREET.lon, STREET.lat), road = this.nearestRoad(px, pz); if (road.d < 3) {
+      const [a, b] = city.roads[road.road], home = place(PLACES.goregaon.lon, PLACES.goregaon.lat), far = (i: number) => Math.hypot(n[i * 2] - home[0], n[i * 2 + 1] - home[1]), [i, j] = far(a) > far(b) ? [a, b] : [b, a], from = { x: n[i * 2], z: n[i * 2 + 1] }, dx = n[j * 2] - from.x, dz = n[j * 2 + 1] - from.z;
+      const s = this.society = new Society(from, Math.atan2(dz, dx), dx * (pz - from.z) - dz * (px - from.x) > 0 ? 1 : -1); this.grounds.set("goregaon", { ...s.at(HALL.mid, 0.72), r: 0.42, gate: s.at(HALL.mid, this.half(road.road) + 0.05), out: s.out, own: true });
+    }
+    for (const [k, p] of Object.entries(PLACES)) if (p.ground && p.ground !== "hall") { const [x, z] = place(p.lon, p.lat); if (this.nearestRoad(x, z).road >= 0) this.grounds.set(k, this.ground(x, z, p.ground === "college" ? SIZE : GROUND)); }
     const wall = (i: number) => { const o = i * 7, x = blocks[o] / 100, z = blocks[o + 1] / 100; if (this.onLane(x, z, Math.max(blocks[o + 2], blocks[o + 3]) / 200)) return; const r = Math.hypot(blocks[o + 2], blocks[o + 3]) / 200 + 0.05; for (let a = cell(x - r, 2); a <= cell(x + r, 2); a++) for (let b = cell(z - r, 2); b <= cell(z + r, 2); b++) put(this.wallsAt, key(a, b), i); };
     this.wall = wall; if (solid) this.build(solid); else for (let i = 0; i < blocks.length / 7; i++) wall(i);
   }
@@ -56,7 +62,7 @@ export class Town {
   build(solid: number[]) { solid.forEach(this.wall); }
 
   /** Whether something of this size would stand in the way of a station lane or its bridge. */
-  onLane(x: number, z: number, r: number) { for (const g of this.grounds.values()) if (Math.hypot(x - g.x, z - g.z) < r + g.r) return true; for (const l of this.lanes) if (toLine(x, z, l.x0, l.z0, l.x1, l.z1).d < r + LANE || Math.hypot(x - l.x1, z - l.z1) < r + 0.4) return true; return this.stops.some((s) => { const k = r + 0.12; if (Math.abs(x - s.x) > 2.5 || Math.abs(z - s.z) > 2.5) return false; const [a, b] = this.across(s, x, z); return Math.abs(a) < PLATFORM.long + 0.3 + k && Math.abs(b) < BRIDGE.foot + 0.1 + k; }); }
+  onLane(x: number, z: number, r: number) { if (this.society?.covers(x, z, r)) return true; for (const g of this.grounds.values()) if (Math.hypot(x - g.x, z - g.z) < r + g.r) return true; for (const l of this.lanes) if (toLine(x, z, l.x0, l.z0, l.x1, l.z1).d < r + LANE || Math.hypot(x - l.x1, z - l.z1) < r + 0.4) return true; return this.stops.some((s) => { const k = r + 0.12; if (Math.abs(x - s.x) > 2.5 || Math.abs(z - s.z) > 2.5) return false; const [a, b] = this.across(s, x, z); return Math.abs(a) < PLATFORM.long + 0.3 + k && Math.abs(b) < BRIDGE.foot + 0.1 + k; }); }
   /** Position measured along the track at a stop, and across it. Platform 0 is on the positive side. */
   across(s: Stop, x: number, z: number): [number, number] { const dx = x - s.x, dz = z - s.z, c = Math.cos(s.angle), k = Math.sin(s.angle); return [dx * c + dz * k, dx * k - dz * c]; }
   spot(s: Stop, along: number, side: number): Point { const c = Math.cos(s.angle), k = Math.sin(s.angle); return { x: s.x + c * along + k * side, z: s.z + k * along - c * side }; }
@@ -105,12 +111,10 @@ export class Town {
   }
   /** Moves a point out of any building it is inside. */
   clear(p: Point, r: number) {
-    let hit = false;
+    let hit = false; const s = this.society;
+    if (s && Math.abs(p.x - s.from.x) < 5 && Math.abs(p.z - s.from.z) < 5) for (const o of s.blocks) if (push(p, o.x, o.z, o.w / 2 + r, o.d / 2 + r, o.angle)) hit = true;
     for (const i of this.wallsAt.get(key(cell(p.x, 2), cell(p.z, 2))) ?? []) {
-      const o = i * 7, b = this.blocks, a = b[o + 5] / 1000, c = Math.cos(a), s = Math.sin(a), dx = p.x - b[o] / 100, dz = p.z - b[o + 1] / 100, w = b[o + 2] / 200 + r, d = b[o + 3] / 200 + r;
-      let u = dx * c + dz * s, v = -dx * s + dz * c; if (Math.abs(u) >= w || Math.abs(v) >= d) continue;
-      if (w - Math.abs(u) < d - Math.abs(v)) u = u < 0 ? -w : w; else v = v < 0 ? -d : d;
-      p.x = b[o] / 100 + u * c - v * s; p.z = b[o + 1] / 100 + u * s + v * c; hit = true;
+      const o = i * 7, b = this.blocks; if (push(p, b[o] / 100, b[o + 1] / 100, b[o + 2] / 200 + r, b[o + 3] / 200 + r, b[o + 5] / 1000)) hit = true;
     }
     return hit;
   }
@@ -176,6 +180,11 @@ export class Town {
 
   /** The middle of a platform. */
   platform(s: Stop, side: number, along = 0): Point { const k = PLATFORM.off * (side ? -1 : 1); return { x: s.x + Math.sin(s.angle) * k + Math.cos(s.angle) * along, z: s.z - Math.cos(s.angle) * k + Math.sin(s.angle) * along }; }
+}
+/** Moves a point out of a turned box, the shortest way. */
+function push(p: Point, x: number, z: number, w: number, d: number, angle: number) {
+  const c = Math.cos(angle), s = Math.sin(angle), dx = p.x - x, dz = p.z - z; let u = dx * c + dz * s, v = -dx * s + dz * c; if (Math.abs(u) >= w || Math.abs(v) >= d) return false;
+  if (w - Math.abs(u) < d - Math.abs(v)) u = u < 0 ? -w : w; else v = v < 0 ? -d : d; p.x = x + u * c - v * s; p.z = z + u * s + v * c; return true;
 }
 export const together = (a: Stop, b: Stop) => a.hub === b.hub && Math.hypot(a.x - b.x, a.z - b.z) < 0.15;
 const size = (l: Lane) => Math.hypot(l.x0 - l.x1, l.z0 - l.z1);

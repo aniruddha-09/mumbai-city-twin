@@ -92,7 +92,7 @@ export class Street {
   private gate(p: { x: number; z: number }, name: string, colour: string) {
     const k = this.town.kerb(p.x, p.z), at = this.town.nearestRoad(k.x, k.z), out = Math.atan2(k.z - at.z, k.x - at.x), g = new THREE.Group(), post = build([{ size: [0.016, 0.13, 0.016], at: [-0.13, 0.065, 0], colour }, { size: [0.016, 0.13, 0.016], at: [0.13, 0.065, 0], colour }, { size: [0.29, 0.012, 0.022], at: [0, 0.172, 0], colour }]);
     const sign = twoSided(board([{ text: name, size: 74 }], "#fffefa", "#17181a", 640, 110, colour), 0.27, 0.046); sign.position.y = 0.142; g.add(new THREE.Mesh(post, lit()), sign); const open = [...this.town.grounds.values()].find((o) => Math.hypot(o.gate.x - p.x, o.gate.z - p.z) < 0.02); // on open ground the board stands at the back
-    if (open && open.r > 1) { g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } }); return; } // the college has its own gate
+    if (open && (open.r > 1 || open.own)) { g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } }); return; } // the college has its own gate
     if (open) { g.position.set(open.x + Math.cos(open.out) * (open.r - 0.12), 0, open.z + Math.sin(open.out) * (open.r - 0.12)); g.rotation.y = -open.out - Math.PI / 2; this.gates.add(g); return; }
     g.position.set(k.x + Math.cos(out) * 0.17, 0, k.z + Math.sin(out) * 0.17); g.rotation.y = -out - Math.PI / 2; this.gates.add(g);
   }
@@ -133,7 +133,7 @@ export class Street {
           if (stands.some((t) => Math.hypot(t.x - px, t.z - pz) < 0.24) || Math.hypot(this.game.work.x - px, this.game.work.z - pz) < 0.3 || Math.hypot(this.game.home.x - px, this.game.home.z - pz) < 0.3) continue;
           if (h < 0.42) { if (!free(px, pz)) continue; const face = turn + (s > 0 ? 0 : Math.PI); this.shops.add(px, 0, pz, face); this.awnings.add(px, 0, pz, face, 1, 1, 1, AWNINGS[Math.floor(h * 997) % AWNINGS.length]); o.position.set(px, 0, pz); o.rotation.set(0, -face, 0); o.updateMatrix(); if (signs < 700) { this.signs.setMatrixAt(signs, o.matrix); const c = Math.floor(h * 7919) % 16; this.cells.setXY(signs++, c % 4, 3 - Math.floor(c / 4)); } things.push({ x: px - uz * 0.03 * s, z: pz + ux * 0.03 * s, r: 0.062 }); }
           else if (h > 0.86) { if (free(px, pz)) { this.trees.add(px, 0, pz, h * 40, 0.8 + h * 0.4); things.push({ x: px, z: pz, r: 0.022 }); } }
-          if (i % 5 === 2) { const [lx, lz] = at(d, 0.01); this.lamps.add(lx, 0, lz, turn + (s > 0 ? 0 : Math.PI)); }
+          if (i % 5 === 2) { const [lx, lz] = at(d, 0.01), gate = town.grounds.get("goregaon")?.gate; if (!gate || Math.hypot(gate.x - lx, gate.z - lz) > 0.42) this.lamps.add(lx, 0, lz, turn + (s > 0 ? 0 : Math.PI)); }
         }
       }
     }
