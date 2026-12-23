@@ -54,6 +54,7 @@ export const SIGHTS: Sight[] = [
   s("Sathaye College", "college", 72.8487, 19.0977, 3, 200, "In Vile Parle East."),
   s("Bhavan's College", "college", 72.8385, 19.1247, 3, 250, "In Andheri West, on the same campus as SPIT."),
   s("Ismail Yusuf College", "college", 72.855, 19.1354, 3, 150, "On the hill in Jogeshwari East."),
+  s("VCET", "college", 72.8276, 19.3848, 3, 200, "Engineering college in Vasai West, close to the station."),
   s("Patkar College", "college", 72.8456, 19.1686, 3, 200, "In Goregaon West, a short walk from the station."),
   s("Vivek College", "college", 72.8437, 19.1586, 3, 200, "In Goregaon West, at Siddharth Nagar."),
   s("Thakur College", "college", 72.8726, 19.2062, 3, 250, "In Thakur Village, Kandivali East."),
