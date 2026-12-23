@@ -29,7 +29,7 @@ const REFRESH_EVERY = 900;     // seconds between route updates on a quiet day
 export type Flood = { id: number; x: number; z: number; r: number };
 /** Things that happen on a street or a track and, mostly, end by themselves. */
 export type IncidentKind = "fight" | "accident" | "fire" | "march" | "roadworks" | "breakdown";
-export type Incident = { id: number; kind: IncidentKind; x: number; z: number; road: number; name?: string };
+export type Incident = { id: number; kind: IncidentKind; x: number; z: number; road: number; name?: string; /** The one that breaks down. Without it, the nearest. */ train?: number };
 export type Closures = { stations: number[]; lines: number[]; floods: Flood[]; roads: number[]; incidents: Incident[] };
 export const isOpen = (c: Closures) => c.stations.length + c.lines.length + c.floods.length + c.roads.length + c.incidents.length === 0;
 /** How an incident looks right now. help is the police van, ambulance or fire engine. minutes counts down to the next change. */
@@ -227,7 +227,7 @@ export class Simulation {
     const g = this.graph, l: Live = { ...i, phase: "called", begun: this.time, until: Infinity, path: [], leg: 0, along: 0, roads: i.road >= 0 ? [i.road] : [], train: -1, hop: -1 };
     if (i.kind === "breakdown") {
       let best = Infinity; const p = [0, 0, 0];
-      this.trainLine.forEach((line, t) => { if (this.trainState[t] === PARKED || this.trainHeld[t]) return; this.tracks[line].point(this.trainPos[t], p); const d = Math.hypot(p[0] - i.x, p[1] - i.z); if (d < best) { best = d; l.train = t; l.x = p[0]; l.z = p[1]; } });
+      this.trainLine.forEach((line, t) => { if (this.trainState[t] === PARKED || this.trainHeld[t] || (i.train !== undefined && i.train !== t)) return; this.tracks[line].point(this.trainPos[t], p); const d = Math.hypot(p[0] - i.x, p[1] - i.z); if (d < best) { best = d; l.train = t; l.x = p[0]; l.z = p[1]; } });
       if (l.train < 0) { l.phase = "over"; return l; }
       const t = l.train, d = this.trainDir[t], way = d ? -1 : 1, q = (g.lineBase[this.trainLine[t]] + this.trainStop[t] - (this.trainState[t] === MOVING ? way : 0)) * 2 + d;
       this.trainHeld[t] = 1; l.hop = this.boardEdge[q] >= 0 ? q : -1; l.phase = "working"; l.until = this.time + LASTS.breakdown;
