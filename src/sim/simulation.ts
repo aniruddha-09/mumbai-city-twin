@@ -35,10 +35,16 @@ export const isOpen = (c: Closures) => c.stations.length + c.lines.length + c.fl
 /** How an incident looks right now. help is the police van, ambulance or fire engine. minutes counts down to the next change. */
 export type Scene = { id: number; kind: IncidentKind; phase: "called" | "coming" | "working" | "over"; x: number; z: number; angle: number; minutes: number; age: number; help: [number, number, number] | null; line: number };
 export type Totals = { time: number; travelling: number; stuck: number; detours: number; trip: number; areas: number[] };
+export type Point = { x: number; z: number };
+/** Somewhere a crowd can go. */
+export type Venue = Point & { name: string; crowd: number; /** People stand at least this far from the middle, around the building. */ clear?: number };
+export type Crowd = Point & { name: string; coming: number; inside: number; leaving: number };
+export type Plan = Record<"transit" | "drive", { minutes: number; legs: Leg[] } | null>;
 export type Leg = { mode: "walk" | "ride" | "drive" | "train"; line: number; from: string; to: string; minutes: number; path: number[] };
 
 type Live = Incident & { phase: Scene["phase"]; begun: number; until: number; path: number[]; leg: number; along: number; roads: number[]; train: number; hop: number };
 
+const VENUES = 8;
 const peak = (t: number, from: number, to: number) => { const h = (t / HOUR) % 24; return Math.max(0, Math.min(1, (h - from + 0.7) / 0.7, (to + 0.7 - h) / 0.7)); };
 export const rush = (t: number) => Math.max(peak(t, 8, 11), peak(t, 17.3, 20.7));
 
@@ -53,6 +59,11 @@ export class Simulation {
   readonly detour: Uint8Array;
   readonly since: Float64Array; readonly started: Float64Array;
   private readonly due: Float64Array; private readonly out: Uint8Array; private readonly link: Int32Array; private readonly pace: Float32Array;
+
+  // Visitors: extra people after the first people.count, who only travel when a crowd is called together.
+  private readonly inside: Int16Array; private readonly slot: Int16Array; private readonly venues: (Venue | null)[] = Array(VENUES).fill(null); private readonly visitorRandom = randomFrom(23);
+  /** The node to reach for each destination: first the zones, then the places where a crowd goes. */
+  readonly goalNode: Int32Array;
 
   // Platforms: one queue per platform and direction
   readonly queueCount: Int32Array; private readonly queueHead: Int32Array; private readonly queueTail: Int32Array;
@@ -75,13 +86,15 @@ export class Simulation {
   private readonly random = randomFrom(5);
   private readonly trips: [number, number][] = [];
 
-  constructor(readonly city: City, count = PEOPLE) {
+  constructor(readonly city: City, regulars = PEOPLE, visitors = 0) {
     const g = (this.graph = buildGraph(city)), Q = g.platformLine.length * 2;
-    this.people = makePeople(city, count);
+    const count = regulars + visitors, p = makePeople(city, regulars), more = <T extends Int16Array | Uint8Array | Float64Array>(a: T, fill: number) => { const b = new (a.constructor as new (n: number) => T)(count).fill(fill) as T; b.set(a); return b; };
+    this.people = { count: regulars, home: more(p.home, 0), work: more(p.work, 0), drives: more(p.drives, 0), leave: more(p.leave, Infinity), back: more(p.back, Infinity) };
+    this.inside = new Int16Array(count).fill(-1); this.slot = new Int16Array(count).fill(-1); this.goalNode = new Int32Array(city.zones.length + VENUES); city.zones.forEach((z, i) => { this.goalNode[i] = z[0]; });
     this.tracks = city.lines.map((l) => new Track(l.path));
     this.state = new Uint8Array(count); this.pos = new Float32Array(count); this.at = new Int32Array(count); this.goal = new Int16Array(count);
     this.since = new Float64Array(count); this.detour = new Uint8Array(count); this.started = new Float64Array(count); this.due = Float64Array.from(this.people.leave); this.out = new Uint8Array(count);
-    this.link = new Int32Array(count).fill(-1); this.pace = Float32Array.from({ length: count }, () => 0.88 + this.random() * 0.24);
+    this.link = new Int32Array(count).fill(-1); this.pace = Float32Array.from({ length: count }, (_, i) => 0.88 + (i < regulars ? this.random() : this.visitorRandom()) * 0.24);
 
     this.queueCount = new Int32Array(Q); this.queueHead = new Int32Array(Q).fill(-1); this.queueTail = new Int32Array(Q).fill(-1);
     this.served = new Float32Array(Q); this.crowding = new Float32Array(Q); this.load = new Float32Array(Q); this.boardEdge = new Int32Array(Q).fill(-1);
@@ -159,10 +172,12 @@ export class Simulation {
   private blocked(road: number) { return this.roadShut[road] === FLOODED || this.roadShut[road] === CLOSED; }
 
   private route(z: number) {
-    const g = this.graph, goal = this.city.zones[z][0];
+    const g = this.graph, goal = this.goalNode[z];
     this.paths.run(goal, g.from, g.cost, g.inStart, g.incoming, this.next[z]);
     this.drivePaths.run(goal, g.driveFrom, g.driveCost, g.driveInStart, g.driveIncoming, this.nextDrive[z]);
   }
+
+  private routeVenues() { this.venues.forEach((v, s) => { if (v) this.route(this.city.zones.length + s); }); }
 
   headway(line: number) { const [busy, quiet] = this.city.lines[line].headway; return (quiet + (busy - quiet) * rush(this.time)) * 60; }
 
@@ -203,7 +218,7 @@ export class Simulation {
       const size = this.state[i] === DRIVING ? CAR : SEAT;
       this.roadLoad[r] -= size; this.roadLoad[r ^ 1] += size; this.pos[i] = l - this.pos[i]; this.at[i] = e ^ 1;
     }
-    this.news++; this.urgent = city.zones.length; this.price();
+    this.news++; this.urgent = city.zones.length; this.price(); this.routeVenues();
   }
 
   // ---- Incidents ------------------------------------------------------------------------------------------
@@ -282,7 +297,7 @@ export class Simulation {
     const g = this.graph;
     for (let i = 0; i < this.state.length; i++) {
       if (this.state[i] === IDLE || this.detour[i]) continue;
-      const z = this.goal[i], goal = this.city.zones[z][0], driving = this.state[i] === DRIVING, next = driving ? this.nextDrive[z] : this.next[z];
+      const z = this.goal[i], goal = this.goalNode[z], driving = this.state[i] === DRIVING, next = driving ? this.nextDrive[z] : this.next[z];
       for (let n = this.nodeOf(i), hops = 0; n !== goal && hops < 3000; hops++) {
         const e = next[n]; if (e < 0) break;
         if (driving ? this.blocked(e >> 1) : this.isShut(e)) { this.detour[i] = 1; break; }
@@ -311,6 +326,7 @@ export class Simulation {
     const Z = this.city.zones.length;
     let n = this.urgent > 0 ? 4 : Math.floor((this.steps * Z * STEP) / REFRESH_EVERY) - Math.floor(((this.steps - 1) * Z * STEP) / REFRESH_EVERY);
     while (n-- > 0) { this.route(this.cursor); this.cursor = (this.cursor + 1) % Z; if (this.urgent > 0) this.urgent--; }
+    if (this.steps % 60 === 0) this.routeVenues();
     if (this.live.length) this.moveIncidents();
     this.movePeople();
     this.moveTrains();
@@ -355,6 +371,12 @@ export class Simulation {
   }
 
   private setOff(i: number) {
+    if (i >= this.people.count) {
+      const back = this.out[i] === 1, venue = this.city.zones.length + this.slot[i], from = back ? this.goalNode[venue] : this.city.zones[this.people.home[i]][0];
+      this.goal[i] = back ? this.people.home[i] : venue; this.started[i] = this.since[i] = this.time; this.inside[i] = -1; this.due[i] = Infinity;
+      if (this.people.drives[i]) this.drive(i, from); else this.advance(i, from);
+      return;
+    }
     const p = this.people, home = this.out[i] === 0;
     this.goal[i] = home ? p.work[i] : p.home[i]; this.started[i] = this.time; this.since[i] = this.time;
     const from = this.city.zones[home ? p.home[i] : p.work[i]][0];
@@ -362,6 +384,7 @@ export class Simulation {
   }
 
   private arrive(i: number) {
+    if (i >= this.people.count) { this.state[i] = IDLE; this.detour[i] = 0; this.due[i] = Infinity; this.inside[i] = this.out[i] ? -1 : this.slot[i]; return; }
     const p = this.people, day = Math.floor(this.time / (24 * HOUR)) * 24 * HOUR;
     this.trips.push([this.time, this.time - this.started[i]]);
     this.state[i] = IDLE; this.detour[i] = 0;
@@ -371,7 +394,7 @@ export class Simulation {
 
   private drive(i: number, node: number) {
     const z = this.goal[i];
-    if (node === this.city.zones[z][0]) return this.arrive(i);
+    if (node === this.goalNode[z]) return this.arrive(i);
     const e = this.nextDrive[z][node];
     this.state[i] = DRIVING; this.at[i] = e; this.pos[i] = 0; this.roadLoad[e] += CAR; this.since[i] = this.time;
   }
@@ -381,7 +404,7 @@ export class Simulation {
   /** Someone without a car stands at a node: work out what they do next. */
   private advance(i: number, node: number) {
     const g = this.graph, z = this.goal[i];
-    if (node === this.city.zones[z][0]) return this.arrive(i);
+    if (node === this.goalNode[z]) return this.arrive(i);
     const e = this.next[z][node];
     if (e < 0) return this.pause(i, node, 60);
     switch (g.kind[e]) {
@@ -512,6 +535,7 @@ export class Simulation {
       case QUEUEING: return g.platformBase + (this.at[i] >> 1);
       case ON_TRAIN: { const t = this.at[i]; return g.boardBase + (g.lineBase[this.trainLine[t]] + this.trainStop[t]) * 2 + this.trainDir[t]; }
       case PAUSED: return this.at[i];
+      case IDLE: if (this.inside[i] >= 0) return this.goalNode[this.city.zones.length + this.inside[i]]; // falls through
       default: return this.city.zones[this.out[i] ? this.people.work[i] : this.people.home[i]][0];
     }
   }
@@ -524,8 +548,13 @@ export class Simulation {
       const rank = seen[q]++, a = rank * 2.39996 + q, r = 0.22 + 0.075 * Math.sqrt(rank), h = g.hubBase + g.platformHub[q >> 1];
       xz[i * 2] = g.x[h] + Math.cos(a) * r + (q % 3) * 0.12 - 0.12; xz[i * 2 + 1] = g.z[h] + Math.sin(a) * r; angle[i] = a;
     }
+    const standing = new Int32Array(VENUES);
     for (let i = 0; i < state.length; i++) {
       const s = state[i];
+      if (s === IDLE && this.inside[i] >= 0) {
+        const v = this.venues[this.inside[i]]!, rank = standing[this.inside[i]]++, a = rank * 2.39996, r = Math.sqrt((v.clear ?? 0) ** 2 + 0.004 + rank * 0.0008);
+        kind[i] = PAUSED; xz[i * 2] = v.x + Math.cos(a) * r; xz[i * 2 + 1] = v.z + Math.sin(a) * r; angle[i] = a + Math.PI; continue;
+      }
       if (s === IDLE || s === ON_TRAIN) { kind[i] = 0; continue; }
       kind[i] = s | (this.isStuck(i) ? 16 : 0) | (this.detour[i] ? 32 : 0);
       if (s === QUEUEING) continue;
@@ -546,46 +575,140 @@ export class Simulation {
   /** The rest of someone's trip, following the same routes that the simulation will use. */
   journey(i: number): Leg[] {
     if (this.state[i] === IDLE) return [];
-    const g = this.graph, z = this.goal[i], goal = this.city.zones[z][0], legs: Leg[] = [], here = this.placeOf(i);
-    const push = (mode: Leg["mode"], line: number, seconds: number, points: number[], to: number) => {
+    const g = this.graph, z = this.goal[i], legs: Leg[] = [], push = this.pen(legs, this.placeOf(i));
+    if (this.state[i] === DRIVING) {
+      const e = this.at[i], n = g.driveTo[e]; push("drive", -1, Math.max(0, g.length[(e >> 1) * 4] - this.pos[i]) / this.roadSpeed[e], [g.x[n], g.z[n]], n);
+      this.trace(n, this.goalNode[z], this.nextDrive[z], true, push);
+      return legs;
+    }
+    const n = this.nodeOf(i);
+    if (this.state[i] === WALKING || this.state[i] === RIDING) push(this.state[i] === WALKING ? "walk" : "ride", -1, 0, [g.x[n], g.z[n]], n);
+    this.trace(n, this.goalNode[z], this.next[z], false, push);
+    return this.tidy(legs, n);
+  }
+  private tidy(legs: Leg[], from: number) { if (legs.length) legs[0].from = this.nameOf(from); return legs.filter((leg) => leg.minutes > 0.4 || legs.length === 1); }
+
+  /** Writes steps down as legs, joining steps of the same kind. */
+  private pen(legs: Leg[], here: [number, number]) {
+    return (mode: Leg["mode"], line: number, seconds: number, points: number[], to: number) => {
       const last = legs.at(-1), name = this.nameOf(to);
       if (last && last.mode === mode && last.line === line) { last.path.push(...points); last.minutes += seconds / 60; last.to = name; }
       else legs.push({ mode, line, from: last ? last.to : "", to: name, minutes: seconds / 60, path: [...(last ? last.path.slice(-2) : here), ...points] });
     };
-    if (this.state[i] === DRIVING) {
-      let n = g.driveTo[this.at[i]]; const e0 = this.at[i]; push("drive", -1, Math.max(0, g.length[(e0 >> 1) * 4] - this.pos[i]) / this.roadSpeed[e0], [g.x[n], g.z[n]], n);
-      for (let hops = 0; n !== goal && hops < 2000; hops++) { const e = this.nextDrive[z][n]; if (e < 0) break; n = g.driveTo[e]; push("drive", -1, g.length[(e >> 1) * 4] / this.roadSpeed[e], [g.x[n], g.z[n]], n); }
-      return legs;
+  }
+
+  /** How long one step really takes, unlike cost, which also counts how much people dislike it. */
+  private seconds(e: number) {
+    const g = this.graph, l = g.length[e];
+    switch (g.kind[e]) {
+      case WALK: case HUB: return l / WALK_SPEED;
+      case RIDE: return l / (this.roadSpeed[g.ref[e]] * 0.8);
+      case RAIL: return l / speed(this.city.lines[g.platformLine[g.ref[e] >> 1]].kmh) + DWELL;
+      case GET_ON: return 240;
+      case BOARD: return Math.min(g.cost[e], 3600);
+      default: return 40;
     }
-    let n = this.nodeOf(i), waiting = 0;
-    if (this.state[i] === WALKING || this.state[i] === RIDING) push(this.state[i] === WALKING ? "walk" : "ride", -1, 0, [g.x[n], g.z[n]], n);
+  }
+
+  /** Follows a tree of routes from a node to the goal. False when there is no way. */
+  private trace(n: number, goal: number, next: Int32Array, driving: boolean, push: ReturnType<Simulation["pen"]>) {
+    const g = this.graph; let waiting = 0;
     for (let hops = 0; n !== goal && hops < 3000; hops++) {
-      const e = this.next[z][n]; if (e < 0) break;
-      const to = g.to[e], l = g.length[e];
+      const e = next[n]; if (e < 0) return false;
+      if (driving) { n = g.driveTo[e]; push("drive", -1, g.length[(e >> 1) * 4] / this.roadSpeed[e], [g.x[n], g.z[n]], n); continue; }
+      const to = g.to[e], time = this.seconds(e);
       switch (g.kind[e]) {
-        case WALK: case HUB: push("walk", -1, waiting + l / WALK_SPEED, [g.x[to], g.z[to]], to); waiting = 0; break;
-        case RIDE: push("ride", -1, waiting + l / (this.roadSpeed[g.ref[e]] * 0.8), [g.x[to], g.z[to]], to); waiting = 0; break;
+        case WALK: case HUB: push("walk", -1, waiting + time, [g.x[to], g.z[to]], to); waiting = 0; break;
+        case RIDE: push("ride", -1, waiting + time, [g.x[to], g.z[to]], to); waiting = 0; break;
         case RAIL: {
           const p = g.ref[e] >> 1, line = g.platformLine[p], stops = this.city.lines[line].stops, a = stops[g.platformStop[p]].at, b = stops[g.platformStop[p] + (g.ref[e] & 1 ? -1 : 1)].at, points: number[] = [], out = [0, 0, 0];
           for (let k = 1; k <= 8; k++) { this.tracks[line].point(a + ((b - a) * k) / 8, out); points.push(out[0], out[1]); }
-          push("train", line, waiting + l / speed(this.city.lines[line].kmh) + DWELL, points, to); waiting = 0; break;
+          push("train", line, waiting + time, points, to); waiting = 0; break;
         }
-        default: waiting += g.kind[e] === GET_ON ? 240 : g.kind[e] === BOARD ? Math.min(g.cost[e], 3600) : 40;
+        default: waiting += time;
       }
       n = to;
     }
-    if (legs.length) legs[0].from = this.nameOf(this.nodeOf(i));
-    return legs.filter((leg) => leg.minutes > 0.4 || legs.length === 1);
+    return n === goal;
   }
 
-  /** What it is like within r of a point: people outside, stuck people, and how fast traffic moves compared with an empty road. */
+  // ---- Trips and crowds -----------------------------------------------------------------------------------
+
+  nearestNode(x: number, z: number) { const g = this.graph; let best = Infinity, at = 0; for (let n = 0; n < g.roadCount; n++) { const d = (g.x[n] - x) ** 2 + (g.z[n] - z) ** 2; if (d < best) { best = d; at = n; } } return at; }
+
+  /** The way between two places right now, by train and bus and by car. */
+  plan(from: Point, to: Point): Plan {
+    const g = this.graph, a = this.nearestNode(from.x, from.z), b = this.nearestNode(to.x, to.z);
+    const way = (driving: boolean) => {
+      const legs: Leg[] = [], push = this.pen(legs, [g.x[a], g.z[a]]), next = new Int32Array(driving ? g.roadCount : g.nodes);
+      if (driving) this.drivePaths.run(b, g.driveFrom, g.driveCost, g.driveInStart, g.driveIncoming, next); else this.paths.run(b, g.from, g.cost, g.inStart, g.incoming, next);
+      if (!this.trace(a, b, next, driving, push)) return null;
+      return { minutes: legs.reduce((n, l) => n + l.minutes, 0), legs: this.tidy(legs, a) };
+    };
+    return { transit: way(false), drive: way(true) };
+  }
+
+  /** Minutes to a place by train and bus from every road, right now. */
+  reach(to: Point) {
+    const g = this.graph, goal = this.nearestNode(to.x, to.z), next = new Int32Array(g.nodes), time = new Float64Array(g.nodes).fill(-1), stack: number[] = [];
+    this.paths.run(goal, g.from, g.cost, g.inStart, g.incoming, next); time[goal] = 0;
+    for (let s = 0; s < g.roadCount; s++) {
+      let n = s; while (time[n] < 0 && next[n] >= 0) { stack.push(n); n = g.to[next[n]]; }
+      let t = time[n] < 0 ? Infinity : time[n];
+      while (stack.length) { n = stack.pop()!; t += this.seconds(next[n]); time[n] = t; }
+    }
+    return Float32Array.from(this.city.roads, ([a, b]) => (time[a] + time[b]) / 120);
+  }
+
+  /** Calls a crowd to a place, or sends the one that is there home. False when too much is going on already. */
+  gather(v: Venue, way: "in" | "out") {
+    const node = this.nearestNode(v.x, v.z), Z = this.city.zones.length, first = this.people.count, all = this.state.length;
+    let s = this.venues.findIndex((o) => o && o.name === v.name); if (s < 0) s = this.venues.findIndex((o) => !o); if (s < 0) return false;
+    const free: number[] = [], there: number[] = [];
+    for (let i = first; i < all && free.length < v.crowd; i++) if (this.state[i] === IDLE && this.inside[i] < 0 && this.due[i] === Infinity) free.push(i);
+    for (let i = first; i < all; i++) if (this.inside[i] === s) there.push(i);
+    if (way === "in" || !there.length) if (!free.length) return false;
+    this.venues[s] = { ...v }; this.goalNode[Z + s] = node; this.next[Z + s] ??= new Int32Array(this.graph.nodes); this.nextDrive[Z + s] ??= new Int32Array(this.graph.roadCount); this.route(Z + s);
+    const cast = way === "in" || !there.length ? free : [];
+    if (cast.length) {
+      // People come from all over the city, more of them from nearby.
+      const g = this.graph; let sum = 0; const sums = this.city.zones.map((z) => (sum += z[0] === node ? 0 : z[2] * Math.exp(-Math.hypot(g.x[z[0]] - v.x, g.z[z[0]] - v.z) / 110)));
+      for (const i of cast) { const r = this.visitorRandom() * sum; this.people.home[i] = Math.max(0, sums.findIndex((x) => x > r)); this.people.drives[i] = this.visitorRandom() < 0.1 ? 1 : 0; this.slot[i] = s; }
+    }
+    if (way === "in") for (const i of cast) { this.out[i] = 0; this.due[i] = this.time + this.visitorRandom() * 35 * 60; }
+    else {
+      // Anyone who has not left home yet stays there.
+      for (let i = first; i < all; i++) if (this.slot[i] === s && this.state[i] === IDLE && this.out[i] === 0 && this.inside[i] < 0 && this.due[i] < Infinity && !cast.includes(i)) this.due[i] = Infinity;
+      for (const i of there.length ? there : cast) { this.inside[i] = s; this.out[i] = 1; this.due[i] = this.time + this.visitorRandom() * 10 * 60; }
+    }
+    return true;
+  }
+
+  crowds(): Crowd[] {
+    const out: (Crowd | null)[] = this.venues.map((v) => v && { name: v.name, x: v.x, z: v.z, coming: 0, inside: 0, leaving: 0 });
+    for (let i = this.people.count; i < this.state.length; i++) {
+      const c = out[this.slot[i]]; if (!c || (this.state[i] === IDLE && this.due[i] === Infinity && this.inside[i] < 0)) continue;
+      if (this.out[i]) c.leaving++; else if (this.inside[i] >= 0) c.inside++; else c.coming++;
+    }
+    out.forEach((c, s) => { if (c && !c.coming && !c.inside && !c.leaving) { this.venues[s] = null; out[s] = null; } });
+    return out.filter((c) => c !== null);
+  }
+
+  /** Where someone's trip starts and ends, in words. */
+  ends(i: number): [string, string] {
+    const p = this.people, name = (z: number) => this.city.zones[z][4] ?? this.city.wards[this.city.zones[z][1]].name;
+    if (i >= p.count) { const there = this.venues[this.slot[i]]?.name ?? "", home = name(p.home[i]); return this.out[i] ? [there, home] : [home, there]; }
+    return this.goal[i] === p.work[i] ? [name(p.home[i]), name(p.work[i])] : [name(p.work[i]), name(p.home[i])];
+  }
+
+  /** What it is like within r of a point: people outside, stuck people, and how fast traffic moves compared with an empty road, counted mostly where the vehicles are. */
   around(x: number, z: number, r: number) {
     const g = this.graph; let people = 0, stuck = 0, detours = 0, fast = 0, weight = 0;
     for (let i = 0; i < this.state.length; i++) {
       if (this.state[i] === IDLE) continue; const [px, pz] = this.placeOf(i); if (Math.hypot(px - x, pz - z) > r) continue;
       people++; detours += this.detour[i]; if (this.isStuck(i)) stuck++;
     }
-    this.city.roads.forEach(([a, b, free], k) => { if (nearSegment(x, z, g.x[a], g.z[a], g.x[b], g.z[b]) > r) return; for (const e of [k * 2, k * 2 + 1]) { const w = this.roadLength(k); fast += (this.roadSpeed[e] / speed(free)) * w; weight += w; } });
+    this.city.roads.forEach(([a, b, free], k) => { if (nearSegment(x, z, g.x[a], g.z[a], g.x[b], g.z[b]) > r) return; for (const e of [k * 2, k * 2 + 1]) { const w = this.roadLength(k) * 0.1 + this.roadLoad[e]; fast += (this.roadSpeed[e] / speed(free)) * w; weight += w; } });
     return { people, stuck, detours, flow: weight ? fast / weight : 1 };
   }
 
