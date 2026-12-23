@@ -15,6 +15,7 @@ const MOVING = 0, AT_STOP = 1, PARKED = 2;
 export const STUCK_AFTER = 12 * 60;
 /** Minutes until help sets off, and minutes it needs once there. */
 const HELP: Partial<Record<IncidentKind, [call: number, work: number]>> = { fight: [4, 9], accident: [5, 18], fire: [2, 35] };
+const CREW_WORK = 9 * 60; // to restart a train or move a march along
 const LASTS = { breakdown: 35 * 60, march: 2 }; // seconds for a breakdown, km/h for a march
 const MARCH_LENGTH = 22;
 const TRAIN_GAP = 4;           // trains keep 400 m apart
@@ -29,7 +30,7 @@ const REFRESH_EVERY = 900;     // seconds between route updates on a quiet day
 export type Flood = { id: number; x: number; z: number; r: number };
 /** Things that happen on a street or a track and, mostly, end by themselves. */
 export type IncidentKind = "fight" | "accident" | "fire" | "march" | "roadworks" | "breakdown";
-export type Incident = { id: number; kind: IncidentKind; x: number; z: number; road: number; name?: string };
+export type Incident = { id: number; kind: IncidentKind; x: number; z: number; road: number; name?: string; /** Nobody comes to help until dispatch() is called. */ wait?: boolean };
 export type Closures = { stations: number[]; lines: number[]; floods: Flood[]; roads: number[]; incidents: Incident[] };
 export const isOpen = (c: Closures) => c.stations.length + c.lines.length + c.floods.length + c.roads.length + c.incidents.length === 0;
 /** How an incident looks right now. help is the police van, ambulance or fire engine. minutes counts down to the next change. */
@@ -65,6 +66,11 @@ export class Simulation {
   /** The node to reach for each destination: first the zones, then the places where a crowd goes. */
   readonly goalNode: Int32Array;
 
+  /** 1 for people who were picked up at a station by an extra bus. */
+  private readonly onBus: Uint8Array;
+  /** Extra trains run on a line until this time. */
+  readonly boost: Float64Array; private readonly spareFrom: number;
+
   // Platforms: one queue per platform and direction
   readonly queueCount: Int32Array; private readonly queueHead: Int32Array; private readonly queueTail: Int32Array;
   private readonly served: Float32Array; private readonly crowding: Float32Array; private readonly boardEdge: Int32Array; private readonly load: Float32Array;
@@ -86,7 +92,7 @@ export class Simulation {
   private readonly random = randomFrom(5);
   private readonly trips: [number, number][] = [];
 
-  constructor(readonly city: City, regulars = PEOPLE, visitors = 0) {
+  constructor(readonly city: City, regulars = PEOPLE, visitors = 0, reserves = 0) {
     const g = (this.graph = buildGraph(city)), Q = g.platformLine.length * 2;
     const count = regulars + visitors, p = makePeople(city, regulars), more = <T extends Int16Array | Uint8Array | Float64Array>(a: T, fill: number) => { const b = new (a.constructor as new (n: number) => T)(count).fill(fill) as T; b.set(a); return b; };
     this.people = { count: regulars, home: more(p.home, 0), work: more(p.work, 0), drives: more(p.drives, 0), leave: more(p.leave, Infinity), back: more(p.back, Infinity) };
@@ -107,7 +113,9 @@ export class Simulation {
       const n = Math.ceil(round / (line.headway[0] * 60)) + 3;
       for (let i = 0; i < n; i++) fleet.push([l, i % 2]);
     });
-    const T = fleet.length;
+    // Spare trains on the suburban lines, which only run when extra trains are asked for.
+    const regularTrains = fleet.length; city.lines.forEach((line, l) => { if (line.kind === "local") for (let i = 0; i < reserves; i++) fleet.push([l, i % 2]); });
+    const T = fleet.length; this.spareFrom = regularTrains; this.boost = new Float64Array(city.lines.length); this.onBus = new Uint8Array(count);
     this.trainLine = Int32Array.from(fleet, (f) => f[0]); this.trainDir = Uint8Array.from(fleet, (f) => f[1]);
     this.trainPos = Float32Array.from(fleet, ([l, d]) => (d ? city.lines[l].stops.at(-1)!.at : city.lines[l].stops[0].at));
     this.trainStop = Int32Array.from(fleet, ([l, d]) => (d ? city.lines[l].stops.length - 1 : 0));
@@ -179,7 +187,7 @@ export class Simulation {
 
   private routeVenues() { this.venues.forEach((v, s) => { if (v) this.route(this.city.zones.length + s); }); }
 
-  headway(line: number) { const [busy, quiet] = this.city.lines[line].headway; return (quiet + (busy - quiet) * rush(this.time)) * 60; }
+  headway(line: number) { const [busy, quiet] = this.city.lines[line].headway; return (quiet + (busy - quiet) * rush(this.time)) * (this.boost[line] > this.time ? 30 : 60); }
 
   // ---- Closing and opening ----------------------------------------------------------------------------
 
@@ -215,7 +223,7 @@ export class Simulation {
       if (this.state[i] !== DRIVING && this.state[i] !== RIDING) continue;
       const e = this.at[i], r = this.state[i] === DRIVING ? e : g.ref[e]; if (!this.blocked(r >> 1)) continue;
       const l = g.length[(r >> 1) * 4]; if (this.pos[i] > l * 0.5) continue;
-      const size = this.state[i] === DRIVING ? CAR : SEAT;
+      const size = this.state[i] === DRIVING ? this.size(i) : SEAT;
       this.roadLoad[r] -= size; this.roadLoad[r ^ 1] += size; this.pos[i] = l - this.pos[i]; this.at[i] = e ^ 1;
     }
     this.news++; this.urgent = city.zones.length; this.price(); this.routeVenues();
@@ -230,7 +238,7 @@ export class Simulation {
       this.trainLine.forEach((line, t) => { if (this.trainState[t] === PARKED || this.trainHeld[t]) return; this.tracks[line].point(this.trainPos[t], p); const d = Math.hypot(p[0] - i.x, p[1] - i.z); if (d < best) { best = d; l.train = t; l.x = p[0]; l.z = p[1]; } });
       if (l.train < 0) { l.phase = "over"; return l; }
       const t = l.train, d = this.trainDir[t], way = d ? -1 : 1, q = (g.lineBase[this.trainLine[t]] + this.trainStop[t] - (this.trainState[t] === MOVING ? way : 0)) * 2 + d;
-      this.trainHeld[t] = 1; l.hop = this.boardEdge[q] >= 0 ? q : -1; l.phase = "working"; l.until = this.time + LASTS.breakdown;
+      this.trainHeld[t] = 1; l.hop = this.boardEdge[q] >= 0 ? q : -1; l.phase = "working"; l.until = this.time + LASTS.breakdown * (i.wait ? 2 : 1);
     } else if (i.kind === "march") {
       // A march keeps going as straight as the streets allow.
       let longest = 0;
@@ -246,7 +254,7 @@ export class Simulation {
       }
       l.phase = "working"; l.roads = l.path.slice(0, 2).map((x) => x >> 1);
       const from = g.driveFrom[l.path[0]]; l.along = Math.min(this.roadLength(i.road), Math.hypot(g.x[from] - i.x, g.z[from] - i.z));
-    } else if (HELP[i.kind]) l.until = this.time + HELP[i.kind]![0] * 60;
+    } else if (HELP[i.kind]) l.until = i.wait ? Infinity : this.time + HELP[i.kind]![0] * 60;
     else l.phase = "working";
     return l;
   }
@@ -272,6 +280,7 @@ export class Simulation {
         while (l.leg < l.path.length) { const e = l.path[l.leg]; l.along += this.helpSpeed(e) * STEP; if (l.along < this.roadLength(e >> 1)) break; l.along = 0; l.leg++; }
         if (l.leg >= l.path.length) { l.phase = "working"; l.until = this.time + HELP[l.kind]![1] * 60; }
       } else if (l.kind === "march") {
+        if (this.time >= l.until) { l.phase = "over"; changed = true; continue; }
         l.along += speed(LASTS.march) * STEP;
         if (l.along >= this.roadLength(l.path[l.leg] >> 1)) { l.along = 0; l.leg++; l.roads = l.path.slice(l.leg, l.leg + 2).map((x) => x >> 1); changed = true; if (l.leg >= l.path.length) { l.phase = "over"; l.leg = l.path.length - 1; } }
       } else if (l.phase === "working" && this.time >= l.until) { l.phase = "over"; if (l.train >= 0) this.trainHeld[l.train] = 0; changed = true; }
@@ -362,7 +371,7 @@ export class Simulation {
         case DRIVING: {
           const e = at[i];
           pos[i] += this.roadSpeed[e] * pace[i] * STEP;
-          if (pos[i] >= g.length[(e >> 1) * 4]) { this.roadLoad[e] -= CAR; this.drive(i, g.driveTo[e]); }
+          if (pos[i] >= g.length[(e >> 1) * 4]) { this.roadLoad[e] -= this.size(i); this.drive(i, g.driveTo[e]); }
           break;
         }
         case PAUSED: if (time >= due[i]) this.advance(i, at[i]); break;
@@ -384,6 +393,7 @@ export class Simulation {
   }
 
   private arrive(i: number) {
+    this.onBus[i] = 0;
     if (i >= this.people.count) { this.state[i] = IDLE; this.detour[i] = 0; this.due[i] = Infinity; this.inside[i] = this.out[i] ? -1 : this.slot[i]; return; }
     const p = this.people, day = Math.floor(this.time / (24 * HOUR)) * 24 * HOUR;
     this.trips.push([this.time, this.time - this.started[i]]);
@@ -392,11 +402,34 @@ export class Simulation {
     else { this.out[i] = 0; const morning = day + p.leave[i]; this.due[i] = morning > this.time ? morning : morning + 24 * HOUR; }
   }
 
+  /** Room that someone takes up on the road. */
+  private size(i: number) { return this.onBus[i] ? SEAT : CAR; }
+
+  /** Extra buses pick up the people who have waited longest at a station and drive them all the way. Returns how many got on. */
+  sendBuses(station: number, seats: number) {
+    const g = this.graph, waiting: number[] = [], node = this.nearestNode(this.city.stations[station].x, this.city.stations[station].z);
+    for (let q = 0; q < this.queueCount.length; q++) if (g.platformHub[q >> 1] === station) for (let i = this.queueHead[q]; i >= 0; i = this.link[i]) waiting.push(i);
+    const lucky = new Set(waiting.sort((a, b) => this.since[a] - this.since[b]).slice(0, seats));
+    for (let q = 0; q < this.queueCount.length; q++) {
+      if (g.platformHub[q >> 1] !== station) continue; let i = this.queueHead[q]; this.queueHead[q] = this.queueTail[q] = -1; this.queueCount[q] = 0;
+      while (i >= 0) { const after = this.link[i]; this.link[i] = -1; if (!lucky.has(i)) { if (this.queueTail[q] < 0) this.queueHead[q] = i; else this.link[this.queueTail[q]] = i; this.queueTail[q] = i; this.queueCount[q]++; } i = after; }
+    }
+    for (const i of lucky) { this.onBus[i] = 1; this.drive(i, node); }
+    return lucky.size;
+  }
+
+  /** Sends a crew to something that is waiting for one. */
+  dispatch(id: number) {
+    const l = this.live.find((x) => x.id === id); if (!l || l.phase === "over") return false;
+    if (HELP[l.kind]) { if (l.phase !== "called") return false; this.sendHelp(l); } else l.until = Math.min(l.until, this.time + CREW_WORK);
+    return true;
+  }
+
   private drive(i: number, node: number) {
     const z = this.goal[i];
     if (node === this.goalNode[z]) return this.arrive(i);
     const e = this.nextDrive[z][node];
-    this.state[i] = DRIVING; this.at[i] = e; this.pos[i] = 0; this.roadLoad[e] += CAR; this.since[i] = this.time;
+    this.state[i] = DRIVING; this.at[i] = e; this.pos[i] = 0; this.roadLoad[e] += this.size(i); this.since[i] = this.time;
   }
 
   private pause(i: number, node: number, seconds: number) { this.state[i] = PAUSED; this.at[i] = node; this.due[i] = this.time + seconds; this.since[i] = this.time; }
@@ -453,7 +486,7 @@ export class Simulation {
       if (this.trainHeld[t]) { if (this.trainState[t] === AT_STOP) { if (this.trainLoad[t]) this.exchange(t); } else if (this.trainLoad[t] && this.time - this.trainMoved[t] > CLIMB_DOWN) this.climbDown(t); continue; }
       const l = this.trainLine[t], d = this.trainDir[t], stops = this.city.lines[l].stops, way = d ? -1 : 1;
       if (this.trainState[t] === PARKED) {
-        if (night || this.lineShut[l] || this.time - this.lastDepart[l * 2 + d] < this.headway(l)) continue;
+        if ((t >= this.spareFrom && this.boost[l] <= this.time) || night || this.lineShut[l] || this.time - this.lastDepart[l * 2 + d] < this.headway(l)) continue;
         this.lastDepart[l * 2 + d] = this.time; this.trainState[t] = AT_STOP; this.trainUntil[t] = this.time + DWELL; this.trainMoved[t] = this.time;
         this.exchange(t); continue;
       }
@@ -556,7 +589,7 @@ export class Simulation {
         kind[i] = PAUSED; xz[i * 2] = v.x + Math.cos(a) * r; xz[i * 2 + 1] = v.z + Math.sin(a) * r; angle[i] = a + Math.PI; continue;
       }
       if (s === IDLE || s === ON_TRAIN) { kind[i] = 0; continue; }
-      kind[i] = s | (this.isStuck(i) ? 16 : 0) | (this.detour[i] ? 32 : 0);
+      kind[i] = (this.onBus[i] ? RIDING : s) | (this.isStuck(i) ? 16 : 0) | (this.detour[i] ? 32 : 0);
       if (s === QUEUEING) continue;
       let a: number, b: number, side: number;
       if (s === PAUSED) { const n = at[i], turn = i * 2.39996; xz[i * 2] = g.x[n] + Math.cos(turn) * 0.16; xz[i * 2 + 1] = g.z[n] + Math.sin(turn) * 0.16; angle[i] = turn; continue; }

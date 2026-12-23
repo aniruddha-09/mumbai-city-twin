@@ -10,7 +10,7 @@ const floods: [string, number, number, number][] = [
 ];
 
 /** A road close to a place, for things that happen on a street. */
-function street(city: City, lon: number, lat: number, big = false) {
+export function street(city: City, lon: number, lat: number, big = false) {
   const [x, z] = place(lon, lat), n = city.roadNodes; let road = 0, best = Infinity, at = [x, z];
   city.roads.forEach(([a, b, , lanes], i) => { if (big && lanes < 4) return; const mx = (n[a * 2] + n[b * 2]) / 2, mz = (n[a * 2 + 1] + n[b * 2 + 1]) / 2, d = Math.hypot(mx - x, mz - z); if (d < best) { best = d; road = i; at = [mx, mz]; } });
   return { road, x: at[0], z: at[1] };
