@@ -1,0 +1,183 @@
+import { Track, type City } from "../sim/city";
+
+export type Point = { x: number; z: number };
+/** A named place that someone can start from or go to. */
+export type Spot = Point & { name: string };
+/** One stop of a suburban line. side 0 is the platform for trains that run up the line, side 1 the one for trains back. */
+export type Stop = { line: number; index: number; hub: string; at: number; x: number; z: number; angle: number };
+
+/** How far a platform is from the middle of the tracks, and half of its width and length. */
+export const PLATFORM = { off: 0.215, half: 0.085, long: 1.2, height: 0.024 };
+/** The footbridge at the end of the platforms: where it is along the track, where its stairs start and end, half its width, its height. */
+export const BRIDGE = { along: 1.33, foot: 0.62, top: 0.36, half: 0.07, height: 0.2 };
+/** A lane from the nearest road to the footbridge of a station. Most stations have one on each side of the tracks. */
+export type Lane = { hub: string; /** The stop it leads to. Lines that share their platforms share it. */ stop: Stop; x0: number; z0: number; x1: number; z1: number; side: number };
+const LANE = 0.13;
+
+/** Everything about the city that a person on foot runs into: roads to follow, walls, platforms. */
+export class Town {
+  readonly tracks: (Track | null)[]; readonly stops: Stop[] = [];
+  readonly lanes: Lane[] = [];
+  private readonly roadsAt = new Map<number, number[]>(); private readonly wallsAt = new Map<number, number[]>(); /** Roads that meet at a junction: the far end, and the road. */ readonly out: [number, number][][];
+
+  /** blocks: x, z, width, depth, height, angle, kind for every building. solid lists the ones that are really drawn. */
+  constructor(readonly city: City, private readonly blocks: Int16Array, solid?: number[]) {
+    this.tracks = city.lines.map((l) => (l.kind === "local" ? new Track(l.path) : null));
+    const p = [0, 0, 0];
+    city.lines.forEach((l, line) => { const t = this.tracks[line]; if (t) l.stops.forEach((s, index) => { t.point(s.at, p); this.stops.push({ line, index, hub: s.hub, at: s.at, x: p[0], z: p[1], angle: p[2] }); }); });
+    const n = city.roadNodes, put = (m: Map<number, number[]>, k: number, v: number) => { const a = m.get(k); if (a) a.push(v); else m.set(k, [v]); };
+    this.out = Array.from({ length: n.length / 2 }, () => []);
+    city.roads.forEach(([a, b], r) => {
+      this.out[a].push([b, r]); this.out[b].push([a, r]);
+      const x0 = cell(Math.min(n[a * 2], n[b * 2]) - 1, 4), x1 = cell(Math.max(n[a * 2], n[b * 2]) + 1, 4), z0 = cell(Math.min(n[a * 2 + 1], n[b * 2 + 1]) - 1, 4), z1 = cell(Math.max(n[a * 2 + 1], n[b * 2 + 1]) + 1, 4);
+      for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) put(this.roadsAt, key(x, z), r);
+    });
+    for (const s of this.stops) {
+      if (this.lanes.some((l) => together(l.stop, s))) continue; const found: Lane[] = [];
+      for (const side of [0, 1]) {
+        const foot = this.spot(s, BRIDGE.along, BRIDGE.foot * (side ? -1 : 1)); let best = 7, at: Point | null = null;
+        for (const r of this.roadsNear(foot.x, foot.z, 7)) { const [a, b] = city.roads[r], l = Math.hypot(n[a * 2] - n[b * 2], n[a * 2 + 1] - n[b * 2 + 1]), k = Math.max(1, Math.ceil(l / 0.25)); for (let i = 0; i <= k; i++) { const q = { x: n[a * 2] + ((n[b * 2] - n[a * 2]) * i) / k, z: n[a * 2 + 1] + ((n[b * 2 + 1] - n[a * 2 + 1]) * i) / k }, d = Math.hypot(q.x - foot.x, q.z - foot.z); if (d < best && this.across(s, q.x, q.z)[1] * (side ? -1 : 1) > 0.45) { best = d; at = q; } } }
+        if (at) found.push({ hub: s.hub, stop: s, x0: at.x, z0: at.z, x1: foot.x, z1: foot.z, side });
+      }
+      if (!found.length) { const side = 0, foot = this.spot(s, BRIDGE.along, BRIDGE.foot), at = this.nearestRoad(foot.x, foot.z); found.push({ hub: s.hub, stop: s, x0: at.x, z0: at.z, x1: foot.x, z1: foot.z, side }); }
+      this.lanes.push(...found);
+    }
+    const wall = (i: number) => { const o = i * 7, x = blocks[o] / 100, z = blocks[o + 1] / 100; if (this.onLane(x, z, Math.max(blocks[o + 2], blocks[o + 3]) / 200)) return; const r = Math.hypot(blocks[o + 2], blocks[o + 3]) / 200 + 0.05; for (let a = cell(x - r, 2); a <= cell(x + r, 2); a++) for (let b = cell(z - r, 2); b <= cell(z + r, 2); b++) put(this.wallsAt, key(a, b), i); };
+    this.wall = wall; if (solid) this.build(solid); else for (let i = 0; i < blocks.length / 7; i++) wall(i);
+  }
+  private readonly wall: (i: number) => void;
+  /** Adds walls, when it is only known later which buildings are drawn. */
+  build(solid: number[]) { solid.forEach(this.wall); }
+
+  /** Whether something of this size would stand in the way of a station lane or its bridge. */
+  onLane(x: number, z: number, r: number) { for (const l of this.lanes) if (toLine(x, z, l.x0, l.z0, l.x1, l.z1).d < r + LANE || Math.hypot(x - l.x1, z - l.z1) < r + 0.4) return true; return this.stops.some((s) => { const k = r + 0.12; if (Math.abs(x - s.x) > 2.5 || Math.abs(z - s.z) > 2.5) return false; const [a, b] = this.across(s, x, z); return Math.abs(a) < PLATFORM.long + 0.3 + k && Math.abs(b) < BRIDGE.foot + 0.1 + k; }); }
+  /** Position measured along the track at a stop, and across it. Platform 0 is on the positive side. */
+  across(s: Stop, x: number, z: number): [number, number] { const dx = x - s.x, dz = z - s.z, c = Math.cos(s.angle), k = Math.sin(s.angle); return [dx * c + dz * k, dx * k - dz * c]; }
+  spot(s: Stop, along: number, side: number): Point { const c = Math.cos(s.angle), k = Math.sin(s.angle); return { x: s.x + c * along + k * side, z: s.z + k * along - c * side }; }
+
+  roadsNear(x: number, z: number, reach: number) {
+    const out = new Set<number>();
+    for (let a = cell(x - reach, 4); a <= cell(x + reach, 4); a++) for (let b = cell(z - reach, 4); b <= cell(z + reach, 4); b++) for (const r of this.roadsAt.get(key(a, b)) ?? []) out.add(r);
+    return [...out];
+  }
+  /** The nearest point on any road, how far along that road it is (0 to 1), and how far away. */
+  nearestRoad(x: number, z: number) {
+    const n = this.city.roadNodes; let best = { x, z, road: -1, t: 0, d: Infinity };
+    for (const reach of [1, 6, 20, 60]) {
+      for (const r of this.roadsNear(x, z, reach)) {
+        const [a, b] = this.city.roads[r], ax = n[a * 2], az = n[a * 2 + 1], dx = n[b * 2] - ax, dz = n[b * 2 + 1] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))), px = ax + dx * t, pz = az + dz * t, d = Math.hypot(px - x, pz - z);
+        if (d < best.d) best = { x: px, z: pz, road: r, t, d };
+      }
+      if (best.d < reach) break;
+    }
+    return best;
+  }
+  /** Half the width of a road, footpaths not included. */
+  half(road: number) { return 0.05 + this.city.roads[road][3] * 0.05; }
+  /** A place on the footpath closest to a point. */
+  kerb(x: number, z: number, along = 0): Point & { angle: number } {
+    const at = this.nearestRoad(x, z), [a, b] = this.city.roads[at.road], n = this.city.roadNodes, dx = n[b * 2] - n[a * 2], dz = n[b * 2 + 1] - n[a * 2 + 1], l = Math.hypot(dx, dz) || 1;
+    const side = (x - at.x) * -dz + (z - at.z) * dx >= 0 ? 1 : -1, off = this.half(at.road) + 0.04, go = at.t + along / l < 0 || at.t + along / l > 1 ? -along : along, t = Math.max(0, Math.min(1, at.t + go / l)); // turns round at the end of the road
+    return { x: n[a * 2] + dx * t - (dz / l) * off * side, z: n[a * 2 + 1] + dz * t + (dx / l) * off * side, angle: Math.atan2(dz, dx) };
+  }
+
+  /** One step on foot. Walls stop it, or make it slide along them. */
+  slide(from: Point, to: Point, r: number): Point {
+    const p = { ...to }; if (!this.clear(p, r) || !this.clear(p, r) || !this.clear(p, r)) return p;
+    return this.clear({ ...from }, r * 0.5) ? p : from;
+  }
+  /** Moves a point out of any building it is inside. */
+  clear(p: Point, r: number) {
+    let hit = false;
+    for (const i of this.wallsAt.get(key(cell(p.x, 2), cell(p.z, 2))) ?? []) {
+      const o = i * 7, b = this.blocks, a = b[o + 5] / 1000, c = Math.cos(a), s = Math.sin(a), dx = p.x - b[o] / 100, dz = p.z - b[o + 1] / 100, w = b[o + 2] / 200 + r, d = b[o + 3] / 200 + r;
+      let u = dx * c + dz * s, v = -dx * s + dz * c; if (Math.abs(u) >= w || Math.abs(v) >= d) continue;
+      if (w - Math.abs(u) < d - Math.abs(v)) u = u < 0 ? -w : w; else v = v < 0 ? -d : d;
+      p.x = b[o] / 100 + u * c - v * s; p.z = b[o + 1] / 100 + u * s + v * c; hit = true;
+    }
+    return hit;
+  }
+
+  /** Shortest way along the roads as a flat [x, z, …] path with the road used for each piece. Closed roads are left out if there is another way. */
+  route(from: Point, to: Point, avoid: (road: number) => boolean = () => false): { path: number[]; roads: number[]; length: number } {
+    const n = this.city.roadNodes, a = this.nearestRoad(from.x, from.z), b = this.nearestRoad(to.x, to.z), straight = { path: [from.x, from.z, to.x, to.z], roads: [a.road], length: Math.hypot(from.x - to.x, from.z - to.z) };
+    if (a.road === b.road) return { path: [a.x, a.z, b.x, b.z], roads: [a.road], length: Math.hypot(a.x - b.x, a.z - b.z) };
+    if (a.road < 0 || b.road < 0) return straight;
+    const cost = new Float64Array(this.out.length).fill(Infinity), via = new Int32Array(this.out.length).fill(-1), back = new Int32Array(this.out.length).fill(-1), heap: [number, number][] = [];
+    const push = (c: number, node: number) => { let i = heap.push([c, node]) - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+    const pop = () => { const top = heap[0], end = heap.pop()!; if (heap.length) { heap[0] = end; let i = 0; for (;;) { let k = i * 2 + 1; if (k >= heap.length) break; if (k + 1 < heap.length && heap[k + 1][0] < heap[k][0]) k++; if (heap[i][0] <= heap[k][0]) break; [heap[k], heap[i]] = [heap[i], heap[k]]; i = k; } } return top; };
+    const long = (r: number) => { const [p, q] = this.city.roads[r]; return Math.hypot(n[p * 2] - n[q * 2], n[p * 2 + 1] - n[q * 2 + 1]); }, price = (r: number) => (avoid(r) ? 400 : 1);
+    const [a0, a1] = this.city.roads[a.road], [b0, b1] = this.city.roads[b.road], la = long(a.road) * price(a.road), lb = long(b.road) * price(b.road);
+    cost[a0] = la * a.t; cost[a1] = la * (1 - a.t); push(cost[a0], a0); push(cost[a1], a1);
+    let best = Infinity, end = -1;
+    while (heap.length) {
+      const [c, node] = pop(); if (c > cost[node]) continue; if (c >= best) break;
+      if (node === b0 && c + lb * b.t < best) { best = c + lb * b.t; end = node; } if (node === b1 && c + lb * (1 - b.t) < best) { best = c + lb * (1 - b.t); end = node; }
+      for (const [next, r] of this.out[node]) { const d = c + long(r) * price(r); if (d < cost[next]) { cost[next] = d; via[next] = r; back[next] = node; push(d, next); } }
+    }
+    if (end < 0) return straight;
+    const nodes: number[] = [], roads: number[] = [b.road]; for (let k = end; k >= 0; k = back[k]) { nodes.unshift(k); if (via[k] >= 0) roads.unshift(via[k]); } roads.unshift(a.road);
+    const path = [a.x, a.z, ...nodes.flatMap((k) => [n[k * 2], n[k * 2 + 1]]), b.x, b.z]; let length = 0; for (let i = 2; i < path.length; i += 2) length += Math.hypot(path[i] - path[i - 2], path[i + 1] - path[i - 1]);
+    return { path, roads, length };
+  }
+
+  /** From somewhere in a station to one side of its tracks, over the bridge if need be. a and b are the place along and across the track. */
+  private cross(s: Stop, a: number, b: number, side: number): Point[] {
+    const at = b > 0 ? 0 : 1, foot = (k: number) => this.spot(s, BRIDGE.along, BRIDGE.foot * (k ? -1 : 1)), on = Math.abs(a - BRIDGE.along) < 0.1;
+    if (on && Math.abs(b) < BRIDGE.foot - 0.06) return [foot(side)]; // already on the bridge
+    return at === side ? [] : on ? [foot(side)] : [foot(at), foot(side)];
+  }
+  /** Whether a point is on a road or its footpath. */
+  onRoad(x: number, z: number) { const r = this.nearestRoad(x, z); return r.road >= 0 && r.d < this.half(r.road) + 0.06; }
+  /** Whether another road runs through this spot. */
+  crossing(x: number, z: number, own: number, room: number) { const n = this.city.roadNodes; return this.roadsNear(x, z, 0.4).some((r) => { if (r === own) return false; const [a, b] = this.city.roads[r]; return toLine(x, z, n[a * 2], n[a * 2 + 1], n[b * 2], n[b * 2 + 1]).d < this.half(r) + room; }); }
+  /** The better of the two ways into a station, coming along the roads. */
+  entrance(from: Point, stop: Stop, side: number, avoid?: (road: number) => boolean) {
+    const ways = this.lanes.filter((l) => together(l.stop, stop)).map((lane) => { const r = this.route(from, { x: lane.x0, z: lane.z0 }, avoid); return { lane, route: r, length: r.length + size(lane) + (lane.side === side ? 0 : 1.2) }; });
+    return ways.reduce((a, b) => (b.length < a.length ? b : a));
+  }
+  /** Whether someone stands on the platforms or the bridge of a station. */
+  private above(s: Stop, p: Point) { const [a, b] = this.across(s, p.x, p.z); return (Math.abs(a) < PLATFORM.long && Math.abs(b) < PLATFORM.off + PLATFORM.half) || (Math.abs(a - BRIDGE.along) < 0.1 && Math.abs(b) < BRIDGE.foot - 0.04); }
+  /** The way on foot, as a flat path. Stations are reached and left by their lanes, and tracks are crossed by the bridge. */
+  way(from: Point, to: Point, stop: Stop | null, side: number, avoid?: (road: number) => boolean): number[] {
+    const flat = (...p: Point[]) => p.flatMap((a) => [a.x, a.z]), road = this.onRoad(from.x, from.z) && !this.stops.some((s) => this.above(s, from)), // some roads run under a station
+       foot = (l: Lane) => ({ x: l.x1, z: l.z1 }), gate = (l: Lane) => ({ x: l.x0, z: l.z0 }), on = (l: Lane) => toLine(from.x, from.z, l.x0, l.z0, l.x1, l.z1);
+    const inside = (s: Stop) => { const [a, b] = this.across(s, from.x, from.z); return Math.abs(a) < 1.7 && Math.abs(b) < 0.75 ? ([a, b] as const) : null; }, near = this.lanes.reduce((a, b) => (on(b).d < on(a).d ? b : a));
+    if (stop) {
+      const here = inside(stop); if (here) return flat(from, ...this.cross(stop, here[0], here[1], side), to);
+      const over = (l: Lane) => (l.side === side ? [] : this.cross(stop, BRIDGE.along, BRIDGE.foot * (l.side ? -1 : 1), side));
+      if (together(near.stop, stop) && on(near).d < (road ? 0.12 : 1.2)) return flat(from, foot(near), ...over(near), to);
+      const { lane, route } = this.entrance(from, stop, side, avoid); return [...flat(from), ...route.path.slice(road ? 2 : 0), ...flat(foot(lane), ...over(lane), to)];
+    }
+    if (road) return [...flat(from), ...this.route(from, to, avoid).path.slice(2), ...flat(to)]; // no need to go back to the middle of the road
+    if (on(near).d < 0.12) return [...flat(from, gate(near)), ...this.route(gate(near), to, avoid).path, ...flat(to)];
+    const s = this.stops.find((x) => inside(x));
+    if (s) { const [a, b] = inside(s)!, ways = this.lanes.filter((l) => together(l.stop, s)).map((l) => { const r = this.route(gate(l), to, avoid), c = this.cross(s, a, b, l.side); return { path: [...flat(from, ...c, foot(l), gate(l)), ...r.path, ...flat(to)], length: r.length + size(l) + c.length }; }); if (ways.length) return ways.reduce((x, y) => (y.length < x.length ? y : x)).path; }
+    if (on(near).d < Math.min(1.2, this.nearestRoad(from.x, from.z).d)) return [...flat(from, gate(near)), ...this.route(gate(near), to, avoid).path, ...flat(to)];
+    return [...flat(from), ...this.route(from, to, avoid).path, ...flat(to)];
+  }
+
+  /** The middle of a platform. */
+  platform(s: Stop, side: number, along = 0): Point { const k = PLATFORM.off * (side ? -1 : 1); return { x: s.x + Math.sin(s.angle) * k + Math.cos(s.angle) * along, z: s.z - Math.cos(s.angle) * k + Math.sin(s.angle) * along }; }
+}
+export const together = (a: Stop, b: Stop) => a.hub === b.hub && Math.hypot(a.x - b.x, a.z - b.z) < 0.15;
+const size = (l: Lane) => Math.hypot(l.x0 - l.x1, l.z0 - l.z1);
+function toLine(x: number, z: number, x0: number, z0: number, x1: number, z1: number) { const dx = x1 - x0, dz = z1 - z0, t = Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz || 1))); return { t, d: Math.hypot(x - x0 - dx * t, z - z0 - dz * t) }; }
+const cell = (v: number, size: number) => Math.floor(v / size), key = (a: number, b: number) => (a + 5000) * 10000 + b + 5000;
+
+export type Step = { kind: "train"; line: number; side: number; from: Stop; to: Stop } | { kind: "walk"; to: Spot };
+const WALK = 0.0139 / 1.25, TRAIN = 0.1, WAIT = 210; // 100 m per second on the streets, and on a train with its halts; seconds
+
+/** The quickest way by foot and train, with at most one change. */
+export function planTrip(town: Town, from: Point, to: Spot): { steps: Step[]; seconds: number } {
+  const walk = (a: Point, b: Point) => { const d = Math.hypot(a.x - b.x, a.z - b.z); return Math.min(d / WALK, 240 + (d * 1.3) / 0.045); }; // long walks are done by auto
+  const byLine = new Map<number, Stop[]>(); for (const s of town.stops) { const l = byLine.get(s.line); if (l) l.push(s); else byLine.set(s.line, [s]); }
+  let best = walk(from, to), steps: Step[] = []; const last: Step = { kind: "walk", to }, ride = (a: Stop, b: Stop) => WAIT + Math.abs(a.at - b.at) / TRAIN, leg = (a: Stop, b: Stop): Step => ({ kind: "train", line: a.line, side: b.at > a.at ? 0 : 1, from: a, to: b });
+  const near = (p: Point) => [...town.stops].sort((a, b) => walk(p, a) - walk(p, b)).slice(0, 9), starts = near(from), ends = near(to);
+  for (const a of starts) for (const d of ends) {
+    if (a.hub === d.hub) continue; const base = walk(from, a) + walk(d, to);
+    if (a.line === d.line) { const c = base + ride(a, d); if (c < best) { best = c; steps = [leg(a, d)]; } continue; }
+    for (const b of byLine.get(a.line)!) for (const c of byLine.get(d.line)!) if (b.hub === c.hub && b.hub !== a.hub && c.hub !== d.hub) { const t = base + ride(a, b) + ride(c, d) + 120; if (t < best) { best = t; steps = [leg(a, b), leg(c, d)]; } }
+  }
+  return { steps: [...steps, last], seconds: best };
+}
