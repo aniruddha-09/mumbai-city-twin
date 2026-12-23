@@ -9,9 +9,9 @@ export type Activity = { kind: "study"; friend: string } | { kind: "fetch"; thro
 export type Stage = { to: string; /** Hour of the day. */ by: number; task?: string; scooty?: boolean; activity?: Activity };
 export type Tale = { id: string; name: string; note: string; start: number; from: string; money: number; fight?: boolean; stages: Stage[]; done: string; third: string };
 
-export const PLACES: Record<string, Place & { ground?: "table" | "garden" | "chai" }> = {
+export const PLACES: Record<string, Place & { ground?: "college" | "garden" | "chai" }> = {
   virar: { name: "Home, Virar", lon: 72.8062, lat: 19.4568 },
-  college: { name: "VCET, Vasai", lon: 72.8287, lat: 19.3838, ground: "table" },
+  college: { name: "VCET, Vasai", lon: 72.82663, lat: 19.38563, ground: "college" },
   goregaon: { name: "Oshiwara BEST Colony", lon: 72.83897, lat: 19.15381 },
   office: { name: "Lower Parel office", lon: 72.8268, lat: 18.9975 },
   sister: { name: "Sister's home, Ram Mandir", lon: 72.8462, lat: 19.1522, ground: "garden" },
@@ -30,7 +30,7 @@ export const DOGS: Dog[] = [
 ];
 
 export const TALES: Tale[] = [
-  { id: "college", name: "College day", note: "Virar to VCET by train, then study with Rishiraj.", start: 8, from: "virar", money: 100, done: "The exam can come now.", third: "get at least 4 answers right",
+  { id: "college", name: "College day", note: "Virar to VCET by train, lift to your class, then the labs and the council.", start: 8, from: "virar", money: 100, done: "Final year, sorted.", third: "get at least 4 answers right",
     stages: [{ to: "college", by: 9.25, activity: { kind: "study", friend: "Rishiraj" } }] },
   { id: "office", name: "Office day", note: "Goregaon to Lower Parel. There is a fight on the road.", start: 8.5, from: "goregaon", money: 200, fight: true, done: "In your chair before the boss.", third: "have at least ₹120 left",
     stages: [{ to: "office", by: 9.75 }] },
