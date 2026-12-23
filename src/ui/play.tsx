@@ -1,0 +1,127 @@
+import { useEffect, useRef, useState } from "react";
+import { DAYS, type DayKind, type Hud, type Journey } from "../game/journey";
+import type { Spot } from "../game/town";
+import type { Seat } from "../data/sights";
+import type { City } from "../sim/city";
+import type { ToWorker } from "../sim/messages";
+import { place } from "../sim/scenarios";
+import type { Incident } from "../sim/simulation";
+import type { Place, World } from "../scene/world";
+import { clock } from "./normal";
+import { Cross } from "./person-card";
+import { Search } from "./places";
+
+export type Choice = { home: Spot; work: Spot; day: DayKind };
+const at = (name: string, lon: number, lat: number): Spot => { const [x, z] = place(lon, lat); return { name, x, z }; };
+const HOMES = ["Oshiwara BEST Colony"], WORK = [at("Lower Parel office", 72.8268, 18.9975), at("BKC office", 72.8655, 19.0635), at("Nariman Point office", 72.8238, 18.9262), at("Andheri MIDC office", 72.8712, 19.1175)];
+const best = { read: (k: string) => { try { return Number(localStorage.getItem(k)) || 0; } catch { return 0; } }, write: (k: string, v: number) => { try { localStorage.setItem(k, String(v)); } catch { /* private window */ } } };
+const record = (c: Choice) => `stars:${c.home.name}>${c.work.name}:${c.day}`;
+const Stars = ({ n }: { n: number }) => <span className="stars" role="img" aria-label={`${n} of 3 stars`}>{[1, 2, 3].map((i) => <i key={i} className={i <= n ? "won" : ""}>★</i>)}</span>;
+
+/** Who you are this morning: where you live, where you work, and what kind of day it is. */
+export function GameSetup({ city, places, areas, seats, first, onStart, onClose }: { city: City; places: Place[]; areas: string[]; seats: Seat[]; first: Choice | null; onStart: (c: Choice) => void; onClose: () => void }) {
+  const known = places.find((p) => p[0] === HOMES[0]) ?? places[0];
+  const [home, setHome] = useState<Spot>(first?.home ?? { name: known[0], x: known[1], z: known[2] }), [work, setWork] = useState<Spot>(first?.work ?? WORK[0]), [day, setDay] = useState<DayKind>(first?.day ?? "normal"), [open, setOpen] = useState<"" | "home" | "work">("");
+  const pick = (p: Place): Spot => ({ name: p[0], x: p[1], z: p[2] }), near = Math.hypot(home.x - work.x, home.z - work.z) < 12;
+  return (
+    <div className="over"><section className="card setup" role="dialog" aria-label="Play the game">
+      <header><h2>Reach work on time</h2><button type="button" className="x" aria-label="Close" onClick={onClose}><Cross /></button></header>
+      <p>It is 8:30 in the morning. Walk, take an auto, push into the train and get there before the clock runs out. You have ₹200.</p>
+      <div className="ends">
+        <div><span>Home</span><b>{home.name}</b><button type="button" onClick={() => setOpen(open === "home" ? "" : "home")}>Change</button></div>
+        {open === "home" && <Search key="home" id="home" focus label="Your area or bus stop" city={city} places={places} areas={areas} seats={seats} onPick={(p) => { setHome(pick(p)); setOpen(""); }} />}
+        <div><span>Going to</span><b>{work.name}</b><button type="button" onClick={() => setOpen(open === "work" ? "" : "work")}>Change</button></div>
+        {open === "work" && <><ul className="offices">{WORK.map((w) => <li key={w.name}><button type="button" onClick={() => { setWork(w); setOpen(""); }}>{w.name}</button></li>)}</ul><Search key="work" id="work" label="Or a college or any place" city={city} places={places} areas={areas} seats={seats} onPick={(p) => { setWork(pick(p)); setOpen(""); }} /></>}
+      </div>
+      <div className="days" role="group" aria-label="Kind of day">{DAYS.map((d) => <button key={d.id} type="button" aria-pressed={day === d.id} onClick={() => setDay(d.id)}><b>{d.name}</b><small>{d.note}</small>{best.read(record({ home, work, day: d.id })) > 0 && <Stars n={best.read(record({ home, work, day: d.id }))} />}</button>)}</div>
+      {near && <p className="bad">Home and work are too close together. Pick places further apart.</p>}
+      <button type="button" className="follow" disabled={near} onClick={() => onStart({ home, work, day })}>Start walking</button>
+    </section></div>
+  );
+}
+
+const KEYS: Record<string, [number, number]> = { ArrowUp: [0, 1], KeyW: [0, 1], ArrowDown: [0, -1], KeyS: [0, -1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0] };
+
+/** Everything on the screen while playing, and the controls. */
+export function Game({ world, journey, choice, tell, onTrouble, onAgain, onChange, onLeave }: { world: World; journey: Journey; choice: Choice; tell: (m: ToWorker) => void; onTrouble: (i: Incident[]) => void; onAgain: () => void; onChange: () => void; onLeave: () => void }) {
+  const [hud, setHud] = useState<Hud | null>(null), [help, setHelp] = useState(true), [paused, setPaused] = useState(false), [run, setRun] = useState(false), map = useRef<HTMLCanvasElement>(null), look = useRef<HTMLDivElement>(null);
+  const held = useRef(new Set<string>()), stick = useRef({ x: 0, y: 0 }), latest = useRef<Hud | null>(null), stop = useRef(false), jog = useRef(false), trouble = useRef(onTrouble);
+  const touch = window.matchMedia("(pointer: coarse)").matches;
+  useEffect(() => { trouble.current = onTrouble; }, [onTrouble]);
+  useEffect(() => { stop.current = paused || help; jog.current = run; }, [paused, help, run]);
+  useEffect(() => {
+    world.play(journey); let rate = -1, seen = journey.trouble.incidents.length; const down = held.current;
+    const tick = () => {
+      const now = stop.current ? 0 : journey.rate; if (now !== rate) { rate = now; tell({ type: "speed", speed: now }); }
+      let x = stick.current.x, y = stick.current.y; for (const k of down) { const v = KEYS[k]; if (v) { x += v[0]; y += v[1]; } }
+      if (stop.current) x = y = 0; world.steer(x, y, jog.current || down.has("ShiftLeft") || down.has("ShiftRight"));
+      if (journey.trouble.incidents.length > seen) { trouble.current(journey.trouble.incidents.slice(seen)); seen = journey.trouble.incidents.length; }
+    };
+    const show = () => { const h = world.gameHud(); latest.current = h; setHud(h); if (map.current) drawMap(map.current, world, journey); };
+    const a = setInterval(tick, 30), b = setInterval(show, 100); show();
+    const key = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement).matches("input")) return; if (KEYS[e.code] || e.code === "Space") e.preventDefault(); down.add(e.code); if (e.repeat || stop.current) return;
+      const h = latest.current; if ((e.code === "KeyE" || e.code === "Space") && h?.main) world.press(h.main.id); if (e.code === "KeyQ" && h?.other) world.press(h.other.id); if (e.code === "KeyV") world.changeEyes();
+    };
+    const up = (e: KeyboardEvent) => { down.delete(e.code); }, away = () => down.clear();
+    window.addEventListener("keydown", key); window.addEventListener("keyup", up); window.addEventListener("blur", away);
+    return () => { clearInterval(a); clearInterval(b); window.removeEventListener("keydown", key); window.removeEventListener("keyup", up); window.removeEventListener("blur", away); };
+  }, [world, journey, tell]);
+  // Dragging anywhere on the picture turns the head.
+  useEffect(() => {
+    const el = look.current!; let id = -1, x = 0, y = 0;
+    const start = (e: PointerEvent) => { id = e.pointerId; x = e.clientX; y = e.clientY; el.setPointerCapture(id); }, move = (e: PointerEvent) => { if (e.pointerId !== id) return; world.turnHead(e.clientX - x, e.clientY - y); x = e.clientX; y = e.clientY; }, end = () => { id = -1; };
+    el.addEventListener("pointerdown", start); el.addEventListener("pointermove", move); el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end);
+    return () => { el.removeEventListener("pointerdown", start); el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", end); el.removeEventListener("pointercancel", end); };
+  }, [world]);
+  const over = hud?.mode === "over", won = hud && over && !hud.late;
+  useEffect(() => { if (won && hud.stars > best.read(record(choice))) best.write(record(choice), hud.stars); }, [won, hud?.stars, choice]);
+  const left = hud ? Math.max(0, Math.ceil((hud.deadline - hud.time) / 60)) : 0;
+  return (
+    <div className="game">
+      <div className="look" ref={look} />
+      {hud && !over && <>
+        <section className="task" aria-live="polite"><h2>{hud.task}</h2><p>{[hud.far, hud.riding].filter(Boolean).join(" · ")}</p></section>
+        <dl className="stats"><div className={left <= 10 ? "late" : ""}><dt>Time</dt><dd>{clock(hud.time)}</dd><dd className="sub">{left} min left</dd></div><div><dt>Money</dt><dd>₹{hud.money}</dd></div><div className="energy"><dt>Energy</dt><dd><progress value={hud.energy} max={100} aria-label="Energy" /></dd></div></dl>
+        <canvas className="minimap" ref={map} width={320} height={320} aria-label="Small map" role="img" />
+        <div className="menu"><button type="button" onClick={() => world.changeEyes()}>Change view</button><button type="button" onClick={() => setPaused(true)}>Pause</button></div>
+        {hud.news && <p className="say" role="status">{hud.news}</p>}
+        <div className="acts">
+          {hud.main && <button type="button" className="act" disabled={!!hud.main.off} onPointerDown={(e) => { e.preventDefault(); world.press(hud.main!.id); }} onClick={(e) => { if (e.detail === 0) world.press(hud.main!.id); }}>{!touch && <kbd>E</kbd>}<span>{hud.main.text}{hud.main.off && <small>{hud.main.off}</small>}</span>{hud.push > 0 && <i style={{ width: `${hud.push * 100}%` }} />}</button>}
+          {hud.other && <button type="button" className="act second" disabled={!!hud.other.off} onClick={() => world.press(hud.other!.id)}>{!touch && <kbd>Q</kbd>}<span>{hud.other.text}{hud.other.off && <small>{hud.other.off}</small>}</span></button>}
+        </div>
+        {touch && (hud.mode === "walk" || hud.mode === "wait") && <><Stick onMove={(x, y) => { stick.current = { x, y }; }} /><button type="button" className="run" aria-pressed={run} onClick={() => setRun(!run)}>Run</button></>}
+      </>}
+      {help && !over && <div className="over"><section className="card setup short" role="dialog" aria-label="How to play"><h2>Follow the yellow dots</h2>
+        <ul className="how">{touch ? <><li><b>Stick</b>Walk</li><li><b>Run</b>Faster, but it uses energy</li><li><b>Drag</b>Look around</li></> : <><li><b>Arrow keys or WASD</b>Walk</li><li><b>Shift</b>Run, but it uses energy</li><li><b>E</b>Take an auto, push into a train, eat</li><li><b>V</b>See through your own eyes</li><li><b>Mouse drag</b>Look around</li></>}</ul>
+        <p>Be at {journey.work.name} by <b>{clock(journey.deadline)}</b>. Stay off the tracks.</p><button type="button" className="follow" autoFocus onClick={() => setHelp(false)}>Go</button></section></div>}
+      {paused && !over && <div className="over"><section className="card setup short" role="dialog" aria-label="Paused"><h2>Paused</h2><button type="button" className="follow" autoFocus onClick={() => setPaused(false)}>Keep going</button><button type="button" className="follow light" onClick={onAgain}>Start again</button><button type="button" className="follow light" onClick={onLeave}>Back to the city</button></section></div>}
+      {over && hud && <div className="over"><section className="card setup short end" role="dialog" aria-label="Result"><h2>{won ? "You made it!" : "Half day!"}</h2>{won && <Stars n={hud.stars} />}
+        <p>{won ? `You reached ${journey.work.name} at ${clock(journey.arrivedAt)}, ${left} min early, with ₹${hud.money} left.` : `It is ${clock(journey.deadline)} and you are not at ${journey.work.name}. The boss has marked a half day.`}</p>
+        {won && hud.stars < 3 && <p className="fine">Three stars: arrive 10 minutes early with at least ₹120 left.</p>}
+        <button type="button" className="follow" autoFocus onClick={onAgain}>Play again</button><button type="button" className="follow light" onClick={onChange}>Change home, work or day</button><button type="button" className="follow light" onClick={onLeave}>Back to the city</button></section></div>}
+    </div>
+  );
+}
+
+function Stick({ onMove }: { onMove: (x: number, y: number) => void }) {
+  const [pos, setPos] = useState([0, 0]), id = useRef(-1);
+  const move = (e: React.PointerEvent<HTMLDivElement>) => { if (e.pointerId !== id.current) return; const r = e.currentTarget.getBoundingClientRect(); let x = ((e.clientX - r.left) / r.width) * 2 - 1, y = ((e.clientY - r.top) / r.height) * 2 - 1; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } setPos([x, y]); onMove(x, -y); };
+  const end = () => { id.current = -1; setPos([0, 0]); onMove(0, 0); };
+  useEffect(() => () => onMove(0, 0), []); // eslint-disable-line react-hooks/exhaustive-deps
+  return <div className="stick" aria-label="Walk" onPointerDown={(e) => { id.current = e.pointerId; e.currentTarget.setPointerCapture(e.pointerId); move(e); }} onPointerMove={move} onPointerUp={end} onPointerCancel={end}><i style={{ transform: `translate(${pos[0] * 36}px, ${pos[1] * 36}px)` }} /></div>;
+}
+
+/** Roads, tracks and stations around the player. North is up. */
+function drawMap(c: HTMLCanvasElement, world: World, j: Journey) {
+  const g = c.getContext("2d")!, { city, town } = world.mapData(), S = c.width, k = S / (j.mode === "train" ? 60 : 16), X = (x: number) => (x - j.x) * k + S / 2, Z = (z: number) => (z - j.z) * k + S / 2, n = city.roadNodes, reach = S / k / 2 + 2;
+  g.fillStyle = "#f1ebdc"; g.fillRect(0, 0, S, S); g.lineCap = "round"; g.strokeStyle = "#a9a59b";
+  for (const r of town.roadsNear(j.x, j.z, reach)) { const [a, b, , lanes] = city.roads[r]; g.lineWidth = 2 + lanes * 2; g.beginPath(); g.moveTo(X(n[a * 2]), Z(n[a * 2 + 1])); g.lineTo(X(n[b * 2]), Z(n[b * 2 + 1])); g.stroke(); }
+  const line = (p: number[]) => { g.beginPath(); for (let i = 0; i < p.length; i += 2) if (i) g.lineTo(X(p[i]), Z(p[i + 1])); else g.moveTo(X(p[i]), Z(p[i + 1])); g.stroke(); };
+  g.lineWidth = 5; for (const l of city.lines) if (l.kind === "local") { g.strokeStyle = l.colour; line(l.path); }
+  if (j.mode !== "train") { g.strokeStyle = "#17181a"; g.lineWidth = 9; line(j.path); g.strokeStyle = "#ffc917"; g.lineWidth = 5; line(j.path); }
+  g.font = "700 22px Mukta, sans-serif"; g.textAlign = "center"; const seen = new Set<string>();
+  const named: [number, number][] = [];
+  for (const s of town.stops) { if (seen.has(s.hub) || Math.abs(s.x - j.x) > reach || Math.abs(s.z - j.z) > reach) continue; seen.add(s.hub); g.fillStyle = "#17181a"; g.beginPath(); g.arc(X(s.x), Z(s.z), 7, 0, 7); g.fill(); g.lineWidth = 5; g.strokeStyle = "#f1ebdc"; if (named.some(([x, z]) => Math.abs(x - X(s.x)) < 90 && Math.abs(z - Z(s.z)) < 26)) continue; named.push([X(s.x), Z(s.z)]); g.strokeText(s.hub, X(s.x), Z(s.z) - 13); g.fillText(s.hub, X(s.x), Z(s.z) - 13); }
+  g.save(); g.translate(S / 2, S / 2); g.rotate(j.heading); g.fillStyle = "#cf1f2b"; g.strokeStyle = "#fff"; g.lineWidth = 4; g.beginPath(); g.moveTo(17, 0); g.lineTo(-11, 10); g.lineTo(-6, 0); g.lineTo(-11, -10); g.closePath(); g.stroke(); g.fill(); g.restore();
+}
