@@ -2,7 +2,7 @@ import fs from "node:fs";
 import { Journey, START_TIME, turn, type Stand, type DayKind, type View } from "../src/game/journey";
 import { Revenge } from "../src/game/battle";
 import { Story } from "../src/game/story";
-import { battleTale } from "../src/game/war";
+import { battleTale, rescueTale } from "../src/game/war";
 import { doorAt } from "../src/game/coach";
 import { QUESTIONS, TALES, type Tale } from "../src/data/my-life";
 import { Town } from "../src/game/town";
@@ -69,5 +69,7 @@ export function play(day: DayKind, lazy = false, home = HOME, work = WORK, tale?
 /** Lives one of the days in src/data/my-life.ts. */
 export const live = (id: string, sleepy = false) => play("normal", false, HOME, WORK, TALES.find((t) => t.id === id), sleepy) as Story;
 
+/** Gets Krish out. */
+export const rescueFrom = (area: string, gang: string, sleepy = false) => play("normal", false, HOME, WORK, rescueTale(area, gang), sleepy) as Story;
 /** Fights for an area of the gang war. */
 export const fightFor = (id: string, sleepy = false, from = "") => play("normal", false, HOME, WORK, battleTale(id, !!from, from), sleepy) as Story;
