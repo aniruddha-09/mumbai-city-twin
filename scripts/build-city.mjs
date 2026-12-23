@@ -310,6 +310,28 @@ wards.forEach((w, k) => {
   }
   for (const i of new Set(chosen)) zones.push([i, k, r2(w.people / chosen.length), r2(w.jobs / chosen.length)]);
 });
+// ---- Local names, from bus stops -------------------------------------------------------------------------
+const busy = new Map(); for (const [a, , hours] of hops) busy.set(a, (busy.get(a) ?? 0) + hours.reduce((s, h) => s + h, 0));
+const places = new Map(), suburban = stations.filter((s) => lines.some((l) => l.kind === "local" && l.stops.some((t) => t.hub === s.name)));
+const outsideNames = ["Mira Road", "Thane", "Vashi"].map((n) => stations.find((s) => s.name === n));
+for (const [id, [label, lon, lat]] of stops) {
+  const p = xz([lon, lat]); if (!inBox(p)) continue;
+  for (const part of label.replace(/\(.*?\)/g, "").split(/\s+Or\s+|\s*\/\s*/i)) {
+    const name = part.replace(/\s+/g, " ").trim().replace(/\bBest (?=(Colony|Nagar|Depot|Staff|Quarters|Bus|Workshop))/g, "BEST ").replace(/\b(Mhada|Bkc|Mtnl|Ongc|Iit|Lic|Bmc)\b/g, (m) => m.toUpperCase()).replace(/^DR /, "Dr ");
+    if (name.length < 3 || /^\d+$/.test(name)) continue;
+    const same = (places.get(name.toLowerCase()) ?? places.set(name.toLowerCase(), []).get(name.toLowerCase())), near = same.find((q) => dist(q.p, p) < 9);
+    if (near) { near.buses += busy.get(id) ?? 0; continue; }
+    same.push({ name, p, buses: busy.get(id) ?? 0 });
+  }
+}
+const local = [...places.values()].flat().map((q) => {
+  const w = wardAt(q.p), by = suburban.slice().sort((a, b) => dist([a.x, a.z], q.p) - dist([b.x, b.z], q.p)).slice(0, 2).map((s) => stations.indexOf(s));
+  const out = outsideNames.reduce((b, s, i) => (dist([s.x, s.z], q.p) < dist([outsideNames[b].x, outsideNames[b].z], q.p) ? i : b), 0);
+  return [q.name, Math.round(q.p[0] * 10) / 10, Math.round(q.p[1] * 10) / 10, w >= 0 ? w : wards.length + out, ...by, w >= 0 ? q.buses : Math.round(q.buses * 0.15)];
+}).sort((a, b) => b[6] - a[6]);
+fs.writeFileSync("public/places.json", JSON.stringify(local));
+console.log("places:", local.length, (fs.statSync("public/places.json").size / 1024).toFixed(0), "KB");
+
 const nearestNode = (name) => { const s = stations.find((t) => t.name === name); return roadNodes.reduce((b, n, i) => (dist(n.p, [s.x, s.z]) < dist(roadNodes[b].p, [s.x, s.z]) ? i : b), 0); };
 for (const [name, people, jobs] of [["Mira Road", 1500, 1.5], ["Thane", 2200, 4], ["Vashi", 1000, 4]]) zones.push([nearestNode(name), -1, people, jobs, name]);
 console.log("zones:", zones.length);
