@@ -4,7 +4,7 @@ import type { Spot } from "../game/town";
 import { TALES, type Tale } from "../data/my-life";
 import { STOREYS } from "../data/college";
 import { box } from "../game/campus";
-import type { CampusLife } from "../game/campus-life";
+import { CLAPS } from "../game/festival";
 import { Story } from "../game/story";
 import type { Seat } from "../data/sights";
 import type { City } from "../sim/city";
@@ -100,16 +100,16 @@ export function Game({ world, journey, choice, tell, onTrouble, onAgain, onChang
         {hud.news && !hud.talk && <p className="say" role="status">{hud.news}</p>}
         {hud.lift && <div className="lift" role="group" aria-label="Lift buttons">{hud.lift.names.map((n, i) => <button key={n} type="button" className={i === hud.lift!.to && hud.lift!.to !== hud.lift!.at ? "lit" : ""} aria-pressed={i === hud.lift!.at} aria-label={i ? `Floor ${n}` : "Ground floor"} onClick={() => world.press(`floor:${i}`)}>{n}</button>)}</div>}
         {hud.big && <p className="big" role="status">{hud.big}</p>}
-        {hud.meter && story?.life && <Meter key={hud.meter} life={story.life} kind={hud.meter} touch={touch} />}
+        {hud.meter && story && <Meter key={hud.meter} story={story} kind={hud.meter} touch={touch} />}
         {hud.duel && <div className={`duel ${hud.duel.warn ? "warn" : ""}`}>{([["You", hud.duel.mine], [hud.duel.name, hud.duel.theirs]] as const).map(([n, v]) => <label key={n}>{n}<progress value={v} max={100} /></label>)}</div>}
-        <div className={`acts ${hud.mode === "act" ? "answers" : hud.mode === "cricket" || hud.mode === "fight" ? "moves" : ""}`}>
+        <div className={`acts ${hud.mode === "act" ? "answers" : hud.mode === "cricket" || hud.mode === "fight" || hud.mode === "festival" ? "moves" : ""}`}>
           {hud.main && <button type="button" className="act" disabled={!!hud.main.off} onPointerDown={(e) => { e.preventDefault(); world.press(hud.main!.id); }} onClick={(e) => { if (e.detail === 0) world.press(hud.main!.id); }}>{!touch && <kbd>E</kbd>}<span>{hud.main.text}{hud.main.off && <small>{hud.main.off}</small>}</span>{hud.push > 0 && <i style={{ width: `${hud.push * 100}%` }} />}</button>}
           {hud.other && <button type="button" className="act second" disabled={!!hud.other.off} onPointerDown={(e) => { e.preventDefault(); world.press(hud.other!.id); }} onClick={(e) => { if (e.detail === 0) world.press(hud.other!.id); }}>{!touch && <kbd>Q</kbd>}<span>{hud.other.text}{hud.other.off && <small>{hud.other.off}</small>}</span></button>}
         </div>
-        {touch && (hud.mode === "walk" || hud.mode === "wait" || hud.mode === "scooty" || hud.mode === "cricket") && <><Stick onMove={(x, y) => { stick.current = { x, y }; }} />{hud.mode !== "cricket" && <button type="button" className="run" aria-pressed={run} onClick={() => setRun(!run)}>{hud.mode === "scooty" ? "Fast" : "Run"}</button>}</>}
+        {touch && (hud.mode === "walk" || hud.mode === "wait" || hud.mode === "scooty" || hud.mode === "cricket" || hud.mode === "train") && <><Stick onMove={(x, y) => { stick.current = { x, y }; }} />{hud.mode !== "cricket" && hud.mode !== "train" && <button type="button" className="run" aria-pressed={run} onClick={() => setRun(!run)}>{hud.mode === "scooty" ? "Fast" : "Run"}</button>}</>}
       </>}
       {help && !over && <div className="over"><section className="card setup short" role="dialog" aria-label="How to play"><h2>Follow the yellow dots</h2>
-        <ul className="how">{touch ? <><li><b>Stick</b>Walk</li><li><b>Run</b>Faster, but it uses energy</li><li><b>Drag</b>Look around</li></> : <><li><b>Arrow keys or WASD</b>Walk</li><li><b>Shift</b>Run, but it uses energy</li><li><b>E</b>Take an auto, push into a train, eat</li><li><b>V</b>See through your own eyes</li><li><b>Mouse drag</b>Look around</li></>}</ul>
+        <ul className="how">{touch ? <><li><b>Stick</b>Walk</li><li><b>Run</b>Faster, but it uses energy</li><li><b>Drag</b>Look around</li></> : <><li><b>Arrow keys or WASD</b>Walk</li><li><b>Shift</b>Run, but it uses energy</li><li><b>E</b>Take an auto, push in the train, eat</li><li><b>V</b>See through your own eyes</li><li><b>Mouse drag</b>Look around</li></>}</ul>
         {story?.tale.stages[0].scooty && <p>On the scooty, forward is the accelerator, back is the brake, and left and right steer.</p>}<p>Be at {journey.work.name} by <b>{clock(journey.deadline)}</b>. Stay off the tracks.</p><button type="button" className="follow" autoFocus onClick={() => setHelp(false)}>Go</button></section></div>}
       {paused && !over && <div className="over"><section className="card setup short" role="dialog" aria-label="Paused"><h2>Paused</h2><button type="button" className="follow" autoFocus onClick={() => setPaused(false)}>Keep going</button><button type="button" className="follow light" onClick={onAgain}>Start again</button><button type="button" className="follow light" onClick={onLeave}>Back to the city</button></section></div>}
       {over && hud && <div className="over"><section className="card setup short end" role="dialog" aria-label="Result"><h2>{story ? story.tale.done : won ? "You made it!" : "Half day!"}</h2>{won && <Stars n={hud.stars} />}
@@ -126,10 +126,10 @@ function extras(s: Story) {
 }
 
 /** The bar to time a ball with. It moves on its own, faster than the rest of the screen. */
-function Meter({ life, kind, touch }: { life: CampusLife; kind: "bat" | "bowl"; touch: boolean }) {
+function Meter({ story, kind, touch }: { story: Story; kind: "bat" | "bowl" | "beat"; touch: boolean }) {
   const mark = useRef<HTMLElement>(null);
-  useEffect(() => { let id = 0; const draw = () => { const k = life.cricket, at = kind === "bowl" ? k.meter : k.phase === "fly" ? Math.max(0, Math.min(1, 0.8 - k.left * 0.8)) : 0; if (mark.current) mark.current.style.left = `${at * 100}%`; id = requestAnimationFrame(draw); }; draw(); return () => cancelAnimationFrame(id); }, [life, kind]);
-  return <div className="meter"><p>{kind === "bat" ? `Hit when the mark is in the green. ${touch ? "The stick aims" : "Left and right aim"}.` : `Stop it in the green. ${touch ? "The stick moves" : "Left and right move"} the yellow ring.`}</p><div className={kind}><i ref={mark} /></div></div>;
+  useEffect(() => { let id = 0; const draw = () => { const k = story.life?.cricket, at = kind === "beat" ? story.festival?.meter ?? 0 : !k ? 0 : kind === "bowl" ? k.meter : k.phase === "fly" ? Math.max(0, Math.min(1, 0.8 - k.left * 0.8)) : 0; if (mark.current) mark.current.style.left = `${at * 100}%`; id = requestAnimationFrame(draw); }; draw(); return () => cancelAnimationFrame(id); }, [story, kind]);
+  return <div className="meter"><p>{kind === "beat" ? "Clap when the mark is in the green." : kind === "bat" ? `Hit when the mark is in the green. ${touch ? "The stick aims" : "Left and right aim"}.` : `Stop it in the green. ${touch ? "The stick moves" : "Left and right move"} the yellow ring.`}</p><div className={kind}><i ref={mark} /></div></div>;
 }
 
 /** How one of the player's own days went. */
@@ -137,6 +137,7 @@ function result(s: Story) {
   const time = s.inTime ? "You were on time" : "You were late";
   switch (s.tale.id) {
     case "college": return `${time}, and got ${s.right} of 5 answers right with Rishiraj. ${extras(s)}`;
+    case "ganpati": return `${time}. You clapped on the beat ${s.festival?.claps ?? 0} of ${CLAPS} times in the aarti, ate three modaks, and danced with Krish, Anand and Vedant.`;
     case "dogs": return `${time}. Nora and Simba brought the ball back ${s.fetched} times.`;
     case "backroad": return `Home at ${clock(s.arrivedAt)} with ${s.bumps ? `${s.bumps} bump${s.bumps > 1 ? "s" : ""}` : "no bumps"} on the way. Krish, Anand and Vedant are home too.`;
     default: return `${time}. You reached ${s.work.name} at ${clock(s.arrivedAt)} with ₹${s.money} left.`;
