@@ -21,7 +21,7 @@ Walk with the arrow keys or WASD, or with the stick on a phone. The view can be 
 
 ### My life
 
-The game opens on six days from my own life:
+The game opens on seven days from my own life:
 
 ![Cutting chai on the Malad back road with Krish, Anand and Vedant](docs/chai.jpg)
 
@@ -31,6 +31,7 @@ The game opens on six days from my own life:
 - **Nora and Simba.** After work to Ram Mandir, to play fetch with two dogs. Simba does not always give the ball back.
 - **Malad back road.** You drive one scooty with Krish on the back, Anand and Vedant follow on the other, and there is chai at the end.
 - **The matter.** Some boys are troubling Parth at the Malad back road, so everyone goes: Krish, Anand, Vedant, Neel, Shahbuddin, Prathamesh and Prashil. Fight with a stick or with fruit from the cart. Then the police come and chase the scooty. Reach Siddhivinayak before they catch you and you have won.
+- **Revenge night.** The next night Raka brings eighteen boys to Siddhivinayak. Throw water balloons from the terrace while they come down the road, hold the gate with everyone, and then beat Raka.
 
 ![The garden of VCET with the founder's statue](docs/college.jpg)
 
@@ -45,7 +46,20 @@ Around 200 students walk, sit and stand about in the college, each with a name o
 
 The college is a whole building with four floors, eight rooms on each, two lifts and stairs, and every room can be walked into. The front, the brown tower and the cricket ground follow a photo of the campus. Which class sits in which room is made up, apart from my own floor.
 
-Names, places, questions and what everyone says are in [`src/data/my-life.ts`](src/data/my-life.ts), the rooms and classmates in [`src/data/college.ts`](src/data/college.ts), my road and neighbours in [`src/data/home.ts`](src/data/home.ts), and the fight in [`src/data/matter.ts`](src/data/matter.ts).
+Names, places, questions and what everyone says are in [`src/data/my-life.ts`](src/data/my-life.ts), the rooms and classmates in [`src/data/college.ts`](src/data/college.ts), my road and neighbours in [`src/data/home.ts`](src/data/home.ts), the fight in [`src/data/matter.ts`](src/data/matter.ts), and the gangs in [`src/data/gangs.ts`](src/data/gangs.ts).
+
+## The gang war
+
+Win the matter and Malad is yours. Win the revenge night and the rest of the city opens. The live map then shows all of Mumbai in the colours of twelve gangs, from Virar to Colaba.
+
+![The map of Mumbai in the colours of the gangs](docs/gang-war.jpg)
+
+- **Pick a fight** in any area next to one of yours. Each gang fights in its own way: Bandra is fast, Borivali is hard to knock down, and everyone from Kurla throws. The cart has something local too, like Vasai bananas or vada pav from Dadar.
+- **Beat the leader.** Step out of the red ring before the big swing, then hit back while they are out of breath. Three times on the ground and the fight is lost.
+- **Put up the flag**, and the area turns yellow on the map.
+- **Defend.** After every third area a gang attacks one of yours. Win somewhere else first and it is gone.
+
+The war is saved in the browser. All gangs, leaders and nicknames are made up.
 
 ## What you can do on the map
 
