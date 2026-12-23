@@ -23,7 +23,7 @@ function checkBooks(s: Simulation) {
 
 test("every zone can be reached from every other zone", () => {
   const s = new Simulation(city, 1);
-  expect(s.areas).toHaveLength(27);
+  expect(s.areas).toHaveLength(31);
   city.zones.forEach((goal, z) => { for (const zone of city.zones) if (zone[0] !== goal[0]) expect(s.next[z][zone[0]]).toBeGreaterThanOrEqual(0); });
 });
 
@@ -32,6 +32,12 @@ test("everyone gets home at the end of a normal day, and the counts add up", () 
   for (const hour of [8, 9.5, 14, 19]) { until(s, hour); checkBooks(s); }
   until(s, 27);
   expect(s.state.every((x) => x === IDLE)).toBe(true);
+});
+
+test("a day that is started in the afternoon looks like one that was played from the morning, and everyone gets home", () => {
+  const a = new Simulation(city, COUNT), b = new Simulation(city, COUNT); b.skipTo(15.8 * 3600); until(a, 18); until(b, 18); checkBooks(b);
+  const [x, y] = [a, b].map((s) => s.totals().travelling); expect(Math.abs(x - y)).toBeLessThan(x * 0.1);
+  expect(b.trainPos.length).toBe(a.trainPos.length); until(b, 27); expect(b.state.every((s) => s === IDLE)).toBe(true);
 });
 
 test("the same day plays out the same way twice", () => {

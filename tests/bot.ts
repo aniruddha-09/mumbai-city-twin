@@ -1,22 +1,24 @@
 import fs from "node:fs";
-import { Journey, START_TIME, turn, type DayKind, type View } from "../src/game/journey";
+import { Journey, START_TIME, turn, type Stand, type DayKind, type View } from "../src/game/journey";
+import { Story } from "../src/game/story";
+import { QUESTIONS, TALES, type Tale } from "../src/data/my-life";
 import { Town } from "../src/game/town";
-import { Track, type City } from "../src/sim/city";
+import { Track, unpack, type City } from "../src/sim/city";
 import { place } from "../src/sim/scenarios";
 import { Simulation, type Closures } from "../src/sim/simulation";
 
 export const city: City = JSON.parse(fs.readFileSync("public/city.json", "utf8"));
-export const blocks = new Int16Array(new Uint8Array(fs.readFileSync("public/buildings.bin")).buffer);
+export const blocks = unpack(new Uint8Array(fs.readFileSync("public/buildings.bin")).buffer, 7);
 export const town = new Town(city, blocks);
 export const HOME = { name: "Oshiwara BEST Colony", x: -53.7, z: -59.9 }, WORK = { name: "Lower Parel office", x: -66.6, z: 113 };
 export const at = (name: string, lon: number, lat: number) => { const [x, z] = place(lon, lat); return { name, x, z }; };
 const tracks = city.lines.map((l) => new Track(l.path));
 
 /** Plays a whole morning. lazy never leaves home. */
-export function play(day: DayKind, lazy = false, home = HOME, work = WORK) {
-  const sim = new Simulation(city, 8000); while (sim.time < START_TIME) sim.step();
+export function play(day: DayKind, lazy = false, home = HOME, work = WORK, tale?: Tale) {
+  const sim = new Simulation(city, 8000); if (tale && tale.start > 12) sim.skipTo((tale.start - 2.2) * 3600); while (sim.time < (tale ? tale.start * 3600 : START_TIME)) sim.step();
   const n = sim.state.length, xz = new Float32Array(n * 2), angle = new Float32Array(n), kind = new Uint8Array(n), trains = new Float32Array(sim.trainLine.length * 3), spot = [0, 0, 0], log: string[] = [];
-  const game = new Journey(town, [...sim.trainLine], home, work, day), DT = 0.05; let owed = 0, told = game.trouble, mode = ""; const shut = (): Closures => ({ stations: [], lines: [], roads: [], ...game.trouble }); sim.close(shut());
+  let seed = 5; const game = tale ? new Story(town, [...sim.trainLine], tale, () => ((seed = (seed * 16807) % 2147483647) / 2147483647)) : new Journey(town, [...sim.trainLine], home, work, day), DT = 0.05; let owed = 0, told = game.trouble, mode = "", said: string | undefined, stop: Stand | undefined; const shut = (): Closures => ({ stations: [], lines: [], roads: [], ...game.trouble }); sim.close(shut());
   for (let clock = 0; clock < 1500 && game.mode !== "over"; clock += DT) {
     if (game.trouble !== told) { told = game.trouble; sim.close(shut()); }
     owed += game.rate * DT; while (owed >= 4) { sim.step(); owed -= 4; } sim.snapshot(xz, angle, kind, trains);
@@ -25,21 +27,31 @@ export function play(day: DayKind, lazy = false, home = HOME, work = WORK) {
     const input = { x: 0, y: 0, run: false, look: 0 };
     if (!lazy && game.mode === "walk") {
       const h = game.hud(view), here = game.platform(), s = game.steps[game.step];
-      if (h.main?.id === "board" && s.kind === "train" && here?.side === s.side && h.main.text.includes(game.destination(s.line, s.side))) { if (Math.round(clock / DT) % 4 === 0) game.press("board", view); }
+      if (h.main?.id === "ride") game.press("ride", view); else if (h.main?.id === "throw") { if (Math.round(clock / DT) % 40 === 0) game.press("throw", view); }
+      else if (h.task === "Catch Simba!") { const d = game.cast[1], dir = Math.atan2(d.z - game.z, d.x - game.x); input.x = Math.sin(turn(dir - game.yaw)); input.y = Math.cos(turn(dir - game.yaw)); input.run = true; }
+      else if (h.task.startsWith("Play with")) { /* the dogs are bringing the ball back */ }
+      else if (h.main?.id === "board" && s.kind === "train" && here?.side === s.side && h.main.text.includes(game.destination(s.line, s.side))) { if (Math.round(clock / DT) % 4 === 0) game.press("board", view); }
       else if (h.main?.id === "auto" && !h.main.off && game.far() > 9) game.press("auto", view);
-      else if (h.main?.id === "bus" && !h.main.off && game.far() > 9 && game.steps[game.step].kind === "walk") game.press("bus", view);
+      else if (h.main?.id === "bus" && !h.main.off && game.far() > 8 && game.steps[game.step].kind === "walk") game.press("bus", view);
       else if (!h.task.startsWith("Wait")) {
-        const stop = game.far() > 9 && game.steps[game.step].kind === "walk" ? game.stands.find((t) => t.kind === "bus" && Math.hypot(t.x - game.x, t.z - game.z) < 1.2) : undefined;
+        if (game.far() < 8 || game.steps[game.step].kind !== "walk") stop = undefined; else if (game.far() > 9.5) stop ??= game.stands.find((t) => t.kind === "bus" && Math.hypot(t.x - game.x, t.z - game.z) < 1.2);
         const p = stop ? town.way(game, stop, null, 0) : game.path; let i = 2; while (i < p.length - 2 && Math.hypot(p[i] - game.x, p[i + 1] - game.z) < 0.08) i += 2;
         const dir = Math.atan2(p[i + 1] - game.z, p[i] - game.x); input.x = Math.sin(turn(dir - game.yaw)); input.y = Math.cos(turn(dir - game.yaw)); input.run = game.energy > 30;
       }
+    } else if (game.mode === "scooty") {
+      const p = game.path; let i = 2; while (i < p.length - 2 && Math.hypot(p[i] - game.x, p[i + 1] - game.z) < 0.2) i += 2; const off = turn(Math.atan2(p[i + 1] - game.z, p[i] - game.x) - game.heading); input.x = Math.max(-1, Math.min(1, off * 2)); input.y = Math.abs(off) > 0.7 || game.far() < 0.6 ? 0.4 : 1;
+    } else if (game.mode === "act") {
+      const [a, b] = game.options(view); if (a && b && Math.round(clock / DT) % 10 === 0) { const q = QUESTIONS.find((x) => x.ask === game.talk?.text); game.press(q && b.text === q.right ? b.id : a.id, view); }
     } else if (!lazy) { const [a] = game.options(view), s = game.steps[game.step]; if (a?.id === "down" || a?.id === "around" || (a?.id === "off" && s.kind === "train" && a.text.endsWith(s.to.hub))) game.press(a.id, view); }
     game.update(DT, input, view);
     if (process.env.TRACE && Math.round(clock / DT) % 200 === 0) log.push(`  ${clock.toFixed(0)}s ${game.mode} ${game.x.toFixed(2)},${game.z.toFixed(2)} far ${game.far().toFixed(2)} | ${game.hud(view).task} | ${game.hud(view).main?.text ?? ""} | ${game.path.slice(0, 6).map((v) => v.toFixed(2)).join(" ")}`);
+    if (game.talk?.text !== said) { said = game.talk?.text; if (said) log.push(`    "${game.talk!.who}: ${said}"`); }
     if (game.mode !== mode) { mode = game.mode; log.push(`${(sim.time / 3600).toFixed(2)} ${clock.toFixed(0)}s ${mode} ${game.steps[game.step]?.kind} ${game.news}`); }
     if (!Number.isFinite(game.x + game.z)) throw new Error("lost");
   }
-  if (process.env.LOG) fs.appendFileSync(process.env.LOG, `${home.name} to ${work.name} [${game.steps.map((s) => (s.kind === "train" ? `${s.from.hub}>${s.to.hub}` : "walk")).join(", ")}] ${day} deadline ${(game.deadline / 3600).toFixed(2)} late ${game.late} stars ${game.stars} money ${game.money}\n  ${log.join("\n  ")}\n`);
+  if (process.env.LOG) fs.appendFileSync(process.env.LOG, `${tale?.id ?? ""} ${home.name} to ${work.name} [${game.steps.map((s) => (s.kind === "train" ? `${s.from.hub}>${s.to.hub}` : "walk")).join(", ")}] ${day} deadline ${(game.deadline / 3600).toFixed(2)} late ${game.late} stars ${game.stars} money ${game.money}\n  ${log.join("\n  ")}\n`);
   return game;
 }
+/** Lives one of the days in src/data/my-life.ts. */
+export const live = (id: string) => play("normal", false, HOME, WORK, TALES.find((t) => t.id === id)) as Story;
 
