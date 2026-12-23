@@ -29,7 +29,7 @@ export function play(day: DayKind, lazy = false, home = HOME, work = WORK, tale?
     if (!lazy && game.mode === "walk") {
       const h = game.hud(view), here = game.platform(), s = game.steps[game.step];
       if (h.lift) { const to = (game as Story).goal.floor; if (h.lift.at !== to && h.lift.to !== to) game.press(`floor:${to}`, view); }
-      if (h.main?.id === "job") game.press("job", view); else if (h.main?.id === "cricket" && h.task.startsWith("Play cricket")) game.press("cricket", view); else if (h.main?.id === "leave") game.press("leave", view); else if (h.main?.id === "call" && !h.main.off) game.press("call", view); else if (h.main?.id === "ride") game.press("ride", view); else if (h.main?.id === "throw") { if (Math.round(clock / DT) % 40 === 0) game.press("throw", view); }
+      if (sleepy && (game as Story).matter) { /* stands there */ } else if (h.main?.id === "job") game.press("job", view); else if (h.main?.id === "cricket" && h.task.startsWith("Play cricket")) game.press("cricket", view); else if (h.main?.id === "leave") game.press("leave", view); else if (h.main?.id === "call" && !h.main.off) game.press("call", view); else if (h.main?.id === "ride" && !(sleepy && (game as Story).matter)) game.press("ride", view); else if (h.main?.id === "throw") { if (Math.round(clock / DT) % 40 === 0) game.press("throw", view); }
       else if (h.task === "Catch Simba!") { const d = game.cast[1], dir = Math.atan2(d.z - game.z, d.x - game.x); input.x = Math.sin(turn(dir - game.yaw)); input.y = Math.cos(turn(dir - game.yaw)); input.run = true; }
       else if (h.task.startsWith("Play with")) { /* the dogs are bringing the ball back */ }
       else if (h.main?.id === "board" && s.kind === "train" && here?.side === s.side && h.main.text.includes(game.destination(s.line, s.side))) { if (Math.round(clock / DT) % 4 === 0) game.press("board", view); }
@@ -40,8 +40,11 @@ export function play(day: DayKind, lazy = false, home = HOME, work = WORK, tale?
         const p = stop ? town.way(game, stop, null, 0) : game.path; let i = 2; while (i < p.length - 2 && Math.hypot(p[i] - game.x, p[i + 1] - game.z) < (game instanceof Story && game.campus ? 0.02 : 0.08)) i += 2;
         const dir = Math.atan2(p[i + 1] - game.z, p[i] - game.x); input.x = Math.sin(turn(dir - game.yaw)); input.y = Math.cos(turn(dir - game.yaw)); input.run = game.energy > 30 && !(game instanceof Story && game.campus); if (p.length < 3) input.y = input.x = 0;
       }
+    } else if (game.mode === "brawl") {
+      const m = (game as Story).matter!, foe = m.fighters.filter((f) => !f.ours && !f.gone && f.down <= 0).sort((a, b) => Math.hypot(a.who.x - game.x, a.who.z - game.z) - Math.hypot(b.who.x - game.x, b.who.z - game.z))[0]?.who;
+      if (foe) { const d = Math.hypot(foe.x - game.x, foe.z - game.z), dir = turn(Math.atan2(foe.z - game.z, foe.x - game.x) - game.yaw); if (d > 0.06) { input.x = Math.sin(dir); input.y = Math.cos(dir); } if (Math.round(clock / DT) % 12 === 0) game.press(d < 0.075 ? "swing" : "fruit", view); }
     } else if (game.mode === "scooty") {
-      const p = game.path; let i = 2; while (i < p.length - 2 && Math.hypot(p[i] - game.x, p[i + 1] - game.z) < 0.2) i += 2; const off = turn(Math.atan2(p[i + 1] - game.z, p[i] - game.x) - game.heading); input.x = Math.max(-1, Math.min(1, off * 2)); input.y = Math.abs(off) > 0.7 || game.far() < 0.6 ? 0.4 : 1;
+      const p = game.path; let i = 2; while (i < p.length - 2 && Math.hypot(p[i] - game.x, p[i + 1] - game.z) < 0.2) i += 2; const off = turn(Math.atan2(p[i + 1] - game.z, p[i] - game.x) - game.heading); const nx = p[i + 2] ?? p[i], nz = p[i + 3] ?? p[i + 1], corner = Math.hypot(p[i] - game.x, p[i + 1] - game.z) < 0.75 ? Math.abs(turn(Math.atan2(nz - p[i + 1], nx - p[i]) - Math.atan2(p[i + 1] - game.z, p[i] - game.x))) : 0; input.x = Math.max(-1, Math.min(1, off * 2)); input.y = Math.abs(off) > 0.7 || corner > 0.9 || game.far() < 0.6 ? 0.4 : 1; input.run = !!(game as Story).matter && Math.abs(off) < 0.25 && corner < 0.4;
     } else if (game.mode === "cricket") { const k = (game as Story).life!.cricket; if (k.batting ? k.left < 0.03 : k.phase === "ready" && k.meter > 0.76 && k.meter < 0.85) game.press(k.batting ? "shot" : k.balls % 2 ? "slow" : "bowl", view);
     } else if (game.mode === "act") {
       const [a, b] = game.options(view); if (a && b && Math.round(clock / DT) % 10 === 0) { const q = QUESTIONS.find((x) => x.ask === game.talk?.text); game.press(q && b.text === q.right ? b.id : a.id, view); }
@@ -57,5 +60,5 @@ export function play(day: DayKind, lazy = false, home = HOME, work = WORK, tale?
   return game;
 }
 /** Lives one of the days in src/data/my-life.ts. */
-export const live = (id: string) => play("normal", false, HOME, WORK, TALES.find((t) => t.id === id)) as Story;
+export const live = (id: string, sleepy = false) => play("normal", false, HOME, WORK, TALES.find((t) => t.id === id), sleepy) as Story;
 
