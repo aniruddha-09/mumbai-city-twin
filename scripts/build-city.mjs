@@ -285,6 +285,17 @@ blocks.forEach((b, i) => bin.set([b[0] * 100, b[1] * 100, b[2] * 100, b[3] * 100
 fs.writeFileSync("public/buildings.bin", Buffer.from(bin.buffer));
 console.log("buildings:", blocks.length, "of which small homes", blocks.filter((b) => b[6]).length, (bin.byteLength / 1024).toFixed(0), "KB");
 
+// ---- Trees: thick in the parks, thin wherever nothing is built -----------------------------------------
+const trees = [], woods = Object.entries(GREEN).filter(([n]) => !/Racecourse|Maidan/.test(n)).map(([, r]) => r);
+for (let tries = 0; tries < 400000 && trees.length < 60000; tries++) {
+  const p = [BOX.x0 + random() * (BOX.x1 - BOX.x0), BOX.z0 + random() * (BOX.z1 - BOX.z0)], wood = woods.some((r) => inside(p, r));
+  if (!wood && random() < 0.8) continue;
+  if (Object.values(LAKES).some((r) => inside(p, r)) || (!wood && open.some((o) => inside(p, o))) || !free(p, 0.1) || (segs.get(key(p, SEG)) ?? []).some(([q, s, gap]) => toSegment(p, q, s) < gap + 0.12) || !onLand(p)) continue;
+  trees.push(p[0] * 100, p[1] * 100, (wood ? 0.75 : 0.35) * 100 * (0.6 + random() * 0.8));
+}
+fs.writeFileSync("public/trees.bin", Buffer.from(new Int16Array(trees).buffer));
+console.log("trees:", trees.length / 3);
+
 // ---- Zones: where trips start and end -----------------------------------------------------------------
 // People who come from beyond the map arrive at its three edge stations.
 const zones = [];
