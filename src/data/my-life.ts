@@ -30,7 +30,7 @@ export const DOGS: Dog[] = [
 ];
 
 export const TALES: Tale[] = [
-  { id: "college", name: "College day", note: "Virar to VCET by train, lift to your class, then the labs and the council.", start: 8, from: "virar", money: 100, done: "Final year, sorted.", third: "get at least 4 answers right",
+  { id: "college", name: "College day", note: "Virar to VCET by train, class with Sridhar Sir, then the labs, cricket and a race.", start: 8, from: "virar", money: 100, done: "Final year, sorted.", third: "get at least 4 answers right",
     stages: [{ to: "college", by: 9.25, activity: { kind: "study", friend: "Rishiraj" } }] },
   { id: "office", name: "Office day", note: "Goregaon to Lower Parel. There is a fight on the road.", start: 8.5, from: "goregaon", money: 200, fight: true, done: "In your chair before the boss.", third: "have at least ₹120 left",
     stages: [{ to: "office", by: 9.75 }] },
@@ -41,13 +41,13 @@ export const TALES: Tale[] = [
 ];
 
 export const QUESTIONS: Question[] = [
-  { ask: "Binary search on n sorted items. How long does it take?", right: "O(log n)", wrong: "O(n)", after: "It halves the list every time." },
-  { ask: "Which one works last in, first out?", right: "Stack", wrong: "Queue", after: "Like the plates in the canteen." },
-  { ask: "Which one sets up a connection before it sends data?", right: "TCP", wrong: "UDP", after: "The three-way handshake." },
-  { ask: "What can a primary key never be?", right: "NULL", wrong: "A number", after: "Every row needs its own key." },
-  { ask: "Two threads each wait for the other's lock. What is it called?", right: "Deadlock", wrong: "Paging", after: "Neither can ever go on." },
-  { ask: "Quicksort has the worst pivots. How bad does it get?", right: "O(n²)", wrong: "O(n log n)", after: "That is why the pivot is picked at random." },
-  { ask: "Which search finds the shortest way when all steps are equal?", right: "Breadth first", wrong: "Depth first", after: "It goes level by level." },
+  { ask: "Splitting a sentence into words. What is it called?", right: "Tokenisation", wrong: "Translation", after: "It is always the first step." },
+  { ask: "Turning \"running\" and \"ran\" into \"run\". What is it called?", right: "Lemmatisation", wrong: "Tokenisation", after: "It uses a dictionary, stemming only cuts." },
+  { ask: "A word is in every document. What does TF-IDF give it?", right: "A low weight", wrong: "A high weight", after: "It tells you nothing about one document." },
+  { ask: "What puts words with a close meaning close together?", right: "Embeddings", wrong: "Stop words", after: "King minus man plus woman, remember?" },
+  { ask: "BERT reads a sentence from which side?", right: "Both sides", wrong: "Only the left", after: "That is the B, bidirectional." },
+  { ask: "\"The\", \"is\" and \"of\". What do we call them?", right: "Stop words", wrong: "Root words", after: "Often thrown out before counting." },
+  { ask: "What lets a transformer look at every word at once?", right: "Attention", wrong: "Recursion", after: "It is all you need." },
 ];
 export const CHATS: Chat[] = [
   { who: "Krish", text: "Finally! Who is paying for the chai?", replies: ["I will", "Anand will"], then: ["Legend.", "Anand is already looking the other way."] },
