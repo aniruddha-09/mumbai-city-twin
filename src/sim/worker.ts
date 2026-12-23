@@ -1,15 +1,15 @@
 import type { City } from "./city";
 import type { Frame, FromWorker, Person, Spot, ToWorker } from "./messages";
-import { IDLE, isOpen, ON_TRAIN, QUEUEING, Simulation, STEP, type Closures } from "./simulation";
+import { IDLE, isOpen, ON_TRAIN, PEOPLE, QUEUEING, Simulation, STEP, type Closures, type Point } from "./simulation";
 
 const send = (m: FromWorker, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(m, transfer);
-const DAY = 24 * 3600, MAX_STEPS = 60;
+const DAY = 24 * 3600, MAX_STEPS = 60, VISITORS = 3600;
 let run = 0;
 let city: City, sim: Simulation, rate = 0, owed = 0, last = 0, task = 0, followed = -1, sinceTotals = 0;
 let first = 0; // how long the followed person's trip would have taken when they were picked
 const spare: Frame[] = [];
 let wanted: Closures = { incidents: [], stations: [], lines: [], floods: [], roads: [] };
-let watched: Spot | null = null;
+let watched: Spot | null = null, trip: { from: Point; to: Point } | null = null, reachTo: Point | null = null, reports = 0;
 const anyShut = () => !isOpen(wanted);
 
 const makeFrame = (): Frame => ({ time: 0, xz: new Float32Array(sim.state.length * 2), angle: new Float32Array(sim.state.length), kind: new Uint8Array(sim.state.length), trains: new Float32Array(sim.trainLine.length * 3) });
@@ -24,21 +24,20 @@ function post(withTotals: boolean) {
     // Speed of each road as a share of its free speed, the slower direction.
     roads = Float32Array.from(city.roads, (r, i) => (sim.roadShut[i] === 1 || sim.roadShut[i] === 2 ? -sim.roadShut[i] : (Math.min(sim.roadSpeed[i * 2], sim.roadSpeed[i * 2 + 1]) * 360) / r[2]));
   }
-  send({ type: "frame", run, frame, scenes: sim.scenes(), totals: withTotals ? sim.totals() : null, queues, roads }, [frame.xz.buffer, frame.angle.buffer, frame.kind.buffer, frame.trains.buffer]);
+  send({ type: "frame", run, frame, scenes: sim.scenes(), totals: withTotals ? sim.totals() : null, crowds: withTotals ? sim.crowds() : null, queues, roads }, [frame.xz.buffer, frame.angle.buffer, frame.kind.buffer, frame.trains.buffer]);
   if (withTotals && followed >= 0) person(false);
   if (withTotals) report();
   return true;
 }
 
-const report = () => { if (watched) send({ type: "around", around: sim.around(watched.x, watched.z, watched.r) }); };
+const report = () => { if (watched) send({ type: "around", around: sim.around(watched.x, watched.z, watched.r) }); if (trip) send({ type: "plan", plan: sim.plan(trip.from, trip.to) }); if (reachTo && reports++ % 5 === 0) send({ type: "reach", minutes: sim.reach(reachTo) }); };
 
 function person(fresh: boolean) {
-  const i = followed, s = sim.state[i], p = sim.people;
-  const going = sim.goal[i] === p.work[i] ? [p.home[i], p.work[i]] : [p.work[i], p.home[i]], name = (z: number) => city.zones[z][4] ?? city.wards[city.zones[z][1]].name;
+  const i = followed, s = sim.state[i], [from, to] = sim.ends(i);
   const legs = sim.journey(i), total = (sim.time - sim.started[i]) / 60 + legs.reduce((n, l) => n + l.minutes, 0);
   if (fresh) first = total;
   const out: Person = {
-    id: i, from: name(going[0]), to: name(going[1]), left: sim.started[i], state: s, stuck: sim.isStuck(i), waited: s === QUEUEING ? (sim.time - sim.since[i]) / 60 : 0,
+    id: i, from, to, left: sim.started[i], state: s, stuck: sim.isStuck(i), waited: s === QUEUEING ? (sim.time - sim.since[i]) / 60 : 0,
     place: sim.nameOf(sim.nodeOf(i)), at: sim.placeOf(i), train: s === ON_TRAIN ? sim.at[i] : -1, legs, before: first, done: s === IDLE,
   };
   send({ type: "person", person: out });
@@ -50,7 +49,7 @@ function someone() {
   let best = -1, far = 0;
   for (let k = 0; k < 400; k++) {
     const i = Math.floor(Math.random() * sim.state.length); if (sim.state[i] !== QUEUEING && sim.state[i] !== ON_TRAIN) continue;
-    const goal = city.zones[sim.goal[i]][0], [x, z] = sim.placeOf(i), d = Math.hypot(city.roadNodes[goal * 2] - x, city.roadNodes[goal * 2 + 1] - z);
+    const goal = sim.goalNode[sim.goal[i]], [x, z] = sim.placeOf(i), d = Math.hypot(city.roadNodes[goal * 2] - x, city.roadNodes[goal * 2 + 1] - z);
     if (d > far) { far = d; best = i; }
   }
   return best;
@@ -98,7 +97,7 @@ const begin = (speed: number) => { rate = speed; owed = 0; last = performance.no
 self.onmessage = async ({ data: m }: MessageEvent<ToWorker>) => {
   switch (m.type) {
     case "start":
-      city = m.city; sim = new Simulation(city);
+      city = m.city; sim = new Simulation(city, PEOPLE, VISITORS);
       for (let i = 0; i < 3; i++) spare.push(makeFrame());
       send({ type: "ready", areas: sim.areas, people: sim.state.length, trainLines: [...sim.trainLine], roomLocal: sim.room(0) });
       if (await wind(m.at)) { if (anyShut()) sim.close(wanted); post(true); begin(going); }
@@ -110,12 +109,15 @@ self.onmessage = async ({ data: m }: MessageEvent<ToWorker>) => {
     case "jump": {
       // Going back in time starts the day again. The closures come back at the end, so the jump lands on a normal city.
       clearInterval(ticking); ticking = 0; followed = -1; wanted = m.closures; run = m.run; send({ type: "person", person: null });
-      if (m.to < sim.time % DAY || sim.time >= DAY) sim = new Simulation(city);
+      if (m.to < sim.time % DAY || sim.time >= DAY) sim = new Simulation(city, PEOPLE, VISITORS);
       if (await wind(m.to)) { if (anyShut()) sim.close(wanted); post(true); begin(going); }
       break;
     }
     case "follow": followed = m.train !== undefined ? sim.state.findIndex((s, i) => s === ON_TRAIN && sim.at[i] === m.train) : m.near ? someoneNear(m.near) : m.id === -2 ? someone() : m.id; if (followed < 0) send({ type: "person", person: null }); else person(true); break;
     case "watch": watched = m.spot; if (sim) report(); break;
+    case "gather": if (ticking) { if (!sim.gather(m.venue, m.way)) send({ type: "full" }); post(true); } break;
+    case "plan": trip = m.trip; if (sim) report(); break;
+    case "reach": reachTo = m.to; reports = 0; if (sim) report(); break;
     case "frame": spare.push(m.frame); break;
   }
 };
