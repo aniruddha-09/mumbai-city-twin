@@ -5,12 +5,12 @@ import { place } from "../sim/scenarios";
 import { trackHeight } from "./ground";
 import { MODELS } from "./models";
 
-type Solid = [geometry: THREE.BufferGeometry, x: number, y: number, z: number, colour: string, turn?: number];
-const block = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d).translate(0, h / 2, 0);
-const tube = (r: number, h: number, top = r, sides = 12) => new THREE.CylinderGeometry(top, r, h, sides).translate(0, h / 2, 0);
-const dome = (r: number, tall = 1) => new THREE.SphereGeometry(r, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, tall, 1);
+export type Solid = [geometry: THREE.BufferGeometry, x: number, y: number, z: number, colour: string, turn?: number];
+export const block = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d).translate(0, h / 2, 0);
+export const tube = (r: number, h: number, top = r, sides = 12) => new THREE.CylinderGeometry(top, r, h, sides).translate(0, h / 2, 0);
+export const dome = (r: number, tall = 1) => new THREE.SphereGeometry(r, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, tall, 1);
 
-function solid(parts: Solid[]) {
+export function solid(parts: Solid[]) {
   return mergeGeometries(parts.map(([g, x, y, z, colour, turn = 0]) => {
     const n = g.index ? g.toNonIndexed() : g; n.rotateY(turn); n.translate(x, y, z); n.deleteAttribute("uv");
     const c = new THREE.Color(colour), count = n.getAttribute("position").count, a = new Float32Array(count * 3); for (let i = 0; i < count; i++) a.set([c.r, c.g, c.b], i * 3);
@@ -19,7 +19,7 @@ function solid(parts: Solid[]) {
 }
 
 export const LANDMARKS: [name: string, lon: number, lat: number][] = [
-  ["Bandra-Worli Sea Link", 72.818, 19.031], ["Gateway of India", 72.8347, 18.922], ["CSMT", 72.8352, 18.9402], ["Haji Ali", 72.809, 18.9828], ["Airport", 72.869, 19.09], ["Sanjay Gandhi National Park", 72.91, 19.225], ["Powai Lake", 72.905, 19.1275], ["Mahalaxmi Racecourse", 72.8208, 18.9865],
+  ["Bandra-Worli Sea Link", 72.818, 19.031], ["Airport", 72.869, 19.09], ["Sanjay Gandhi National Park", 72.91, 19.225], ["Powai Lake", 72.905, 19.1275], ["Mahalaxmi Racecourse", 72.8208, 18.9865],
 ];
 
 /** Hand-made models, drawn larger than life so that they can be found from high up. */
