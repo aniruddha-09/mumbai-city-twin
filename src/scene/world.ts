@@ -4,12 +4,14 @@ import type { City } from "../sim/city";
 import { MARATHI } from "../data/station-names";
 import type { Frame, Person } from "../sim/messages";
 import { place } from "../sim/scenarios";
-import type { Closures, IncidentKind, Scene } from "../sim/simulation";
+import type { Closures, IncidentKind, Leg, Scene } from "../sim/simulation";
 import { Buildings } from "./buildings";
 import { Crowd } from "./crowd";
 import { Ground } from "./ground";
+import { clearings, makeSights } from "./sights";
 import { LANDMARKS, makeLandmarks, Planes } from "./landmarks";
 import { Incidents } from "./incidents";
+import type { Seat } from "../data/sights";
 import { Ribbons, widen } from "./ribbon";
 import { Trains } from "./trains";
 import { makeTrees } from "./trees";
@@ -18,7 +20,7 @@ import { Weather } from "./weather";
 export type Tool = "look" | "station" | "flood" | IncidentKind;
 /** Name, x, z, area, two nearest suburban stations, buses a day. */
 export type Place = [string, number, number, number, number, number, number];
-export type Events = { person: (id: number) => void; train: (t: number) => void; station: (index: number) => void; put: (kind: Exclude<Tool, "look" | "station">, x: number, z: number, road: number) => void; place: (p: Place) => void };
+export type Events = { person: (id: number) => void; train: (t: number) => void; station: (index: number) => void; put: (kind: Exclude<Tool, "look" | "station">, x: number, z: number, road: number) => void; place: (p: Place) => void; sight: (s: Seat) => void };
 type Label = { el: HTMLElement; x: number; z: number; y: number; rank: number; shown: boolean; w: number; h: number; far: number };
 
 const MAJOR = ["CSMT", "Churchgate", "Dadar", "Bandra", "Andheri", "Kurla", "Borivali", "Ghatkopar", "Thane", "Vashi", "Mumbai Central", "Goregaon", "Malad", "Mira Road", "Chembur", "Vadala Road", "Mulund", "BKC", "Kandivali", "Lower Parel", "Byculla", "Sion", "Vikhroli", "Santacruz"];
@@ -36,7 +38,7 @@ export class World {
   private tool: Tool = "look"; private readonly timer = new THREE.Timer(); private alive = true; private shadowAge = 1; private shadowsOk: boolean; private readonly still: boolean;
   private readonly watch: ResizeObserver; private inset = { left: 0, right: 0, top: 0, bottom: 0 };
 
-  constructor(private readonly host: HTMLElement, private readonly overlay: HTMLElement, private readonly city: City, blocks: Int16Array, trees: Int16Array, private readonly on: Events) {
+  constructor(private readonly host: HTMLElement, private readonly overlay: HTMLElement, private readonly city: City, blocks: Int16Array, trees: Int16Array, private readonly sights: Seat[], private readonly on: Events) {
     const small = Math.min(window.innerWidth, window.innerHeight) < 600;
     this.still = window.matchMedia("(prefers-reduced-motion: reduce)").matches; this.shadowsOk = !small;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
@@ -44,10 +46,10 @@ export class World {
     this.renderer.shadowMap.enabled = this.shadowsOk; this.renderer.shadowMap.type = THREE.PCFShadowMap; this.renderer.shadowMap.autoUpdate = false;
     host.append(this.renderer.domElement);
 
-    this.ground = new Ground(city); this.buildings = new Buildings(blocks, small ? 0.6 : 1); this.planes = new Planes(city.runways[0]);
+    this.ground = new Ground(city); this.buildings = new Buildings(blocks, small ? 0.6 : 1, clearings(sights)); this.planes = new Planes(city.runways[0]);
     const { sun, ambient, rain } = this.weather;
     this.scene.background = this.weather.sky; this.scene.fog = new THREE.Fog(this.weather.sky, 100, 1000);
-    this.scene.add(this.ground.group, this.buildings.group, makeLandmarks(city), makeTrees(trees, small ? 0.5 : 1), this.planes.group, sun, sun.target, ambient, rain, this.incidents.group);
+    this.scene.add(this.ground.group, this.buildings.group, makeLandmarks(city), makeSights(sights), makeTrees(trees, small ? 0.5 : 1, clearings(sights)), this.planes.group, sun, sun.target, ambient, rain, this.incidents.group);
     sun.castShadow = this.shadowsOk; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02;
 
     const yellow = new THREE.MeshBasicMaterial({ color: "#ffc917", depthTest: false, transparent: true }), black = new THREE.MeshBasicMaterial({ color: "#17181a", depthTest: false, transparent: true });
@@ -90,7 +92,7 @@ export class World {
   setPlace(p: Place | null, fly = true) {
     if (this.here) { this.here.el.remove(); this.labels.splice(this.labels.indexOf(this.here), 1); this.here = null; }
     if (!p) return;
-    if (this.city.stations.some((s) => s.name === p[0] && s.x === p[1])) { if (fly) this.flyTo(p[1], p[2], 13, 2.2); return; } // it has a board already
+    if (this.city.stations.some((s) => s.name === p[0] && s.x === p[1]) || this.sights.some((s) => s.name === p[0])) { if (fly) this.flyTo(p[1], p[2], 13, 2.2); return; } // it has a board already
     const el = document.createElement("div"); el.className = "here"; el.textContent = p[0]; this.overlay.append(el);
     this.here = { el, x: p[1], z: p[2], y: 0, rank: -30, shown: false, w: 0, h: 0, far: 900 }; this.labels.push(this.here); this.sorted = 0;
     if (fly) this.flyTo(p[1], p[2], 13, 2.2);
@@ -105,6 +107,10 @@ export class World {
       l.x = s.x; l.z = s.z; const [a, b] = words(s); if (l.el.children[1].textContent !== b || l.el.children[0].textContent !== a) { l.el.children[0].textContent = a; l.el.children[1].textContent = b; l.w = 0; }
     }
   }
+  setReach(minutes: Float32Array | null) { this.ground.setReach(minutes); }
+  /** Turns slowly around the place in view, for the tour. */
+  setSpin(on: boolean) { this.controls.autoRotate = on && !this.still; this.controls.autoRotateSpeed = 0.9; }
+  setTrip(legs: Leg[]) { this.trip = legs; this.drawRoute(); }
   setTool(tool: Tool) { this.tool = tool; this.host.dataset.tool = tool; this.overlay.dataset.tool = tool; this.ring.visible = false; }
   setInset(inset: { left: number; right: number; top: number; bottom: number }) { this.inset = inset; this.resize(); }
 
@@ -118,13 +124,19 @@ export class World {
 
   setPerson(p: Person | null) {
     const fresh = p && p.id !== this.person?.id; this.person = p; this.pin.visible = !!p;
+    this.drawRoute(); if (!p) return;
+    if (fresh) { this.pin.position.set(p.at[0], 0.05, p.at[1]); this.flyTo(p.at[0], p.at[1], Math.min(this.distance(), 60)); this.chasing = true; }
+  }
+
+  private trip: Leg[] = [];
+  /** The way of the person being followed, or else the trip someone asked for. */
+  private drawRoute() {
     if (this.route) { this.scene.remove(this.route); this.route.geometry.dispose(); this.route = null; }
-    if (!p) return;
+    const p = { legs: this.person?.legs ?? this.trip };
     const r = new Ribbons(), black = new THREE.Color("#17181a");
     for (const l of p.legs) if (l.path.length >= 4) r.add(l.path, 0.2, black);
     for (const l of p.legs) if (l.path.length >= 4) r.add(l.path, 0.12, new THREE.Color(l.mode === "train" ? this.city.lines[l.line].colour : l.mode === "walk" ? "#ffffff" : "#ffc917"));
     if (p.legs.some((l) => l.path.length >= 4)) { this.route = r.mesh({ lit: false, depthTest: false, transparent: true, limit: 7 }); this.route.position.y = 0.05; this.route.renderOrder = 20; this.scene.add(this.route); }
-    if (fresh) { this.pin.position.set(p.at[0], 0.05, p.at[1]); this.flyTo(p.at[0], p.at[1], Math.min(this.distance(), 60)); this.chasing = true; }
   }
 
   private chasing = false;
@@ -154,6 +166,10 @@ export class World {
       this.labels.push({ el: b, x: s.x, z: s.z, y: 0.5, rank: major >= 0 ? major : 60 - (lines.get(s.name) ?? 0), shown: false, w: 0, h: 0, far: major >= 0 ? (major < 11 ? 900 : 330) : local.has(s.name) ? 170 : 110 });
     });
     for (const [name, lon, lat] of LANDMARKS) { const el = document.createElement("i"); el.className = "spot"; el.textContent = name; this.overlay.append(el); const [x, z] = place(lon, lat); this.labels.push({ el, x, z, y: 1, rank: 40, shown: false, w: 0, h: 0, far: 260 }); }
+    for (const s of this.sights) {
+      const b = document.createElement("button"); b.type = "button"; b.className = `sight ${s.kind === "college" ? "college" : ""}`; b.textContent = s.name; b.addEventListener("click", () => this.on.sight(s)); this.overlay.append(b);
+      this.labels.push({ el: b, x: s.x, z: s.z, y: s.kind === "stadium" ? 1 : 0.9, rank: s.rank === 1 ? 14 : s.rank * 40, shown: false, w: 0, h: 0, far: [0, 620, 130, 60][s.rank] });
+    }
     const centres = [...this.city.wards.map((w) => centre(w.rings[0])), ...this.city.zones.filter((z) => z[1] < 0).map((z) => [this.city.roadNodes[z[0] * 2], this.city.roadNodes[z[0] * 2 + 1]])];
     const names = [...this.city.wards.map((w) => w.name), ...this.city.zones.filter((z) => z[1] < 0).map((z) => z[4]!)];
     centres.forEach(([x, z], i) => { const el = document.createElement("div"); el.className = "area"; const n = document.createElement("span"), c = document.createElement("b"); n.textContent = names[i]; el.append(n, c); this.overlay.append(el); const l = { el, x, z, y: 0, rank: 1e9, shown: false, w: 0, h: 0, far: 900 }; this.areaLabels.push(l); this.labels.push(l); });
@@ -161,7 +177,7 @@ export class World {
 
   /** Picks the best-known local names around the middle of the view, once the camera is low enough to tell them apart. */
   private pickLocals(d: number) {
-    const t = this.controls.target, reach = d * 0.75, near = d < 62 ? this.places.filter((p) => Math.abs(p[1] - t.x) < reach && Math.abs(p[2] - t.z) < reach && p[0] !== this.here?.el.textContent).slice(0, 44) : [];
+    const t = this.controls.target, reach = d * 0.75, near = d < 62 ? this.places.filter((p) => Math.abs(p[1] - t.x) < reach && Math.abs(p[2] - t.z) < reach && p[0] !== this.here?.el.textContent && !this.sights.some((s) => s.name === p[0])).slice(0, 44) : [];
     for (const l of this.locals) if (l.place && !near.includes(l.place)) { l.place = null; l.rank = 1e9; }
     for (const p of near) {
       if (this.locals.some((l) => l.place === p)) continue;
