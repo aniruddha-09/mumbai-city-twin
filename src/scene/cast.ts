@@ -1,0 +1,89 @@
+import * as THREE from "three";
+import { DOGS, FRIENDS, PLACES } from "../data/my-life";
+import type { Actor, Journey, Scooter } from "../game/journey";
+import type { Ground, Town } from "../game/town";
+import { build, MODELS, type Part } from "./models";
+import { board, PERSON } from "./street";
+
+const lit = () => new THREE.MeshLambertMaterial({ vertexColors: true });
+const mesh = (parts: Part[]) => { const m = new THREE.Mesh(build(parts), lit()); m.castShadow = true; return m; };
+const limb = (parts: Part[], x: number, y: number, z: number) => { const pivot = new THREE.Group(); pivot.position.set(x, y, z); pivot.add(mesh(parts)); return pivot; };
+const SKIN = "#8a5a3c", HAIR = "#17120f";
+
+/** A person with legs and arms that move: left leg, right leg, left arm, right arm. */
+export function figure(shirt: string, trousers: string, bag: string | null) {
+  const leg = (): Part[] => [{ size: [0.14, 0.4, 0.14], at: [0, -0.2, 0], colour: trousers }, { size: [0.21, 0.07, 0.15], at: [0.03, -0.425, 0], colour: "#f4f4f2" }], arm = (): Part[] => [{ size: [0.12, 0.17, 0.11], at: [0, -0.07, 0], colour: shirt }, { size: [0.09, 0.24, 0.09], at: [0, -0.26, 0], colour: SKIN }];
+  const limbs = [limb(leg(), 0, 0.46, 0.09), limb(leg(), 0, 0.46, -0.09), limb(arm(), 0, 0.86, 0.25), limb(arm(), 0, 0.86, -0.25)], strap = (z: number): Part => ({ size: [0.04, 0.4, 0.06], at: [0.115, 0.7, z], colour: "#7c1c21" });
+  const trunk = limb([{ size: [0.23, 0.45, 0.4], at: [0, 0.68, 0], colour: shirt, taper: [0.95, 1.04] }, ...(bag ? [{ size: [0.17, 0.36, 0.32], at: [-0.19, 0.7, 0], colour: bag, taper: [0.8, 0.86] } as Part, strap(0.12), strap(-0.12)] : []), { size: [0.1, 0.08, 0.1], at: [0, 0.93, 0], colour: SKIN }, { size: [0.24, 0.27, 0.24], at: [0.01, 1.07, 0], colour: SKIN, shape: "ball" }, { size: [0.26, 0.17, 0.27], at: [-0.025, 1.155, 0], colour: HAIR, shape: "ball" }], 0, 0, 0);
+  const body = new THREE.Group(); body.add(trunk, ...limbs); body.scale.setScalar(PERSON); return { body, limbs };
+}
+function dog(coat: string, chest: string) {
+  const leg = (): Part[] => [{ size: [0.07, 0.24, 0.07], at: [0, -0.12, 0], colour: coat }, { size: [0.09, 0.05, 0.08], at: [0.015, -0.225, 0], colour: chest }], limbs = [limb(leg(), 0.19, 0.25, 0.08), limb(leg(), 0.19, 0.25, -0.08), limb(leg(), -0.2, 0.25, 0.08), limb(leg(), -0.2, 0.25, -0.08)];
+  const trunk = limb([{ size: [0.52, 0.19, 0.2], at: [0, 0.32, 0], colour: coat }, { size: [0.14, 0.17, 0.17], at: [0.25, 0.31, 0], colour: chest }, { size: [0.13, 0.2, 0.13], at: [0.29, 0.45, 0], colour: coat }, { size: [0.2, 0.18, 0.18], at: [0.36, 0.57, 0], colour: coat }, { size: [0.14, 0.09, 0.1], at: [0.5, 0.535, 0], colour: chest }, { size: [0.04, 0.04, 0.05], at: [0.575, 0.565, 0], colour: "#17120f" },
+    ...[0.075, -0.075].flatMap((z): Part[] => [{ size: [0.05, 0.13, 0.035], at: [0.31, 0.63, z * 1.3], colour: chest }, { size: [0.02, 0.03, 0.025], at: [0.462, 0.61, z * 0.75], colour: "#17120f" }]), { size: [0.14, 0.03, 0.15], at: [0.29, 0.42, 0], colour: "#cf1f2b" }], 0, 0, 0), tail = limb([{ size: [0.05, 0.24, 0.05], at: [-0.03, 0.1, 0], colour: coat }], -0.26, 0.38, 0);
+  const mouth = limb([{ size: [0.1, 0.1, 0.1], at: [0.58, 0.5, 0], colour: "#c8e03a", shape: "ball" }], 0, 0, 0), body = new THREE.Group(); body.add(trunk, tail, mouth, ...limbs); body.scale.setScalar(PERSON * 1.05); return { body, limbs, tail, mouth };
+}
+/** Someone sitting on a scooty, at a place along the seat. */
+const rider = (shirt: string, trousers: string, x: number, holds: boolean, bag: string | null): Part[] => [
+  ...[0.13, -0.13].flatMap((z): Part[] => [{ size: [0.3, 0.12, 0.12], at: [x + 0.1, 0.5, z], colour: trousers }, { size: [0.11, 0.32, 0.11], at: [x + 0.22, 0.31, z * 1.1], colour: trousers }, { size: [0.17, 0.06, 0.11], at: [x + 0.26, 0.15, z * 1.1], colour: "#f4f4f2" }, { size: [holds ? 0.36 : 0.26, 0.08, 0.08], at: [x + (holds ? 0.18 : 0.14), 0.79, z * 1.55], colour: SKIN }]),
+  { size: [0.2, 0.42, 0.34], at: [x, 0.72, 0], colour: shirt, taper: [0.95, 1.04] }, ...(bag ? [{ size: [0.15, 0.32, 0.28], at: [x - 0.17, 0.74, 0], colour: bag, taper: [0.8, 0.86] } as Part] : []), { size: [0.21, 0.23, 0.21], at: [x + 0.02, 1.05, 0], colour: SKIN, shape: "ball" }, { size: [0.29, 0.25, 0.28], at: [x - 0.01, 1.12, 0], colour: x > -0.1 ? "#cf1f2b" : "#34383d", shape: "ball" },
+];
+const scooty = (paint: string, on: string[]): Part[] => [
+  { size: [0.3, 0.3, 0.08], at: [0.46, 0.15, 0], colour: "#1c1c1e", shape: "wheel" }, { size: [0.3, 0.3, 0.09], at: [-0.4, 0.15, 0], colour: "#1c1c1e", shape: "wheel" }, { size: [0.44, 0.06, 0.24], at: [0.08, 0.14, 0], colour: "#34383d" },
+  { size: [0.09, 0.42, 0.3], at: [0.34, 0.36, 0], colour: paint, taper: [0.7, 0.7] }, { size: [0.3, 0.07, 0.13], at: [0.46, 0.32, 0], colour: paint }, { size: [0.16, 0.14, 0.24], at: [0.35, 0.65, 0], colour: paint }, { size: [0.03, 0.09, 0.12], at: [0.44, 0.65, 0], colour: "#fff6cf" }, { size: [0.05, 0.04, 0.56], at: [0.3, 0.73, 0], colour: "#1c1c1e" },
+  { size: [0.56, 0.26, 0.26], at: [-0.32, 0.31, 0], colour: paint, taper: [0.9, 0.9] }, { size: [0.62, 0.07, 0.24], at: [-0.28, 0.46, 0], colour: "#2a211c" }, { size: [0.03, 0.07, 0.16], at: [-0.61, 0.36, 0], colour: "#c4181f" },
+  ...[0.36, -0.36].map((z): Part => ({ size: [0.02, 0.07, 0.1], at: [0.33, 0.84, z * 0.8], colour: "#8d9499" })),
+  ...on.flatMap((n, i) => { const f = FRIENDS.find((x) => x.name === n); return rider(f?.shirt ?? "#ffc917", f?.trousers ?? "#2c4f7c", i ? -0.42 : -0.06, i === 0, f ? null : "#a3262b"); }),
+];
+
+/** The player's own friends and dogs, their scooties, and the places where they meet. */
+export class Cast {
+  readonly group = new THREE.Group(); private readonly people = new Map<Actor, { body: THREE.Group; limbs: THREE.Group[]; tail?: THREE.Group; mouth?: THREE.Group; tag: THREE.Sprite; swing: number }>(); private readonly bikes = new Map<Scooter, { mesh: THREE.Mesh; on: string }>(); private readonly ball: THREE.Mesh;
+  constructor(town: Town, private readonly game: Journey) {
+    for (const a of game.cast) {
+      const d = DOGS.find((x) => x.name === a.name), f = FRIENDS.find((x) => x.name === a.name), made = d ? dog(d.coat, d.chest) : figure(f?.shirt ?? "#ffffff", f?.trousers ?? "#2f3540", null);
+      const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: board([{ text: a.name, size: 88 }], "#17181a", "#ffffff", 360, 120), depthTest: true })); tag.scale.set(0.05, 0.0167, 1); this.group.add(made.body, tag); this.people.set(a, { ...made, tag, swing: 0 });
+    }
+    this.ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.0045, 1), new THREE.MeshLambertMaterial({ color: "#c8e03a" })); this.ball.castShadow = true; this.group.add(this.ball);
+    for (const [k, g] of town.grounds) this.place(g, PLACES[k].ground!);
+  }
+
+  /** The open ground: a college table, a garden, or a tapri with benches. */
+  private place(g: Ground, kind: "table" | "garden" | "chai") {
+    const o = new THREE.Group(), add = (parts: Part[], x: number, z: number, size = 1, turn = 0) => { const m = mesh(parts); m.position.set(x, 0, z); m.scale.setScalar(size); m.rotation.y = turn; o.add(m); return m; }; o.position.set(g.x, 0, g.z); o.rotation.y = -g.out; // +x looks away from the road
+    const lawn = new THREE.Mesh(new THREE.CylinderGeometry(g.r, g.r, 0.004, 40).translate(0, 0.002, 0), new THREE.MeshLambertMaterial({ color: { table: "#b9a98a", garden: "#86a85a", chai: "#a39a8b" }[kind] })); lawn.receiveShadow = true; o.add(lawn);
+    add([{ size: [0.14, 0.003, 0.2], at: [-g.r - 0.01, 0.0045, 0], colour: "#d6d0c3" }], 0, 0);
+    const tree = (x: number, z: number, s = 1) => add([{ size: [0.016, 0.1, 0.016], at: [0, 0.05, 0], colour: "#6d4d34" }, { size: [0.15, 0.1, 0.15], at: [0, 0.15, 0], colour: "#5f8f45", shape: "ball" }, { size: [0.1, 0.08, 0.1], at: [0.04, 0.2, 0.02], colour: "#75a354", shape: "ball" }], x, z, s), bench = (x: number, z: number, turn: number) => add([{ size: [0.11, 0.004, 0.026], at: [0, 0.02, 0], colour: "#8a5a34" }, { size: [0.005, 0.02, 0.022], at: [-0.045, 0.01, 0], colour: "#5b6167" }, { size: [0.005, 0.02, 0.022], at: [0.045, 0.01, 0], colour: "#5b6167" }], x, z, 1, turn);
+    for (let i = 0; i < 9; i++) { const a = -1.9 + i * 0.475; if (kind !== "chai" || i % 2) tree(Math.cos(a) * (g.r - 0.02), Math.sin(a) * (g.r - 0.02), 0.8 + (i % 3) * 0.16); }
+    if (kind === "table") add([{ size: [0.09, 0.005, 0.08], at: [0, 0.034, 0], colour: "#a8743f" }, ...[[0.036, 0.03], [0.036, -0.03], [-0.036, 0.03], [-0.036, -0.03]].map(([x, z]): Part => ({ size: [0.005, 0.034, 0.005], at: [x, 0.017, z], colour: "#5b6167" })), { size: [0.024, 0.005, 0.018], at: [0.01, 0.039, 0.022], colour: "#1b4fa0" }, { size: [0.024, 0.005, 0.018], at: [0.008, 0.0435, 0.02], colour: "#cf1f2b" }, { size: [0.03, 0.002, 0.022], at: [-0.012, 0.0375, -0.016], colour: "#ffffff" }], -0.02, -0.005);
+    if (kind === "garden") { bench(0.1, 0.5, 0); bench(0.1, -0.5, 0); add([{ size: [0.05, 0.03, 0.045], at: [0, 0.015, 0], colour: "#a8743f" }, { size: [0.058, 0.004, 0.034], at: [0, 0.036, 0.012], colour: "#cf1f2b" }, { size: [0.058, 0.004, 0.034], at: [0, 0.036, -0.012], colour: "#cf1f2b" }, { size: [0.002, 0.02, 0.018], at: [-0.0255, 0.012, 0], colour: "#2a211c" }], 0.42, 0.28, 1.2, 0.6); }
+    if (kind === "chai") {
+      add([{ size: [0.05, 0.045, 0.16], at: [0, 0.0225, 0], colour: "#17708f" }, { size: [0.056, 0.004, 0.17], at: [0, 0.047, 0], colour: "#e9e4da" }, { size: [0.024, 0.018, 0.024], at: [0, 0.058, 0.04], colour: "#9b9a94", shape: "ball" }, ...[-0.05, -0.035, -0.02, -0.005].map((z): Part => ({ size: [0.006, 0.01, 0.006], at: [-0.012, 0.054, z], colour: "#c98a4a" })), ...[0.08, -0.08].map((z): Part => ({ size: [0.004, 0.12, 0.004], at: [-0.03, 0.06, z], colour: "#5b6167" })), { size: [0.12, 0.005, 0.2], at: [0, 0.122, 0], colour: "#f2b134" }, { size: [0.01, 0.01, 0.01], at: [-0.02, 0.112, 0], colour: "#fff6cf", shape: "ball" }], 0.2, 0);
+      const seller = new THREE.Mesh(MODELS.person(), lit()); seller.position.set(0.26, 0.002, 0.01); seller.scale.setScalar(PERSON); seller.rotation.y = Math.PI; o.add(seller); const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.036), new THREE.MeshBasicMaterial({ map: board([{ text: "कटिंग चाय Cutting Chai", size: 62 }], "#6b3f1d", "#ffe9b8", 560, 126) })); sign.position.set(0.137, 0.137, 0); sign.rotation.y = -Math.PI / 2; o.add(sign);
+      const light = new THREE.PointLight("#ffd9a0", 0.12, 1.1, 1.6); light.position.set(0.1, 0.16, 0); o.add(light); bench(0.08, 0.26, 0.4); bench(0.08, -0.26, -0.4);
+    }
+    this.group.add(o);
+  }
+
+  update(dt: number, t: number, eye: THREE.Vector3) {
+    const { game } = this;
+    for (const [a, p] of this.people) {
+      const near = Math.hypot(a.x - game.x, a.z - game.z) < 9, y = a.pose === 1 ? -9 : 0.0045; p.body.visible = near && a.pose !== 1; p.tag.visible = near && Math.hypot(a.x - game.x, a.z - game.z) < 1.6; if (!near) continue;
+      p.body.position.set(a.x, y, a.z); p.body.rotation.y = -a.heading; const step = Math.sin(a.stride * (a.dog ? 85 : 62)); p.swing += ((a.pace > 0.02 ? 1 : 0) - p.swing) * Math.min(1, dt * 10); const s = p.swing * 0.8;
+      if (a.dog) {
+        const sit = a.pose === 2; p.limbs[0].rotation.z = step * s; p.limbs[1].rotation.z = -step * s; p.limbs[2].rotation.z = sit ? 1.1 : -step * s; p.limbs[3].rotation.z = sit ? 1.1 : step * s; p.body.rotation.z = sit ? 0.42 : 0; p.body.position.y = y + (sit ? 0.001 : Math.abs(step) * 0.003 * s);
+        p.tail!.rotation.set(Math.sin(t * 13 + a.x) * 0.55, 0, 0.7); p.mouth!.visible = a.ball;
+      } else { p.limbs[0].rotation.z = step * s; p.limbs[1].rotation.z = -step * s; const talks = game.talk?.who === a.name; p.limbs[2].rotation.z = talks ? 0.8 + Math.sin(t * 6) * 0.35 : -step * s; p.limbs[3].rotation.z = step * s; }
+      const high = a.pose === 1 ? 0.088 : a.dog ? 0.052 : 0.077; p.tag.position.set(a.x, high, a.z);
+    }
+    for (const c of game.scooters) {
+      const on = `${c.on.length}:${c.on.join()}`; let b = this.bikes.get(c); if (!b || b.on !== on) { if (b) { this.group.remove(b.mesh); b.mesh.geometry.dispose(); (b.mesh.material as THREE.Material).dispose(); } const m = mesh(scooty(this.bikes.size && game.scooters[1] === c ? "#1b6fa8" : "#e8e4da", c.on)); m.scale.setScalar(PERSON * 1.05); b = { mesh: m, on }; this.bikes.set(c, b); this.group.add(m); }
+      b.mesh.position.set(c.x, 0.003, c.z); b.mesh.rotation.y = -c.heading; b.mesh.visible = !(game.mode === "scooty" && c === game.scooters[0] && this.hideFirst);
+      if (c.on.length > 1) c.on.forEach((n, i) => { const a = n && game.cast.find((x) => x.name === n), p = a && this.people.get(a); if (p) p.tag.position.set(c.x + Math.cos(c.heading) * (i ? -0.022 : 0), 0.086, c.z + Math.sin(c.heading) * (i ? -0.022 : 0)); });
+    }
+    for (const p of this.people.values()) if (p.tag.position.distanceTo(eye) < 0.2) p.tag.visible = false; // would fill the picture
+    this.ball.visible = !!game.ball; if (game.ball) this.ball.position.set(game.ball.x, game.ball.y, game.ball.z);
+  }
+  /** When looking through the driver's eyes. */ hideFirst = false;
+  dispose() { this.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh || (o as THREE.Sprite).isSprite) { if (m.isMesh) m.geometry.dispose(); const mat = m.material as THREE.MeshBasicMaterial; mat.map?.dispose(); mat.dispose(); } }); }
+}

@@ -6,8 +6,11 @@ import type { Frame, Person } from "../sim/messages";
 import { place } from "../sim/scenarios";
 import type { Closures, IncidentKind, Leg, Scene } from "../sim/simulation";
 import { Journey, type DayKind, type Input, type View } from "../game/journey";
+import { Story } from "../game/story";
 import { Town, type Spot } from "../game/town";
+import type { Tale } from "../data/my-life";
 import { Buildings } from "./buildings";
+import { Cast } from "./cast";
 import { Player } from "./player";
 import { Street, CAR, TRAIN } from "./street";
 import { Crowd } from "./crowd";
@@ -27,14 +30,14 @@ export type Place = [string, number, number, number, number, number, number];
 export type Events = { person: (id: number) => void; train: (t: number) => void; station: (index: number) => void; put: (kind: Exclude<Tool, "look" | "station">, x: number, z: number, road: number) => void; place: (p: Place) => void; sight: (s: Seat) => void };
 type Label = { el: HTMLElement; x: number; z: number; y: number; rank: number; shown: boolean; w: number; h: number; far: number };
 
-const MAJOR = ["CSMT", "Churchgate", "Dadar", "Bandra", "Andheri", "Kurla", "Borivali", "Ghatkopar", "Thane", "Vashi", "Mumbai Central", "Goregaon", "Malad", "Mira Road", "Chembur", "Vadala Road", "Mulund", "BKC", "Kandivali", "Lower Parel", "Byculla", "Sion", "Vikhroli", "Santacruz"];
+const MAJOR = ["CSMT", "Churchgate", "Dadar", "Bandra", "Andheri", "Kurla", "Borivali", "Ghatkopar", "Thane", "Vashi", "Mumbai Central", "Goregaon", "Malad", "Mira Road", "Virar", "Vasai Road", "Chembur", "Vadala Road", "Mulund", "BKC", "Kandivali", "Lower Parel", "Byculla", "Sion", "Vikhroli", "Santacruz"];
 const FLOOD_SIZE = 5;
 
 export class World {
   private readonly renderer: THREE.WebGLRenderer; private readonly scene = new THREE.Scene(); private readonly camera = new THREE.PerspectiveCamera(38, 1, 1, 3000);
   private readonly controls: MapControls; private readonly weather = new Weather(); private readonly ground: Ground; private readonly buildings: Buildings;
   private readonly incidents = new Incidents(); private places: Place[] = []; private readonly locals: (Label & { place: Place | null })[] = []; private here: Label | null = null; private readonly eventLabels = new Map<number, Label>();
-  private readonly town: Town; private game: { journey: Journey; street: Street; player: Player; view: View; input: Input } | null = null; private roadFlow: Float32Array | null = null; private sceneList: Scene[] = []; private queues: number[] = []; private readonly small: boolean;
+  private readonly town: Town; private game: { journey: Journey; street: Street; player: Player; cast: Cast; view: View; input: Input } | null = null; private roadFlow: Float32Array | null = null; private sceneList: Scene[] = []; private queues: number[] = []; private readonly small: boolean;
   private readonly planes: Planes; private crowd: Crowd | null = null; private trains: Trains | null = null;
   private last: Frame | null = null; private now: Frame | null = null; private arrived = 0; private gap = 0.1; private time = 8.5 * 3600;
   private readonly labels: Label[] = []; private readonly areaLabels: Label[] = []; private readonly boards: HTMLButtonElement[] = []; private sorted = 0;
@@ -43,7 +46,7 @@ export class World {
   private tool: Tool = "look"; private readonly timer = new THREE.Timer(); private alive = true; private shadowAge = 1; private shadowsOk: boolean; private readonly still: boolean;
   private readonly watch: ResizeObserver; private inset = { left: 0, right: 0, top: 0, bottom: 0 };
 
-  constructor(private readonly host: HTMLElement, private readonly overlay: HTMLElement, private readonly city: City, blocks: Int16Array, trees: Int16Array, private readonly sights: Seat[], private readonly on: Events) {
+  constructor(private readonly host: HTMLElement, private readonly overlay: HTMLElement, private readonly city: City, blocks: Int32Array, trees: Int32Array, private readonly sights: Seat[], private readonly on: Events) {
     const small = Math.min(window.innerWidth, window.innerHeight) < 600;
     this.still = window.matchMedia("(prefers-reduced-motion: reduce)").matches; this.shadowsOk = !small; this.small = small; this.town = new Town(city, blocks, []);
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
@@ -116,14 +119,15 @@ export class World {
   // ---- The game: one person on the street -----------------------------------------------------------------------
 
   makeJourney(home: Spot, work: Spot, day: DayKind) { return new Journey(this.town, this.trains!.lines, home, work, day); }
+  makeStory(tale: Tale) { return new Story(this.town, this.trains!.lines, tale); }
   play(journey: Journey | null) {
-    if (this.game) { this.scene.remove(this.game.street.group, this.game.player.group); this.game.street.dispose(); this.game.player.dispose(); this.game = null; }
+    if (this.game) { this.scene.remove(this.game.street.group, this.game.player.group, this.game.cast.group); this.game.cast.dispose(); this.game.street.dispose(); this.game.player.dispose(); this.game = null; }
     const on = !!journey, sun = this.weather.sun; this.overlay.style.display = on ? "none" : ""; this.controls.enabled = !on; this.flight = null; this.ground.plain = on; if (this.roadFlow) this.ground.setRoads(this.roadFlow);
     if (this.crowd) { this.crowd.plain = on; this.crowd.lift.value = on ? 0.002 : 0.02; if (this.last && this.now) this.crowd.show(this.last, this.now); }
     sun.shadow.normalBias = on ? 0.0015 : 0.02; sun.shadow.bias = on ? -0.00004 : -0.0006; this.weather.close = on;
     if (!journey) { this.camera.near = 1; this.resize(); this.camera.position.set(-330, 330, 420); this.controls.target.set(-20, 0, 0); this.overview(2.4); return; }
-    const street = new Street(this.town, journey, this.small), player = new Player(this.town, journey); this.scene.add(street.group, player.group);
-    this.game = { journey, street, player, input: { x: 0, y: 0, run: false, look: 0 }, view: { time: this.time, trains: this.now!.trains, roads: this.roadFlow, scenes: this.sceneList, place: (t) => this.trains!.place(t, this.mix) } }; this.resize();
+    const street = new Street(this.town, journey, this.small), player = new Player(this.town, journey), cast = new Cast(this.town, journey); this.scene.add(street.group, player.group, cast.group);
+    this.game = { journey, street, player, cast, input: { x: 0, y: 0, run: false, look: 0 }, view: { time: this.time, trains: this.now!.trains, roads: this.roadFlow, scenes: this.sceneList, place: (t) => this.trains!.place(t, this.mix) } }; this.resize();
   }
   /** What the person playing is holding down. look adds up until the next picture. */
   steer(x: number, y: number, run: boolean) { if (this.game) Object.assign(this.game.input, { x, y, run }); }
@@ -138,7 +142,7 @@ export class World {
     const g = this.game!, j = g.journey, v = g.view; if (!this.now) return; v.time = this.time; v.trains = this.now.trains; v.roads = this.roadFlow; v.scenes = this.sceneList; j.update(dt, g.input, v); g.input.look = 0;
     const w = this.weather, hour = (this.time / 3600) % 24; w.update(hour, dt); this.buildings.night.value = w.night; widen.value = 1;
     this.crowd!.scale.value = CAR; this.crowd!.mix.value = this.mix; this.crowd!.setNight(w.night); this.trains!.update(this.mix, TRAIN); this.ground.update(dt, w.night, 6); this.incidents.update(this.still ? 1 : t, dt, 0.075);
-    g.street.update(dt, t, this.queues, this.roadFlow, this.sceneList.filter((s) => s.phase !== "over" && s.kind !== "breakdown")); g.player.update(dt, this.camera, this.camera.aspect < 0.8 ? 1.15 : 1);
+    g.street.update(dt, t, this.queues, this.roadFlow, this.sceneList.filter((s) => s.phase !== "over" && s.kind !== "breakdown")); g.cast.hideFirst = g.player.eyes; g.cast.update(dt, t, this.camera.position); g.player.update(dt, this.camera, this.camera.aspect < 0.8 ? 1.15 : 1);
     this.camera.near = 0.006; this.camera.far = 120; this.camera.updateProjectionMatrix(); const fog = this.scene.fog as THREE.Fog; fog.near = 5; fog.far = 70;
     this.v.set(j.x, 0, j.z); w.sun.position.copy(this.v).addScaledVector(w.direction, 60); w.sun.target.position.copy(this.v);
     if (this.shadowsOk) { const cam = w.sun.shadow.camera; w.sun.castShadow = true; cam.left = cam.bottom = -2.2; cam.right = cam.top = 2.2; cam.near = 40; cam.far = 75; cam.updateProjectionMatrix(); this.renderer.shadowMap.needsUpdate = true; }
@@ -183,7 +187,7 @@ export class World {
     const to = new THREE.Vector3(x, 0, z), way = direction ? new THREE.Vector3(...direction) : this.camera.position.clone().sub(this.controls.target); way.normalize(); if (!direction) { way.y = Math.max(way.y, 0.55); if (distance < 30) way.y = Math.min(way.y, 0.75); way.normalize(); }
     this.flight = { from: this.controls.target.clone(), to, eye: this.camera.position.clone(), eyeTo: to.clone().addScaledVector(way, distance), t: 0, time: this.still ? 0.01 : seconds };
   }
-  overview(seconds = 2.4) { const tall = this.camera.aspect < 0.9; this.flyTo(tall ? -14 : -14, tall ? 20 : 16, tall ? 590 : 530, seconds, tall ? [-0.28, 1.1, 0.55] : [-0.72, 0.86, 0.42]); }
+  overview(seconds = 2.4) { const tall = this.camera.aspect < 0.9; this.flyTo(tall ? -14 : -20, tall ? -50 : -40, tall ? 760 : 680, seconds, tall ? [-0.28, 1.1, 0.55] : [-0.72, 0.86, 0.42]); }
   closer(x: number, z: number) { this.flyTo(x, z, Math.min(this.distance(), 5.5), 1.6); }
   zoom(by: number) { const t = this.person ? this.pin.position : this.controls.target; this.flyTo(t.x, t.z, Math.max(2, Math.min(600, this.distance() * by)), 0.45); }
   private distance() { return this.camera.position.distanceTo(this.controls.target); }
