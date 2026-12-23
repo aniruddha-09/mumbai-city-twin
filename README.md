@@ -6,7 +6,20 @@ A live 3D Mumbai where 30,000 simulated people commute. Shut a station or flood 
 
 ![Eight flooded places in the morning rush. Violet vehicles changed route and red ones are stuck.](docs/cloudburst.jpg)
 
-## What you can do
+## The game: reach work on time
+
+Press **Play the game** and you are one person on the street. It is 8:30 am, you have ₹200 and an office to reach.
+
+![Hanging from the door of a local train](docs/game.jpg)
+
+- **Get to the station** on foot, by auto or by bus. The yellow dots show the way, and lead round a road once you have seen that it is blocked.
+- **Push into the train.** The fuller it is, the harder it gets. Get off at the right station, or you have to find your way back.
+- **Pick a day.** On a normal day there is a fight on your road. On a bad day your train also breaks down, and you can wait or climb down and walk. On a rainy day the roads are flooded.
+- **Choose any home and any workplace.** You get one to three stars for time and money left, or a half day if you are late.
+
+Walk with the arrow keys or WASD, or with the stick on a phone. The view can be from behind or through the person's eyes.
+
+## What you can do on the map
 
 - **Find your own area.** Search 3,900 local names and 113 stations, from Oshiwara BEST Colony to Hutatma Chowk, and zoom down to the street.
 - **Make trouble there.** Start a street fight, an accident, a fire or a morcha, dig up the road, or break down a train. The road is blocked or slowed. The police van, ambulance or fire engine has to drive there through the same traffic before it clears.
@@ -44,6 +57,10 @@ The simulation runs in a Web Worker and takes about 1 ms per step. The page only
 | Western line stopped at 8:42 | 1,201 |
 | Cloudburst at 8:42 | 1,636 |
 
+### The game
+
+The game runs inside the same simulation. The trains you ride, how full they are, the queues on the platforms and the jams that hold up your auto all come from it. A breakdown holds the real train, so everyone else on it is stuck too. The people and shops on the footpath, and some of the moving traffic, are only there to fill the street.
+
 ## What is real and what is not
 
 - **Real:** the coast, ward boundaries, suburban rail tracks, local names, bus stops and the hops that buses make between them.
@@ -59,7 +76,7 @@ npm install
 npm run dev
 ```
 
-`npm test` checks the routing against a second algorithm, that everybody gets home at the end of the day, that no train carries more than it can hold, that every kind of trouble plays out and clears, that closures really move people, and that a crowd gets there and home again.
+`npm test` checks the routing against a second algorithm, that everybody gets home at the end of the day, that no train carries more than it can hold, that every kind of trouble plays out and clears, that closures really move people, that a crowd gets there and home again, and that the game can be won. For that, a simple player that follows the dots has to reach work on time on all three kinds of day and on seven other trips across the city.
 
 Built with TypeScript, React, Three.js and Vite. There is no server.
 
