@@ -7,7 +7,7 @@ export type Dog = { name: string; coat: string; chest: string; pace: number };
 export type Question = { ask: string; right: string; wrong: string; after: string };
 export type Chat = { who: string; text: string; replies: [string, string]; then: [string, string] };
 /** What happens at a place. There is an open piece of ground next to the road for it. */
-export type Activity = { kind: "study"; friend: string } | { kind: "fetch"; throws: number } | { kind: "chai"; price: number } | { kind: "ganpati" } | { kind: "matter" } | { kind: "revenge" } | /** For an area, against a gang. */ { kind: "battle"; gang: string; against: string };
+export type Activity = { kind: "study"; friend: string } | { kind: "fetch"; throws: number } | { kind: "chai"; price: number } | { kind: "ganpati" } | { kind: "matter" } | { kind: "revenge" } | /** For an area, against a gang. */ { kind: "battle"; gang: string; against: string; /** Krish is held there. */ rescue?: boolean };
 export type Stage = { to: string; /** Hour of the day. */ by: number; task?: string; scooty?: boolean; activity?: Activity };
 export type Tale = { id: string; name: string; note: string; start: number; from: string; money: number; fight?: boolean; stages: Stage[]; done: string; third: string };
 

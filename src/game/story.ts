@@ -39,7 +39,7 @@ export class Story extends Journey {
   /** Puts everyone in their place at the start. */
   private scene() {
     const war = this.now.activity; if (war?.kind === "battle" || war?.kind === "revenge") {
-      const { town } = this; if (war.kind === "battle") this.battle = new Battle(this, this.ground!, war.gang, war.against, this.random); else { this.battle = new Revenge(this, this.ground!, "goregaon", "goregaon", this.random); this.closed = { ...this.ground!.gate, r: 2.6 }; this.trouble.roads = [town.nearestRoad(this.ground!.gate.x, this.ground!.gate.z).road]; }
+      const { town } = this; if (war.kind === "battle") this.battle = new Battle(this, this.ground!, war.gang, war.against, this.random, war.rescue); else { this.battle = new Revenge(this, this.ground!, "goregaon", "goregaon", this.random); this.closed = { ...this.ground!.gate, r: 2.6 }; this.trouble.roads = [town.nearestRoad(this.ground!.gate.x, this.ground!.gate.z).road]; }
       this.stands.length = 0; this.doing = war; this.mode = "act"; this.battle.begin(); return;
     }
     if (this.now.scooty) {

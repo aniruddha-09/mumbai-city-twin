@@ -1,4 +1,5 @@
 import { gangOf, NICKNAMES, REVENGE, WAR_TALK, type Gang } from "../data/gangs";
+import { RESCUE } from "../data/missing";
 import { FRIENDS } from "../data/my-life";
 import { BUILDINGS } from "../data/home";
 import { Brawl, fighter, onGround, openGround, type Fighter, type Place } from "./brawl";
@@ -15,18 +16,19 @@ type Shot = { from: Point & { y: number }; to: Point & { y: number } };
 /** A fight for an area: words, the gang, its leader, and a flag at the end. Three times on the ground and it is lost. */
 export class Battle {
   phase: "talk" | "roof" | "fight" | "boss" | "beaten" | "flag" | "won" | "lost" = "talk"; readonly brawl: Brawl; readonly gang: Gang; /** From 0, their flag, to 1, ours. */ flag = 0; protected t = 0;
-  constructor(protected readonly game: Story, readonly ground: Ground, area: string, against: string, protected readonly random: () => number) {
-    this.gang = { ...gangOf(against), area: gangOf(area).area, id: area }; this.defend = area !== against; if (this.defend) this.flag = 1;
+  constructor(protected readonly game: Story, readonly ground: Ground, area: string, against: string, protected readonly random: () => number, readonly rescue = false) {
+    this.gang = { ...gangOf(against), area: gangOf(area).area, id: area }; this.defend = area !== against; if (this.defend && !rescue) this.flag = 1;
     this.brawl = this.set();
   }
-  readonly defend: boolean;
+  readonly defend: boolean; private krish: Actor | null = null;
   protected get yaw() { return this.ground.out + 0.6; }
   /** The two groups, facing each other. */
   protected set(): Brawl {
-    const { ground: g, gang, game } = this, us = [...TEAM, ...(gang.id === "virar" ? ["Rishiraj"] : [])], fighters: Fighter[] = [];
+    const { ground: g, gang, game } = this, us = this.rescue ? [...TEAM.filter((n) => n !== "Krish"), "Rishiraj"] : [...TEAM, ...(gang.id === "virar" ? ["Rishiraj"] : [])], fighters: Fighter[] = [];
     us.forEach((n, i) => fighters.push(fighter(this.friend(n, onGround(g, -0.1 + (i % 2 ? 1 : -1) * (0.085 + Math.floor((i % 6) / 2) * 0.075), -0.05 - Math.floor(i / 6) * 0.075), g.out + Math.PI / 2), true, i, this.random)));
     NICKNAMES.slice(0, gang.count).forEach((n, i) => fighters.push(fighter(this.foe(n, onGround(g, -0.3 + (i % 5) * 0.095, 0.1 + Math.floor(i / 5) * 0.07), g.out - Math.PI / 2), false, gang.leader === "Jugaad" ? 2 : i, this.random)));
     fighters.push(this.chief(onGround(g, -0.1, 0.04), g.out - Math.PI / 2));
+    if (this.rescue) this.krish = this.friend("Krish", { x: 900, z: 900 }, 0);
     Object.assign(game, onGround(g, -0.1, -0.05)); game.heading = g.out + Math.PI / 2; game.yaw = game.heading; game.height = 0.003;
     return new Brawl(game, openGround(g, [POLE], STALL), fighters, { ammo: gang.cart, pace: gang.pace, hit: gang.hit, tough: gang.tough, shouts: WAR_TALK.shouts }, this.random);
   }
@@ -36,11 +38,12 @@ export class Battle {
   private actor(name: string, at: Point, heading: number, look: Actor["look"]): Actor { const a = this.game.add(name, at, heading); a.look = look; return a; }
 
   /** Words first. */
-  begin() { const g = this.game, { leader, hello } = this.gang, r = WAR_TALK.replies[Math.floor(this.random() * WAR_TALK.replies.length)]; g.ask1({ who: leader, text: hello, replies: r, then: ["We will see. Boys!", "Funny. Boys!"] }, () => this.start()); }
-  protected start() { const m = this.ground; this.phase = "fight"; this.t = 0; this.brawl.start(this.yaw); Object.assign(this.brawl.boss!.who, onGround(m, 0.28, 0.42)); this.brawl.boss!.who.heading = m.out + Math.PI; if (this.defend) this.game.say(WAR_TALK.defend, 4); }
+  begin() { const g = this.game, { leader, hello } = this.gang, r = WAR_TALK.replies[Math.floor(this.random() * WAR_TALK.replies.length)]; if (this.rescue) { g.ask1({ who: leader, text: RESCUE.hello, replies: RESCUE.replies[0], then: RESCUE.then as [string, string] }, () => this.start()); return; } g.ask1({ who: leader, text: hello, replies: r, then: ["We will see. Boys!", "Funny. Boys!"] }, () => this.start()); }
+  protected start() { const m = this.ground; this.phase = "fight"; this.t = 0; this.brawl.start(this.yaw); Object.assign(this.brawl.boss!.who, onGround(m, 0.28, 0.42)); this.brawl.boss!.who.heading = m.out + Math.PI; if (this.rescue) this.game.say(RESCUE.shout, 5); else if (this.defend) this.game.say(WAR_TALK.defend, 4); }
 
-  options(): [Option | null, Option | null] | null { return this.phase === "fight" || this.phase === "boss" ? this.brawl.options() : this.phase === "flag" ? [this.t ? null : { id: "flag", text: this.defend ? "Raise the stick" : "Put up our flag" }, null] : this.phase === "talk" ? null : [null, null]; }
-  press(id: string): boolean { if (id !== "flag") return this.brawl.press(id); this.t = 0.001; this.game.talk = null; this.cheer(); this.game.after(3.4, () => { const all = this.game.last ? WAR_TALK.last : WAR_TALK.ours; this.game.speak(all.who, all.text); this.game.after(2.8, () => this.end()); }); return true; }
+  options(): [Option | null, Option | null] | null { return this.phase === "fight" || this.phase === "boss" ? this.brawl.options() : this.phase === "flag" ? [this.t ? null : { id: "flag", text: this.rescue ? RESCUE.untie : this.defend ? "Raise the stick" : "Put up our flag" }, null] : this.phase === "talk" ? null : [null, null]; }
+  press(id: string): boolean { if (id !== "flag") return this.brawl.press(id); this.t = 0.001; this.game.talk = null; this.cheer(); if (this.krish) { this.krish.pose = 0; this.krish.arms = [2.9, 2.9]; this.game.speak("Krish", RESCUE.free.text); } this.game.after(3.4, () => { const all = this.rescue ? RESCUE.home : this.all; this.game.speak(all.who, all.text); this.game.after(2.8, () => this.end()); }); return true; }
+  private get all() { return this.game.last ? WAR_TALK.last : WAR_TALK.ours; }
   protected cheer() { for (const f of this.brawl.fighters) if (f.ours) { f.who.pose = 0; f.who.pace = 0; f.who.arms = [2.9, 2.9]; } this.game.arms = [2.9, 2.9]; }
   protected end() { this.phase = "won"; this.game.stageDone(); }
 
@@ -49,9 +52,9 @@ export class Battle {
   protected beaten() {
     const g = this.game, b = this.brawl.boss!; this.phase = "beaten"; this.t = 0; this.brawl.stop(); this.brawl.call(`${b.who.name} is down!`, 2); for (const f of this.brawl.fighters) if (f.ours) { f.who.pace = 0; f.who.arms = [2.8, 2.8]; } g.after(2, () => { b.who.pose = 0; b.who.pace = 0; b.who.heading = Math.atan2(g.z - b.who.z, g.x - b.who.x); for (const f of this.brawl.fighters) f.who.arms = null; g.begin("talk"); this.words(); });
   }
-  protected words() { const g = this.game, b = this.brawl.boss!; g.speak(b.who.name, this.gang.beaten); g.after(3.2, () => { b.gone = true; this.gather(); this.phase = "flag"; this.t = 0; g.speak(WAR_TALK.flag.who, WAR_TALK.flag.text); }); }
+  protected words() { const g = this.game, b = this.brawl.boss!; g.speak(b.who.name, this.gang.beaten); g.after(3.2, () => { b.gone = true; this.gather(); this.phase = "flag"; this.t = 0; if (this.rescue) g.speak("Krish", "Somebody untie me!"); else g.speak(WAR_TALK.flag.who, WAR_TALK.flag.text); }); }
   /** Everyone around the flag. */
-  private gather() { const { ground: m, game: g } = this; this.brawl.fighters.filter((f) => f.ours).forEach((f, i) => { const k = (i / 9 - 0.5) * 2.6; Object.assign(f.who, onGround(m, POLE.f - 0.2 - Math.cos(k) * 0.06, POLE.side + k * 0.14 - 0.08), { pose: 0, pace: 0, heading: m.out + Math.PI * 0.95 }); }); Object.assign(g, onGround(m, POLE.f - 0.12, POLE.side - 0.07)); g.heading = m.out; }
+  private gather() { const { ground: m, game: g } = this; this.brawl.fighters.filter((f) => f.ours).forEach((f, i) => { const k = (i / 9 - 0.5) * 2.6; Object.assign(f.who, onGround(m, POLE.f - 0.2 - Math.cos(k) * 0.06, POLE.side + k * 0.14 - 0.08), { pose: 0, pace: 0, heading: m.out + Math.PI * 0.95 }); }); Object.assign(g, onGround(m, POLE.f - 0.12, POLE.side - 0.07)); g.heading = m.out; if (this.krish) { Object.assign(this.krish, onGround(m, POLE.f - 0.035, POLE.side - 0.05), { heading: m.out + Math.PI, pace: 0, pose: 0, lean: 0 }); } }
   protected lost(who: string, text: string) { const g = this.game; this.phase = "lost"; this.t = 0; const up = this.brawl.fighters.filter((f) => !f.ours && !f.gone); this.brawl.stop(); for (const f of up) { f.gone = false; f.who.pose = 0; f.who.pace = 0; f.who.arms = [2.9, 2.9]; } this.brawl.call("Too many of them!", 2.4); g.begin("talk"); g.speak(who, text); g.after(4.4, () => g.stageDone()); }
 
   update(dt: number, input: Input) {
@@ -69,9 +72,9 @@ export class Battle {
   protected hearts() { return `Down ${this.brawl.downs} of ${ENOUGH} times`; }
   hud(h: Hud) {
     const b = this.brawl; h.big = b.big; h.far = h.riding = ""; h.deadline = 0;
-    if (this.phase === "fight") { h.task = this.defend ? `Defend ${this.gang.area}!` : `Fight for ${this.gang.area}!`; h.far = `${b.left} still standing`; h.riding = b.downs ? this.hearts() : ""; h.duel = { name: "Them", mine: b.hp, theirs: b.mean, warn: b.hp < 30 }; }
+    if (this.phase === "fight") { h.task = this.rescue ? RESCUE.task : this.defend ? `Defend ${this.gang.area}!` : `Fight for ${this.gang.area}!`; h.far = `${b.left} still standing`; h.riding = b.downs ? this.hearts() : ""; h.duel = { name: "Them", mine: b.hp, theirs: b.mean, warn: b.hp < 30 }; }
     else if (this.phase === "boss") { const k = b.boss!; h.task = `Beat ${k.who.name}!`; h.far = k.wind > 0 ? "Move back!" : k.tired > 0 ? "Hit now!" : "Wait for the big swing"; h.duel = { name: k.who.name, mine: b.hp, theirs: k.hp, warn: k.wind > 0 }; }
-    else h.task = this.phase === "lost" ? "Lost" : this.phase === "flag" || this.phase === "won" ? `${this.gang.area} is ours` : this.gang.area;
+    else h.task = this.phase === "lost" ? "Lost" : (this.phase === "flag" || this.phase === "won") && this.rescue ? "Krish is free" : this.phase === "flag" || this.phase === "won" ? `${this.gang.area} is ours` : this.gang.area;
   }
 }
 

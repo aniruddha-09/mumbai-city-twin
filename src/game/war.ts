@@ -42,6 +42,9 @@ export function battleTale(id: string, defend: boolean, from: string): Tale {
   const g = gangOf(id); return { id: `war:${id}`, name: defend ? `Defend ${g.area}` : `Fight for ${g.area}`, note: g.note, start: 21, from: `turf:${id}`, money: 200, done: defend ? `${g.area} is safe!` : `${g.area} is yours!`, third: "never go down in the fight", stages: [{ to: `turf:${id}`, by: 24, activity: { kind: "battle", gang: id, against: defend ? from : id } }] };
 }
 
+/** The fight at the end of the search for Krish. */
+export const rescueTale = (area: string, from: string): Tale => ({ id: "rescue", name: "Krish is here!", note: "", start: 21, from: `turf:${area}`, money: 200, done: "Krish is free!", third: "never go down in the fight", stages: [{ to: `turf:${area}`, by: 24, activity: { kind: "battle", gang: area, against: from, rescue: true } }] });
+
 const KEY = "gang-war";
 /** What was saved. Someone who has won the matter or the revenge before starts from there. */
 export function readWar(store: Pick<Storage, "getItem"> | null): War {
