@@ -14,7 +14,7 @@ export class Ground {
   readonly sea: THREE.Mesh;
   private readonly wards: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[] = [];
   private readonly glow: number[]; private readonly goal: number[];
-  private readonly roads: THREE.Mesh; private readonly city: City;
+  private readonly dashes: THREE.LineSegments; private readonly roads: THREE.Mesh; private readonly city: City;
 
   constructor(city: City) {
     this.city = city;
@@ -43,6 +43,12 @@ export class Ground {
     const roads = new Ribbons();
     city.roads.forEach(([a, b, , lanes, , name]) => roads.add([city.roadNodes[a * 2], city.roadNodes[a * 2 + 1], city.roadNodes[b * 2], city.roadNodes[b * 2 + 1]], 0.05 + lanes * 0.05, name >= 0 ? BIG_ROAD : ROAD, 0.0, 0.05));
     this.roads = layer(roads.mesh({ depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5, limit: 3 }), 5); this.roads.receiveShadow = true;
+
+    // White dashes down the middle of the road, for when you are close enough to see them.
+    const marks: number[] = [], n = city.roadNodes;
+    for (const [a, b, , lanes] of city.roads) { if (lanes < 2) continue; const x = n[a * 2], z = n[a * 2 + 1], dx = n[b * 2] - x, dz = n[b * 2 + 1] - z, l = Math.hypot(dx, dz) || 1; for (let d = 0.12; d < l - 0.12; d += 0.24) marks.push(x + (dx / l) * d, 0.012, z + (dz / l) * d, x + (dx / l) * (d + 0.1), 0.012, z + (dz / l) * (d + 0.1)); }
+    const lines = new THREE.BufferGeometry(); lines.setAttribute("position", new THREE.Float32BufferAttribute(marks, 3));
+    this.dashes = new THREE.LineSegments(lines, new THREE.LineBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.8 })); this.dashes.renderOrder = 7; this.dashes.visible = false; this.group.add(this.dashes);
 
     const rails = new Ribbons(), bed = new THREE.Color("#857b70"), pale = new THREE.Color("#ffffff");
     for (const line of city.lines) {
@@ -73,7 +79,8 @@ export class Ground {
   }
 
   /** Street lights come on with the dark. */
-  update(dt: number, night: number) {
+  update(dt: number, night: number, distance: number) {
+    this.dashes.visible = distance < 24;
     (this.roads.material as THREE.MeshLambertMaterial).emissive.set("#c98a3c").multiplyScalar(night * 0.55);
     this.wards.forEach((w, i) => { this.glow[i] += (this.goal[i] - this.glow[i]) * Math.min(1, dt * 2.5); w.material.opacity = this.glow[i]; w.visible = this.glow[i] > 0.01; });
   }
