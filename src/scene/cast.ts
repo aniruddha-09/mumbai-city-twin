@@ -19,6 +19,14 @@ export function figure(shirt: string, trousers: string, bag: string | null) {
   const trunk = limb([{ size: [0.23, 0.45, 0.4], at: [0, 0.68, 0], colour: shirt, taper: [0.95, 1.04] }, ...(bag ? [{ size: [0.17, 0.36, 0.32], at: [-0.19, 0.7, 0], colour: bag, taper: [0.8, 0.86] } as Part, strap(0.12), strap(-0.12)] : []), { size: [0.1, 0.08, 0.1], at: [0, 0.93, 0], colour: SKIN }, { size: [0.24, 0.27, 0.24], at: [0.01, 1.07, 0], colour: SKIN, shape: "ball" }, { size: [0.26, 0.17, 0.27], at: [-0.025, 1.155, 0], colour: HAIR, shape: "ball" }], 0, 0, 0);
   const body = new THREE.Group(); body.add(trunk, ...limbs); body.scale.setScalar(PERSON); return { body, limbs };
 }
+export type Figure = { body: THREE.Group; limbs: THREE.Group[]; swing?: number; stride?: number };
+/** Moves the arms and legs of a person: walking, talking, sitting, fighting, or lying on the ground. */
+export function move(f: Figure, a: Pick<Actor, "pace" | "stride" | "pose" | "arms" | "lean">, t: number, dt: number, talks: boolean) {
+  const l = f.limbs, step = Math.sin(a.stride * 62); f.swing = (f.swing ?? 0) + ((a.pace > 0.02 ? 1 : 0) - (f.swing ?? 0)) * Math.min(1, dt * 10); const s = f.swing * 0.8;
+  l[0].rotation.z = step * s; l[1].rotation.z = -step * s; l[2].rotation.z = talks ? 0.8 + Math.sin(t * 6) * 0.35 : -step * s; l[3].rotation.z = step * s;
+  if (a.pose === 3) { l[0].rotation.z = l[1].rotation.z = 1.45; if (!talks) l[2].rotation.z = 0.95; l[3].rotation.z = 0.95; } if (a.arms) { l[2].rotation.z = a.arms[0]; l[3].rotation.z = a.arms[1]; }
+  const to = a.pose === 4 ? 1.5 : a.lean ?? 0, now = f.body.rotation.z; f.body.rotation.z = now + (to - now) * Math.min(1, dt * 12); if (a.pose === 4) f.body.position.y += 0.005;
+}
 function dog(coat: string, chest: string) {
   const leg = (): Part[] => [{ size: [0.07, 0.24, 0.07], at: [0, -0.12, 0], colour: coat }, { size: [0.09, 0.05, 0.08], at: [0.015, -0.225, 0], colour: chest }], limbs = [limb(leg(), 0.19, 0.25, 0.08), limb(leg(), 0.19, 0.25, -0.08), limb(leg(), -0.2, 0.25, 0.08), limb(leg(), -0.2, 0.25, -0.08)];
   const trunk = limb([{ size: [0.52, 0.19, 0.2], at: [0, 0.32, 0], colour: coat }, { size: [0.14, 0.17, 0.17], at: [0.25, 0.31, 0], colour: chest }, { size: [0.13, 0.2, 0.13], at: [0.29, 0.45, 0], colour: coat }, { size: [0.2, 0.18, 0.18], at: [0.36, 0.57, 0], colour: coat }, { size: [0.14, 0.09, 0.1], at: [0.5, 0.535, 0], colour: chest }, { size: [0.04, 0.04, 0.05], at: [0.575, 0.565, 0], colour: "#17120f" },
@@ -69,12 +77,12 @@ export class Cast {
   update(dt: number, t: number, eye: THREE.Vector3) {
     const { game } = this, storey = game instanceof Story && game.indoors ? game.campus!.floor : -1;
     for (const [a, p] of this.people) {
-      const near = Math.hypot(a.x - game.x, a.z - game.z) < 9 && (a.floor === undefined || a.floor === storey), y = a.pose === 1 ? -9 : 0.0045 + (a.y ?? 0); p.body.visible = near && a.pose !== 1; p.tag.visible = near && Math.hypot(a.x - game.x, a.z - game.z) < (a.floor === undefined ? 1.6 : 0.42); if (!near) continue;
-      p.body.position.set(a.x, y, a.z); p.body.rotation.y = -a.heading; const step = Math.sin(a.stride * (a.dog ? 85 : 62)); p.swing += ((a.pace > 0.02 ? 1 : 0) - p.swing) * Math.min(1, dt * 10); const s = p.swing * 0.8;
-      if (a.dog) {
+      const near = Math.hypot(a.x - game.x, a.z - game.z) < 9 && (a.floor === undefined || a.floor === storey || a.floor === -1), y = a.pose === 1 ? -9 : 0.0045 + (a.y ?? 0); p.body.visible = near && a.pose !== 1; p.tag.visible = near && Math.hypot(a.x - game.x, a.z - game.z) < (a.floor === undefined ? 1.6 : 0.42) && game.mode !== "fight"; if (!near) continue;
+      p.body.position.set(a.x, y, a.z); p.body.rotation.y = -a.heading; const step = Math.sin(a.stride * (a.dog ? 85 : 62)); 
+      if (a.dog) { p.swing += ((a.pace > 0.02 ? 1 : 0) - p.swing) * Math.min(1, dt * 10); const s = p.swing * 0.8;
         const sit = a.pose === 2; p.limbs[0].rotation.z = step * s; p.limbs[1].rotation.z = -step * s; p.limbs[2].rotation.z = sit ? 1.1 : -step * s; p.limbs[3].rotation.z = sit ? 1.1 : step * s; p.body.rotation.z = sit ? 0.42 : 0; p.body.position.y = y + (sit ? 0.001 : Math.abs(step) * 0.003 * s);
         p.tail!.rotation.set(Math.sin(t * 13 + a.x) * 0.55, 0, 0.7); p.mouth!.visible = a.ball;
-      } else { p.limbs[0].rotation.z = step * s; p.limbs[1].rotation.z = -step * s; const talks = game.talk?.who === a.name; p.limbs[2].rotation.z = talks ? 0.8 + Math.sin(t * 6) * 0.35 : -step * s; p.limbs[3].rotation.z = step * s; if (a.pose === 3) { p.limbs[0].rotation.z = p.limbs[1].rotation.z = 1.45; if (!talks) p.limbs[2].rotation.z = 0.95; p.limbs[3].rotation.z = 0.95; } }
+      } else move(p, a, t, dt, game.talk?.who === a.name);
       const high = a.pose === 1 ? 0.088 : a.dog ? 0.052 : 0.077; p.tag.position.set(a.x, high + (a.y ?? 0), a.z);
     }
     for (const c of game.scooters) {

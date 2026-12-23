@@ -1,18 +1,15 @@
 import * as THREE from "three";
-import { NAME, STOREYS, type RoomKind } from "../data/college";
-import { BACK, box, CAR, CORE, DESK, END, FRONT, HALL, HIGH, LIFTS, seat, STAIRS, STATUE, WALL, type Box, type Campus } from "../game/campus";
+import { BOARD, MY_CLASS, NAME, STOREYS, type RoomKind } from "../data/college";
+import { BACK, box, CAR, CORE, DESK, END, FRONT, HALL, HIGH, LIFTS, STAIRS, STATUE, WALL, type Box, type Campus } from "../game/campus";
 import type { Story } from "../game/story";
-import { build, MODELS, type Part } from "./models";
-import { board, PERSON } from "./street";
+import { build, type Part } from "./models";
+import { board } from "./street";
 
 const lit = () => new THREE.MeshLambertMaterial({ vertexColors: true });
 const mesh = (parts: Part[], shadow = true) => { const m = new THREE.Mesh(build(parts), lit()); m.castShadow = shadow; m.receiveShadow = true; return m; };
 const PAINT = { wall: "#dcd7ca", band: "#6b4a3d", pier: "#cfcabd", inside: "#f3eee2", cap: "#6b4a3d", floor: "#d9d2c4", hall: "#c9bfae", wood: "#a8743f", steel: "#8d9499", dark: "#2a2f36", glass: "#38424b", board: "#24513f" };
-const SHIRTS = ["#d9534f", "#4f86c6", "#f2b134", "#6aa84f", "#8e6bbf", "#e8e4da", "#3aa6a0", "#e07b39"].map((c) => new THREE.Color(c));
 /** A block by its edges, in the building's own directions. */
 const slab = (u0: number, u1: number, y0: number, y1: number, v0: number, v1: number, colour: string): Part => ({ size: [u1 - u0, y1 - y0, v1 - v0], at: [(u0 + u1) / 2, (y0 + y1) / 2, (v0 + v1) / 2], colour });
-/** The middle of the cricket ground and its size. */
-const CRICKET = { u: -0.79, v: 0.72, r: 0.3 };
 const hash = (a: number, b: number) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
 
 /** An outer wall with windows. along is the direction it runs in. */
@@ -59,7 +56,7 @@ function statue(): Part[] {
 /** The college building with its garden. From outside it is a whole building. Inside, the floors above are lifted off, so that the rooms can be seen from above. */
 export class College {
   readonly group = new THREE.Group(); private readonly shells: THREE.Group[] = []; private readonly rooms: THREE.Group[] = []; private readonly panes: THREE.Mesh[] = []; private readonly roof = new THREE.Group(); private readonly cars: { car: THREE.Group; doors: THREE.Mesh[]; own: THREE.Mesh[] }[] = [];
-  private readonly walkers: THREE.InstancedMesh; private readonly pendulum = new THREE.Group(); private readonly flask: THREE.Mesh; private readonly o = new THREE.Object3D();
+  private readonly pendulum = new THREE.Group(); private readonly flask: THREE.Mesh;
 
   constructor(private readonly campus: Campus, private readonly game: Story) {
     const g = campus.ground; this.group.position.set(g.x, 0, g.z); this.group.rotation.y = -g.out; STOREYS.forEach((_, f) => this.floor(f)); this.garden(); this.top();
@@ -68,7 +65,6 @@ export class College {
       const own = [leaf(), leaf()], doors = [leaf(), leaf()]; car.add(mesh([slab(-d, d, 0.001, 0.005, -w, w, "#6b5f52"), slab(d - 0.004, d, 0.005, 0.1, -w, w, "#c2c8ca"), slab(-d, d, 0.005, 0.1, -w, -w + 0.004, "#b3babd"), slab(-d, d, 0.005, 0.1, w - 0.004, w, "#b3babd"), slab(d - 0.008, d - 0.004, 0.045, 0.047, -w * 0.8, w * 0.8, "#6d757a"), slab(-d + 0.004, -d + 0.02, 0.05, 0.075, w - 0.006, w - 0.004, "#1d2126")], false), ...own);
       own.forEach((m) => { m.position.x = -d - 0.003; }); car.position.set(CAR.u, 0, v); this.group.add(car, ...doors); this.cars.push({ car, doors, own });
     }
-    this.walkers = new THREE.InstancedMesh(MODELS.person(), lit(), 10); this.walkers.frustumCulled = false; for (let i = 0; i < 10; i++) this.walkers.setColorAt(i, SHIRTS[i % SHIRTS.length]); this.group.add(this.walkers);
     // The two experiments: a pendulum that swings, and a flask that turns pink.
     const lab = (kind: RoomKind) => { const f = STOREYS.findIndex((s) => s.rooms.some((r) => r.kind === kind)); return { f, b: box(STOREYS[f].rooms.findIndex((r) => r.kind === kind)) }; }, ph = lab("physics"), ch = lab("chemistry");
     const at = (l: typeof ph, off: number) => new THREE.Vector3(l.b.u + off, l.f * HIGH + 0.035, l.b.v + l.b.toward * 0.025);
@@ -95,9 +91,7 @@ export class College {
     else parts.push(slab(HALL[1], HALL[1] + 0.004, 0.005, 0.045, STAIRS.v0, 0.15, PAINT.band));
     parts.push(slab(HALL[1] - 0.007, HALL[1] + 0.007, 0.1, HIGH - 0.004, -CORE, STAIRS.v0, "#d6cfc0"), slab(FRONT + 0.02, FRONT + 0.05, 0.018, 0.022, 0.12, 0.23, PAINT.wood), slab(FRONT + 0.02, FRONT + 0.05, 0.018, 0.022, -0.23, -0.12, PAINT.wood)); LIFTS.forEach((v, i) => this.sign(`Lift ${i + 1}`, 0.052, 0.0165, "#17181a", "#ffffff", HALL[1] - 0.0085, y + 0.112, v, -Math.PI / 2, inner)); this.sign(s.name, 0.15, 0.026, "#17708f", "#ffffff", HALL[1] - 0.009, y + 0.112, 0.15, -Math.PI / 2, inner);
     inner.add(mesh(parts.map(up)));
-    // Other classes have their own students.
-    const seats: { v: number; u: number; turn: number }[] = []; s.rooms.forEach((r, i) => { const b = box(i); if (r.kind !== "class" || (f === 2 && i === 1)) return; for (let k = 0; k < 16; k++) if (hash(k + i * 17, f + 3) < 0.55) seats.push({ ...seat(b, k), turn: (Math.PI / 2) * b.toward }); });
-    const crowd = new THREE.InstancedMesh(MODELS.person(), lit(), seats.length); seats.forEach((p, i) => { this.o.position.set(p.u, y - 0.008, p.v); this.o.rotation.set(0, -p.turn, 0); this.o.scale.setScalar(PERSON * (0.94 + hash(i, f) * 0.1)); this.o.updateMatrix(); crowd.setMatrixAt(i, this.o.matrix); crowd.setColorAt(i, SHIRTS[Math.floor(hash(i, f + 9) * SHIRTS.length)]); }); crowd.frustumCulled = false; inner.add(crowd);
+    if (f === MY_CLASS.floor) { const b = box(MY_CLASS.room), m = new THREE.Mesh(new THREE.PlaneGeometry(0.172, 0.043), new THREE.MeshBasicMaterial({ map: board([{ text: BOARD.subject, size: 150 }, ...BOARD.lines.map((text) => ({ text, size: 44 }))], PAINT.board, "#f3f7f2", 1100, 275, PAINT.board) })); m.position.set(b.u, y + 0.079, b.v + b.toward * 0.212); m.rotation.y = b.toward > 0 ? Math.PI : 0; inner.add(m); }
     this.shells.push(shell); this.rooms.push(inner); this.group.add(shell, inner);
   }
 
@@ -118,30 +112,14 @@ export class College {
     const tree = (u: number, v: number, k: number) => parts.push({ size: [0.016 * k, 0.12 * k, 0.016 * k], at: [u, 0.06 * k, v], colour: "#6d4d34" }, { size: [0.17 * k, 0.12 * k, 0.17 * k], at: [u, 0.17 * k, v], colour: "#5f8f45", shape: "ball" }, { size: [0.11 * k, 0.09 * k, 0.11 * k], at: [u + 0.04 * k, 0.23 * k, v + 0.02], colour: "#75a354", shape: "ball" }); [[-0.66, -0.62, 1.1], [-0.93, -0.7, 0.95], [-0.56, -1, 1.05], [-1.12, 0.6, 0.9], [-0.42, 1.24, 0.95], [-0.8, -0.98, 0.9]].forEach(([u, v, k]) => tree(u, v, k));
     // The flag, and benches along the path.
     parts.push(slab(-0.575, -0.565, 0, 0.42, 0.305, 0.315, "#e9e4da"), slab(-0.572, -0.568, 0.385, 0.407, 0.315, 0.415, "#f28c28"), slab(-0.572, -0.568, 0.363, 0.385, 0.315, 0.415, "#ffffff"), slab(-0.572, -0.568, 0.341, 0.363, 0.315, 0.415, "#2f8f46"), { size: [0.006, 0.012, 0.012], at: [-0.57, 0.374, 0.365], colour: "#1b3f8f", shape: "ball" }); for (const [u, v] of [[-0.6, -0.36], [-1.02, -0.4]]) parts.push(slab(u - 0.055, u + 0.055, 0.019, 0.023, v - 0.013, v + 0.013, PAINT.wood), slab(u - 0.045, u - 0.04, 0, 0.019, v - 0.01, v + 0.01, PAINT.steel), slab(u + 0.04, u + 0.045, 0, 0.019, v - 0.01, v + 0.01, PAINT.steel));
-    const man = mesh(statue()); man.position.set(STATUE.u, 0.014, 0); man.rotation.y = Math.PI; this.group.add(lawn, mesh(parts), man); this.sign(NAME.founder, 0.066, 0.02, "#d8b45a", "#2a211c", STATUE.u - 0.0358, 0.066, 0, -Math.PI / 2, this.group); this.cricket();
+    const man = mesh(statue()); man.position.set(STATUE.u, 0.014, 0); man.rotation.y = Math.PI; this.group.add(lawn, mesh(parts), man); this.sign(NAME.founder, 0.066, 0.02, "#d8b45a", "#2a211c", STATUE.u - 0.0358, 0.066, 0, -Math.PI / 2, this.group);
     const gate = new THREE.Group(); gate.add(mesh([...[-0.19, 0.19].flatMap((v) => [slab(-0.022, 0.022, 0, 0.17, v - 0.022, v + 0.022, PAINT.wall), slab(-0.028, 0.028, 0.165, 0.178, v - 0.028, v + 0.028, PAINT.band)]), slab(-0.012, 0.012, 0.178, 0.236, -0.2, 0.2, "#24406e")])); gate.position.x = -r + 0.02; const front = new THREE.Group(); gate.add(front); this.sign(`${NAME.short}, ${NAME.town}`, 0.37, 0.048, "#24406e", "#ffffff", -0.0125, 0.207, 0, -Math.PI / 2, front); this.sign(`${NAME.short}, ${NAME.town}`, 0.37, 0.048, "#24406e", "#ffffff", 0.0125, 0.207, 0, Math.PI / 2, front); this.group.add(gate);
   }
 
-  /** A game of cricket on the bare ground beside the garden. */
-  private cricket() {
-    const { u, v, r } = CRICKET, soil = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.002, 40).translate(u, 0.0025, v), new THREE.MeshLambertMaterial({ color: "#b07a4c" })); soil.receiveShadow = true; const stumps = [-1, 1].flatMap((k) => [-0.004, 0, 0.004].map((z) => slab(u + k * 0.13 - 0.001, u + k * 0.13 + 0.001, 0.003, 0.028, v + z - 0.001, v + z + 0.001, "#f3e2b8")));
-    this.group.add(soil, mesh([slab(u - 0.15, u + 0.15, 0.002, 0.0042, v - 0.03, v + 0.03, "#c99a68"), slab(u - 0.106, u - 0.103, 0.0042, 0.0046, v - 0.03, v + 0.03, "#ffffff"), slab(u + 0.103, u + 0.106, 0.0042, 0.0046, v - 0.03, v + 0.03, "#ffffff"), ...stumps]));
-    this.players = new THREE.InstancedMesh(MODELS.person(), lit(), 7); this.players.frustumCulled = false; this.players.castShadow = true; for (let i = 0; i < 7; i++) this.players.setColorAt(i, new THREE.Color(i ? "#2f62c4" : "#f4f4f2")); this.group.add(this.players);
-    this.bat = mesh([{ size: [0.006, 0.026, 0.004], at: [0, -0.02, 0], colour: "#d9b77c" }]); this.bat.position.set(u + 0.112, 0.033, v + 0.016); this.ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.003, 1), new THREE.MeshLambertMaterial({ color: "#b3121d" })); this.group.add(this.bat, this.ball);
-  }
-  private players!: THREE.InstancedMesh; private bat!: THREE.Mesh; private ball!: THREE.Mesh;
-  private playCricket(t: number) {
-    const { u, v } = CRICKET, turnNo = Math.floor(t / 5), k = (t % 5) / 5, run = Math.min(1, k / 0.4), way = hash(turnNo, 3) * 2.2 - 1.1, fly = Math.max(0, Math.min(1, (k - 0.56) / 0.3)), field: [number, number][] = [[u + 0.112, v + 0.028], [u - 0.23 + run * 0.12, v - 0.018], [u + 0.2, v], [u - 0.02, v + 0.2], [u + 0.05, v - 0.19], [u - 0.14, v + 0.16], [u - 0.15, v - 0.15]];
-    let near = 3, least = 9; const end = { u: u + 0.11 - Math.cos(way) * 0.27, v: v + Math.sin(way) * 0.21 }; for (let i = 3; i < 7; i++) { const d = Math.hypot(field[i][0] - end.u, field[i][1] - end.v); if (d < least) { least = d; near = i; } } field[near][0] += (end.u - field[near][0]) * fly * 0.85; field[near][1] += (end.v - field[near][1]) * fly * 0.85;
-    field.forEach(([a, b], i) => { const moves = (i === 1 && k < 0.4) || (i === near && fly > 0 && fly < 1), face = i === 1 ? 0 : i === 0 ? Math.PI : Math.atan2(v - b, u + 0.1 - a); this.o.position.set(a, 0.003 + (moves ? Math.abs(Math.sin(t * 14)) * 0.003 : 0), b); this.o.rotation.set(0, -face, 0); this.o.scale.setScalar(PERSON); this.o.updateMatrix(); this.players.setMatrixAt(i, this.o.matrix); }); this.players.instanceMatrix.needsUpdate = true;
-    const bowl = Math.max(0, Math.min(1, (k - 0.4) / 0.16)); if (fly > 0) this.ball.position.set(u + 0.11 + (end.u - u - 0.11) * fly, 0.012 + Math.sin(fly * Math.PI) * 0.07, v + (end.v - v) * fly); else this.ball.position.set(u - 0.1 + bowl * 0.21, 0.05 - bowl * 0.03, v); this.bat.rotation.z = k > 0.5 && k < 0.62 ? -1.9 * Math.sin(((k - 0.5) / 0.12) * Math.PI) : 0.25;
-  }
-
   update(t: number, eyes: boolean) {
-    const { campus: c, game } = this, near = Math.hypot(game.x - c.ground.x, game.z - c.ground.z) < 14; this.group.visible = near; if (!near) return; this.playCricket(t); const inside = game.indoors, f = c.floor;
+    const { campus: c, game } = this, near = Math.hypot(game.x - c.ground.x, game.z - c.ground.z) < 14; this.group.visible = near; if (!near) return; const inside = game.indoors, f = c.floor;
     this.shells.forEach((s, i) => { s.visible = !inside || eyes || i <= f; this.panes[i].visible = !inside || i !== f; }); this.rooms.forEach((r, i) => { r.visible = inside && i === f; }); this.roof.visible = !inside || eyes;
     this.cars.forEach(({ car, doors, own }, i) => { const l = c.lifts[i], here = c.here(l) || (l.y === f && l.open > 0), k = here ? l.open : 0; car.visible = inside && l.y < f + 1 && l.y > f - 1; car.position.y = l.y * HIGH + 0.0005; own.forEach((m, n) => { m.position.z = (n ? 1 : -1) * (0.02 + l.open * 0.034); m.visible = l.y !== f || !here; }); doors.forEach((m, n) => { m.visible = inside; m.position.set(HALL[1] + 0.001, f * HIGH + 0.005, l.v + (n ? 1 : -1) * (0.02 + k * 0.036)); }); });
-    this.walkers.visible = inside; if (inside) { const me = c.local(game); for (let i = 0; i < 10; i++) { const long = (END - 0.08) * 2, way = i % 2 ? 1 : -1, d = (hash(i, f) * long * 2 + t * (0.055 + hash(i, 5) * 0.03)) % long, v = way * (d - long / 2), u = way > 0 ? 0.062 + hash(i, 2) * 0.03 : 0.16 - hash(i, 2) * 0.025, close = Math.hypot(u - me.u, v - me.v) < 0.035, step = t * 6 + i; this.o.position.set(u, f * HIGH + 0.005 + Math.abs(Math.sin(step)) * 0.0014, v); this.o.rotation.set(0, (-way * Math.PI) / 2, 0); this.o.scale.setScalar(close ? 0 : PERSON * (0.92 + hash(i, 8) * 0.12)); this.o.updateMatrix(); this.walkers.setMatrixAt(i, this.o.matrix); } this.walkers.instanceMatrix.needsUpdate = true; }
     this.pendulum.rotation.z = Math.sin(t * (game.lab.long ? 2.6 : 4)) * 0.5; this.pendulum.scale.y = game.lab.long ? 1.12 : 0.75; const col = (this.flask.material as THREE.MeshLambertMaterial).color; col.lerp(new THREE.Color(game.lab.pink ? "#f58fb8" : "#eef6f7"), 0.05);
   }
   dispose() { this.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); const mat = m.material as THREE.MeshBasicMaterial; mat.map?.dispose(); mat.dispose(); } }); }
