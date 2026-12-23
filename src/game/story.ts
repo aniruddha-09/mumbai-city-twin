@@ -6,7 +6,9 @@ import { box, Campus, CAR, HIGH, seat, type Local } from "./campus";
 import { CampusLife, CRICKET } from "./campus-life";
 import { Festival, GOOD } from "./festival";
 import { go, Journey, metres, turn, type Actor, type Hud, type Input, type Option, type View } from "./journey";
-import { Matter, onGround } from "./matter";
+import { Battle, Revenge } from "./battle";
+import { onGround } from "./brawl";
+import { Matter } from "./matter";
 import { HALL } from "./society";
 import { planTrip, type Ground, type Point, type Spot, type Town } from "./town";
 
@@ -17,7 +19,7 @@ export class Story extends Journey {
   private stage = 0; private doing: Activity | null = null; private speed = 0; bumps = 0; private hit = 0; /** Has just touched a wall. */ private scrape = 0; private slow = 0; private readonly trail: Point[] = []; private lateOnce = false;
   private quiz: Question[] = []; private asked = 0; right = 0; private pause = 0; private next: (() => void) | null = null; private flip = false; private answer: ((first: boolean) => void) | null = null; private replies: [string, string] | null = null;
   fetched = 0; private missedBall = 0; private air: { dx: number; dz: number; left: number; up: number } | null = null; private carrier: Actor | null = null; private thief: Actor | null = null; private chase = 0; private wander = 0; private holding = false;
-  /** The college, once the player is through its gate. */ campus: Campus | null = null; readonly college: Campus | null = null; /** Everyone else there. */ readonly life: CampusLife | null = null; /** 0 is class, then the visits, one by one, then cricket, then free time. */ private task = 0; /** What the player is busy with apart from the story. */ /** The fight at the back road, and the police. */ matter: Matter | null = null; /** Ganpati in the hall. */ festival: Festival | null = null; private side: "" | "talk" | "fight" | "race" | "cricket" = ""; private readonly walkers: { who: Actor; path: Point[]; then: () => void }[] = []; private rode = false; /** The two experiments. */ readonly lab = { long: false, pink: false };
+  /** The college, once the player is through its gate. */ campus: Campus | null = null; readonly college: Campus | null = null; /** Everyone else there. */ readonly life: CampusLife | null = null; /** 0 is class, then the visits, one by one, then cricket, then free time. */ private task = 0; /** What the player is busy with apart from the story. */ /** The fight at the back road, and the police. */ matter: Matter | null = null; /** A fight for an area, or for the gate. */ battle: Battle | null = null; /** The last area of the war. */ last = false; /** Ganpati in the hall. */ festival: Festival | null = null; private side: "" | "talk" | "fight" | "race" | "cricket" = ""; private readonly walkers: { who: Actor; path: Point[]; then: () => void }[] = []; private rode = false; /** The two experiments. */ readonly lab = { long: false, pink: false };
 
   constructor(town: Town, trainLines: number[], readonly tale: Tale, private readonly random: () => number = Math.random) {
     super(town, trainLines, Story.goal(town, tale.from), Story.goal(town, tale.stages[0].to), "normal", { time: tale.start * HOUR, money: tale.money, deadline: tale.stages[0].by * HOUR, quiet: !tale.fight });
@@ -31,11 +33,15 @@ export class Story extends Journey {
   private get now() { return (this.tale as Tale | undefined)?.stages[this.stage] as Stage; }
   private get ground(): Ground | undefined { return this.town.grounds.get(this.now.to); }
   private actor(name: string) { return this.cast.find((a) => a.name === name)!; }
-  private add(name: string, at: Point, heading: number, dog = false, pose: Actor["pose"] = 0) { this.cast.push({ name, dog, x: at.x, z: at.z, heading, pace: 0, stride: 0, pose, ball: false }); }
+  add(name: string, at: Point, heading: number, dog = false, pose: Actor["pose"] = 0): Actor { this.cast.push({ name, dog, x: at.x, z: at.z, heading, pace: 0, stride: 0, pose, ball: false }); return this.cast.at(-1)!; }
   speak(who: string, text: string) { this.talk = { who, text }; }
 
   /** Puts everyone in their place at the start. */
   private scene() {
+    const war = this.now.activity; if (war?.kind === "battle" || war?.kind === "revenge") {
+      const { town } = this; if (war.kind === "battle") this.battle = new Battle(this, this.ground!, war.gang, war.against, this.random); else { this.battle = new Revenge(this, this.ground!, "goregaon", "goregaon", this.random); this.closed = { ...this.ground!.gate, r: 2.6 }; this.trouble.roads = [town.nearestRoad(this.ground!.gate.x, this.ground!.gate.z).road]; }
+      this.stands.length = 0; this.doing = war; this.mode = "act"; this.battle.begin(); return;
+    }
     if (this.now.scooty) {
       this.stands.splice(0, this.stands.length, ...this.stands.filter((s) => Math.hypot(s.x - this.x, s.z - this.z) > 1.2)); // room for the scooties
       const k = this.town.kerb(this.x, this.z, 0.42), r = this.town.nearestRoad(k.x, k.z), into = Math.atan2(r.z - k.z, r.x - k.x), way = this.heading, dir = Math.cos(way - k.angle) >= 0 ? k.angle : k.angle + Math.PI;
@@ -59,7 +65,7 @@ export class Story extends Journey {
 
   /** Where the camera is during a match or a fight. */
   camera(): { from: Point & { y: number }; to: Point & { y: number } } | null {
-    const m = this.matter?.camera(); if (m) return m; if (this.festival && this.mode === "festival") { const s = this.town.society!, dance = this.festival.step === "dance"; return { from: { ...s.at(HALL.mid + (dance ? 0.05 : -0.04), dance ? 0.37 : 0.36), y: 0.22 }, to: { ...s.at(HALL.mid, 0.8), y: 0.055 } }; }
+    const m = this.matter?.camera() ?? this.battle?.camera(); if (m) return m; if (this.festival && this.mode === "festival") { const s = this.town.society!, dance = this.festival.step === "dance"; return { from: { ...s.at(HALL.mid + (dance ? 0.05 : -0.04), dance ? 0.37 : 0.36), y: 0.22 }, to: { ...s.at(HALL.mid, 0.8), y: 0.055 } }; }
     const l = this.life; if (!l || !this.campus) return null;
     if (this.mode === "cricket" && l.cricket.on) { const k = l.cricket, b = k.batting, hit = k.phase === "hit" || (k.phase === "after" && k.ball.z > 0.05), at = (x: number, y: number, h: number) => ({ ...l.spot({ x, y }), y: h }); return { from: b ? at(-0.335, -0.035, 0.135) : at(0.405, 0.045, 0.15), to: hit ? at(k.ball.x * 0.75, k.ball.y * 0.75, 0.03 + k.ball.z * 0.6) : at(b ? -0.08 : 0.1, 0, 0) }; }
     if (l.fight) return this.ringside(l.fight.foe); return null;
@@ -69,6 +75,8 @@ export class Story extends Journey {
     const c = this.campus!, x = (this.x + f.x) / 2, z = (this.z + f.z) / 2, y = this.height, a = Math.atan2(f.z - this.z, f.x - this.x), q = c.local({ x, z }), free = (s: number) => c.wall(q, Math.cos(a - c.ground.out + s), Math.sin(a - c.ground.out + s), 0.3), s = free(Math.PI / 2) >= free(-Math.PI / 2) ? Math.PI / 2 : -Math.PI / 2, far = this.indoors ? Math.min(0.16, Math.max(0.05, free(s) - 0.03)) : 0.2;
     return { from: { x: x + Math.cos(a + s) * far, z: z + Math.sin(a + s) * far, y: y + (this.indoors ? 0.24 : 0.16) }, to: { x, z, y: y + 0.034 } };
   }
+  /** On the road in front of the building, never in its hall. */
+  get inHall() { return !this.battle && super.inHall; }
   get quietGoal() { return !!this.doing && !(this.festival && this.mode === "walk" && !this.inHall) && !(this.campus && this.mode === "walk" && !this.campus.riding(this.campus.local(this))); }
   // ---- Inside the college --------------------------------------------------------------------------------------------
   /** The room to go to next. */
@@ -142,7 +150,7 @@ export class Story extends Journey {
     this.stage++; const s = this.now, to = Story.goal(this.town, s.to); this.work = { name: to.name, ...(({ x, z }) => ({ x, z }))(this.town.grounds.has(s.to) ? to : this.town.kerb(to.x, to.z)) }; this.deadline = s.by * HOUR; this.steps.splice(0, this.steps.length, ...planTrip(this.town, this, this.work).steps); this.step = 0; this.mode = "walk"; this.replan = 0; this.ticket = false;
   }
   protected finish(onTime: boolean) {
-    super.finish(onTime); this.late = false; if (this.matter?.phase === "caught") { this.late = true; this.stars = 0; return; } const s = this.tale.id, third = s === "college" ? this.right >= 4 : s === "office" ? this.money >= 120 : s === "ganpati" ? (this.festival?.claps ?? 0) >= GOOD : s === "matter" ? this.matter?.downs === 0 : s === "dogs" ? this.missedBall === 0 : this.bumps === 0; this.stars = 1 + (this.lateOnce ? 0 : 1) + (third ? 1 : 0);
+    super.finish(onTime); this.late = false; if (this.battle) { const { brawl: b, phase } = this.battle; this.late = phase !== "won"; this.stars = this.late ? 0 : 1 + (b.downs ? 0 : 1) + (b.gate ? (b.gate.least >= 50 ? 1 : 0) : b.downs < 2 ? 1 : 0); return; } if (this.matter?.phase === "caught") { this.late = true; this.stars = 0; return; } const s = this.tale.id, third = s === "college" ? this.right >= 4 : s === "office" ? this.money >= 120 : s === "ganpati" ? (this.festival?.claps ?? 0) >= GOOD : s === "matter" ? this.matter?.downs === 0 : s === "dogs" ? this.missedBall === 0 : this.bumps === 0; this.stars = 1 + (this.lateOnce ? 0 : 1) + (third ? 1 : 0);
   }
   get inTime() { return !this.lateOnce; }
 
@@ -166,7 +174,7 @@ export class Story extends Journey {
   protected more(dt: number, input: Input) {
     if (this.next && (this.pause -= dt) < 0) { const f = this.next; this.next = null; f(); }
     if (this.mode === "scooty") this.drive2(dt, input);
-    if (this.doing?.kind === "fetch") this.play(dt); this.festival?.update(dt); this.matter?.update(dt, input); if (this.campus) { this.inCollege(dt); this.life?.update(dt, input); }
+    if (this.doing?.kind === "fetch") this.play(dt); this.festival?.update(dt); this.matter?.update(dt, input); this.battle?.update(dt, input); if (this.campus) { this.inCollege(dt); this.life?.update(dt, input); }
     for (const a of this.cast) if (!a.dog && !this.doing && !this.matter && !(this.tale.id === "matter" && this.stage === 0 && this.mode === "scooty") && a.pose === 0 && Math.hypot(a.x - this.x, a.z - this.z) < 0.6) a.heading += turn(Math.atan2(this.z - a.z, this.x - a.x) - a.heading) * Math.min(1, dt * 4);
   }
 
@@ -217,7 +225,7 @@ export class Story extends Journey {
   options(view: View): [Option | null, Option | null] {
     if (this.mode === "over") return [null, null]; if (this.festival && this.mode !== "act") return this.festival.options(); if (this.matter && this.mode === "act" && !this.doing) return [null, null];
     if (this.mode === "cricket") { const k = this.life!.cricket; return k.phase === "break" ? [null, null] : k.batting ? [{ id: "shot", text: "Hit along the ground" }, { id: "big", text: "Hit it high" }] : k.phase === "ready" ? [{ id: "bowl", text: "Bowl fast" }, { id: "slow", text: "Slower ball" }] : [null, null]; }
-    if (this.mode === "brawl") return this.matter!.options();
+    const war = this.battle?.options(); if (war) return war; if (this.mode === "brawl") return this.matter!.options();
     if (this.mode === "fight") return this.life!.fight?.phase === "on" ? [{ id: "punch", text: "Punch" }, { id: "block", text: "Block" }] : [null, null];
     if (this.campus && this.mode === "walk") {
       const c = this.campus, p = c.local(this), life = this.life!, out: Option[] = []; if (c.climb || c.riding(p) || life.race) return [null, null];
@@ -245,7 +253,7 @@ export class Story extends Journey {
       case "up": case "downstairs": { const c = this.campus!; c.climb = { t: 0, from: c.floor, to: c.floor + (id === "up" ? 1 : -1) }; this.energy = Math.max(0, this.energy - 4); return true; }
       case "talk": { const a = this.life!.near(); if (a) this.life!.talk(a); return true; }
       case "hit": { const a = this.life!.near(); if (a) this.life!.hit(a); return true; }
-      case "swing": case "fruit": case "take": return this.matter!.press(id);
+      case "swing": case "fruit": case "take": case "flag": return (this.battle ?? this.matter)!.press(id);
       case "punch": case "block": return this.life!.strike(id);
       case "cricket": this.life!.match(); return true;
       case "shot": case "big": case "bowl": case "slow": return this.life!.cricket.press(id);
@@ -274,6 +282,6 @@ export class Story extends Journey {
     else if (this.doing?.kind === "chai") h.task = "Chill with Krish, Anand and Vedant";
     else if (this.doing?.kind === "fetch") { h.task = this.thief ? "Catch Simba!" : "Play with Nora and Simba"; h.far = `${this.fetched} of ${this.doing.throws} throws`; }
     else if (this.now.scooty) { h.task = this.mode === "scooty" ? this.now.task ?? `Ride to ${this.work.name}` : "Go to the scooty"; h.far = metres(this.far()); h.riding = this.mode === "scooty" ? `${Math.round(this.pace * 36)} km/h` : ""; }
-    this.matter?.hud(h); return h;
+    this.matter?.hud(h); this.battle?.hud(h); return h;
   }
 }
