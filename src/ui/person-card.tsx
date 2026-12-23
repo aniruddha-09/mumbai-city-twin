@@ -1,9 +1,8 @@
 import type { City } from "../sim/city";
 import type { Person } from "../sim/messages";
 import { DRIVING, ON_TRAIN, QUEUEING, RIDING, WALKING } from "../sim/simulation";
+import { Legs } from "./legs";
 import { clock } from "./normal";
-
-const VERB = { walk: "Walk", ride: "Bus or auto", drive: "Drive", train: "" };
 
 function doing(p: Person, city: City, trainLines: number[]) {
   if (p.done) return `Reached ${p.to}`;
@@ -18,17 +17,14 @@ function doing(p: Person, city: City, trainLines: number[]) {
 }
 
 export function PersonCard({ person: p, time, city, trainLines, onClose, onAnother }: { person: Person; time: number; city: City; trainLines: number[]; onClose: () => void; onAnother: () => void }) {
-  const left = p.legs.reduce((n, l) => n + l.minutes, 0), total = (time - p.left) / 60 + left, late = Math.round(total - p.before), legs = p.legs.filter((l) => l.minutes >= 1);
+  const left = p.legs.reduce((n, l) => n + l.minutes, 0), total = (time - p.left) / 60 + left, late = Math.round(total - p.before);
   return (
     <section className="card person" aria-label="Person you are following">
       <header><h2>{p.from} to {p.to}</h2><button type="button" className="x" aria-label="Stop following" onClick={onClose}><Cross /></button></header>
       <p className={p.stuck ? "doing bad" : "doing"} aria-live="polite">{doing(p, city, trainLines)}</p>
       {!p.done && <>
         <p className="eta"><b>{clock(time + left * 60)}</b> arrival{late >= 3 && <span>{late} min later than when you started following</span>}{late <= -3 && <em>{-late} min sooner than expected</em>}</p>
-        <ol>{legs.slice(0, 7).map((l, i) => (
-          <li key={i} className={l.mode} style={l.mode === "train" ? { ["--c" as string]: city.lines[l.line].colour } : undefined}>
-            <span>{l.mode === "train" ? `${city.lines[l.line].name} to ${l.to}` : l.mode === "walk" ? `Walk to ${l.to}` : `${VERB[l.mode]} to ${l.to}`}</span><b>{Math.round(l.minutes)} min</b>
-          </li>))}</ol>
+        <Legs legs={p.legs} city={city} />
       </>}
       <button type="button" className="plain" onClick={onAnother}>Follow someone else</button>
     </section>
