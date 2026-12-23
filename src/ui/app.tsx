@@ -1,8 +1,14 @@
 import { FIRST, GANGS, HOME_AREA, OURS } from "../data/gangs";
 import { TALES } from "../data/my-life";
 import { Story } from "../game/story";
-import { after, attacker, battleFor, battleTale, newWar, readWar, standing, won as hasWon, writeWar, type War } from "../game/war";
+import { after, attacker, battleFor, battleTale, newWar, rescueTale, readWar, standing, won as hasWon, writeWar, type War } from "../game/war";
 import type { Turf } from "../scene/world";
+import { newNight } from "../game/detective";
+import { cameras, surroundings, type Atlas } from "../game/mystery";
+import type { Night } from "../game/night";
+import { EVENING, Recording, type Tape } from "../game/recording";
+import { PLACES } from "../data/my-life";
+import { Detective } from "./detective";
 import { WarRoom } from "./war-room";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { unpack, type City } from "../sim/city";
@@ -31,6 +37,8 @@ const keep = () => { try { return localStorage; } catch { return null; } };
 /** The area a day is about. */
 const areaOf = (tale: string) => (tale === "matter" ? FIRST : tale === "revenge" ? HOME_AREA : tale.startsWith("war:") ? tale.slice(4) : null);
 const turfs = (w: War, picked: string): Turf[] => GANGS.map((g) => { const s = standing(w, g.id), own = w.own.includes(g.id); return { id: g.id, name: g.area, parts: g.parts, colour: own ? OURS.colour : g.colour, note: s === "own" ? "Yours" : s === "attacked" ? "Under attack!" : g.leader, look: `${s} ${own ? "ours" : ""} ${g.id === picked ? "picked" : ""}` }; });
+/** How hard the next search for Krish is. */
+const nextLevel = () => { try { return Math.max(1, Math.min(5, Number(keep()?.getItem("missing:level")) || 1)); } catch { return 1; } };
 type Wind = { done: number; time: number; to: number };
 
 export function App() {
@@ -42,6 +50,7 @@ export function App() {
   const [places, setPlaces] = useState<Place[]>([]), [spot, setSpot] = useState<Place | null>(null), [around, setAround] = useState<Around | null>(null), [scenes, setScenes] = useState<Scene[]>([]), [news, setNews] = useState("");
   const [seats, setSeats] = useState<Seat[]>([]), [crowds, setCrowds] = useState<Crowd[]>([]), [asking, setAsking] = useState(false), [trip, setTrip] = useState<{ from: string; plan: Plan | null; first: Plan | null } | null>(null), [reaching, setReaching] = useState(""), [browse, setBrowse] = useState<"" | "sights" | "colleges">(""), [tour, setTour] = useState(-1);
   const [war, setWar] = useState<War>(() => readWar(keep())), [warOpen, setWarOpen] = useState(false), [picked, setPicked] = useState<string>(HOME_AREA), [warNews, setWarNews] = useState(""), night = useRef(false), warRef = useRef(false);
+  const [hunt, setHunt] = useState(false), [night0, setNight0] = useState<{ night: Night; world: World } | null>(null), replay = useRef(false), tapes = useRef<{ tape: Recording; atlas: Atlas; areas: string[] } | null>(null), hear = useRef<((kind: "station" | "sight" | "mark" | "train", id: number | string) => void) | null>(null), makeNight = useRef<(r: Recording) => void>(() => {}), lines = useRef<((t: Tape) => void) | null>(null);
   const [setup, setSetup] = useState(false), [choice, setChoice] = useState<Choice | null>(null), [game, setGame] = useState<{ journey: Journey; world: World; run: number } | null>(null);
   const way = useRef<"transit" | "drive">("transit"), reachOn = useRef(false);
   const side = useRef<HTMLElement>(null), changes = useRef<HTMLElement>(null), known = useRef<Place[]>([]), goTo = useRef(-1), followed = person?.id;
@@ -81,9 +90,10 @@ export function App() {
         case "around": setAround(m.around); break;
         case "mark": mark(m.totals); break;
         case "person": setPerson(m.person); world.current?.setPerson(m.person); break;
+        case "tape": if (m.run === run.current) lines.current?.(m.tape); break;
         case "frame": {
           const give = (f: typeof m.frame) => w.postMessage({ type: "frame", frame: f } satisfies ToWorker, [f.xz.buffer, f.angle.buffer, f.kind.buffer, f.trains.buffer]);
-          if (m.run !== run.current) { give(m.frame); break; }
+          if (m.run !== run.current || (replay.current && !m.totals)) { give(m.frame); break; } if (replay.current) { give(m.frame); setTotals(m.totals); setWind(null); break; }
           const used = world.current?.frame(m.frame); world.current?.setTime(m.frame.time);
           world.current?.setScenes(m.scenes, (s) => [TROUBLE[s.kind].name, progress(s)]);
           const target = m.scenes.find((s) => s.id === goTo.current); if (target) { goTo.current = -1; world.current?.closer(target.x, target.z); }
@@ -107,8 +117,8 @@ export function App() {
         const found = seatSights(map, project);
         try {
           world.current = new scene.World(stage.current!, overlay.current!, map, unpack(blocks, 7), unpack(trees, 3), found, {
-            person: (id) => tell({ type: "follow", id }), train: (t) => tell({ type: "follow", id: 0, train: t }), station: (i) => setStation(i),
-            put, place: (p) => choose(p, false), sight: (s) => visit(s), turf: (id) => pickTurf.current(id),
+            person: (id) => { if (!replay.current) tell({ type: "follow", id }); }, train: (t) => { if (hear.current) hear.current("train", t); else tell({ type: "follow", id: 0, train: t }); }, station: (i) => { if (hear.current) hear.current("station", i); else setStation(i); },
+            put, place: (p) => { if (!replay.current) choose(p, false); }, sight: (s) => { if (hear.current) hear.current("sight", s.name); else visit(s); }, mark: (id) => hear.current?.("mark", id), turf: (id) => pickTurf.current(id),
           });
           known.current = local; world.current.setPlaces(local);
         } catch { setFailed("This page needs 3D graphics (WebGL), and this browser could not start them."); return; }
@@ -119,27 +129,27 @@ export function App() {
   }, [tell, change, put, choose, visit]);
 
   useEffect(() => { if (city) { tell({ type: "close", closures }); world.current?.setClosures(closures); } }, [closures, city, tell]);
-  useEffect(() => { if (city && !choice) tell({ type: "speed", speed: playing ? SPEEDS[speed].rate : 0 }); }, [speed, playing, city, choice, tell]);
+  useEffect(() => { if (city && !choice) tell({ type: "speed", speed: playing && !hunt ? SPEEDS[speed].rate : 0 }); }, [speed, playing, city, choice, hunt, tell]);
   useEffect(() => { world.current?.setTool(tool); }, [tool, city]);
   useEffect(() => { if (city) tell({ type: "watch", spot: spot && { x: spot[1], z: spot[2], r: NEAR } }); }, [spot, city, tell]);
   useEffect(() => { world.current?.select(station); }, [station, city]);
   useEffect(() => {
-    const fit = () => world.current?.setInset(warOpen ? (window.innerWidth >= 900 ? { left: 0, right: 360, top: 0, bottom: 0 } : { left: 0, right: 0, top: 50, bottom: 0 }) : window.innerWidth >= 900 ? { left: 300, right: 300, top: 0, bottom: 100 } : { left: 0, right: 0, top: 50, bottom: 0 });
+    const fit = () => world.current?.setInset(warOpen || hunt ? (window.innerWidth >= 900 ? { left: 0, right: hunt ? 410 : 360, top: 0, bottom: 0 } : { left: 0, right: 0, top: 50, bottom: 0 }) : window.innerWidth >= 900 ? { left: 300, right: 300, top: 0, bottom: 100 } : { left: 0, right: 0, top: 50, bottom: 0 });
     fit(); window.addEventListener("resize", fit); return () => window.removeEventListener("resize", fit);
-  }, [city, warOpen]);
+  }, [city, warOpen, hunt]);
   useEffect(() => { const key = (e: KeyboardEvent) => { if (e.key === "Escape") { setTool("look"); setStation(null); setBrowse(""); setTour(-1); world.current?.setSpin(false); } }; window.addEventListener("keydown", key); return () => window.removeEventListener("keydown", key); }, []);
 
   const anyShut = closures.stations.length + closures.lines.length + closures.floods.length + closures.roads.length + closures.incidents.length > 0;
   const time = totals?.time ?? START_AT, usual = useMemo(() => normalAt(time), [time]);
   const list = useMemo(() => (totals ? areas.map((name, index) => ({ name, index, count: totals.areas[index], extra: Math.round(totals.areas[index] - usual.areas[index]) })).sort((a, b) => b.count - a.count) : []), [totals, areas, usual]);
-  useEffect(() => { if (totals) world.current?.setStuck(list.filter((a) => a.count >= 25).slice(0, 5), totals.areas.map((n) => Math.max(0, (n - 20) / 190))); }, [list, totals]);
+  useEffect(() => { if (totals && !replay.current) world.current?.setStuck(list.filter((a) => a.count >= 25).slice(0, 5), totals.areas.map((n) => Math.max(0, (n - 20) / 190))); }, [list, totals]);
 
   const jump = (to: number) => { setWind({ done: 0, time: 5 * 3600, to }); setPerson(null); tell({ type: "jump", run: ++run.current, to, closures }); };
   /** The game always starts at half past eight on a fresh day. */
   const begin = (c: Choice) => {
-    const w = world.current; if (!w) return; w.setWar(null); setWarOpen(false); w.play(null); setGame(null); tidy(); setSpot(null); setAround(null); w.setPlace(null); setStation(null); setTool("look"); setBrowse(""); setTour(-1); w.setSpin(false); setSetup(false); setChoice(c);
+    const w = world.current; if (!w) return; if (!c.rescue) { setHunt(false); setNight0(null); } replay.current = false; w.setWar(null); setWarOpen(false); w.play(null); setGame(null); tidy(); setSpot(null); setAround(null); w.setPlace(null); setStation(null); setTool("look"); setBrowse(""); setTour(-1); w.setSpin(false); setSetup(false); setChoice(c);
     const j = c.tale ? w.makeStory(c.tale) : w.makeJourney(c.home, c.work, c.day), from = j.time, shut = { ...OPEN_CITY, roads: j.trouble.roads ?? [], floods: j.trouble.floods, incidents: j.trouble.incidents }; setClosures(shut); setPerson(null); setWind({ done: 0, time: 5 * 3600, to: from });
-    tell({ type: "speed", speed: 0 }); tell({ type: "jump", run: ++run.current, to: from, closures: shut, quick: from > 12 * 3600 }); if (j instanceof Story && j.battle) { const id = areaOf(c.tale!.id)!; j.last = !hasWon(war) && hasWon(after(war, id, true).war); } setGame({ journey: j, world: w, run: run.current });
+    tell({ type: "speed", speed: 0 }); tell({ type: "jump", run: ++run.current, to: from, closures: shut, quick: from > 12 * 3600 }); if (j instanceof Story && j.battle && !c.rescue) { const id = areaOf(c.tale!.id)!; j.last = !hasWon(war) && hasWon(after(war, id, true).war); } setGame({ journey: j, world: w, run: run.current });
   };
   /** Shows the city in the colours of the gangs. from is how it looked before the last fight. */
   const showWar = (w: War, id: string) => { setPicked(id); world.current?.setWar(turfs(w, id)); };
@@ -148,7 +158,22 @@ export function App() {
   /** Most of an evening is skipped, so the city starts a new day after it. */
   const morning = () => { night.current = false; setWind({ done: 0, time: 5 * 3600, to: 8.7 * 3600 }); tell({ type: "jump", run: ++run.current, to: 8.7 * 3600, closures: OPEN_CITY }); world.current?.overview(); };
   const fight = (id: string) => { const b = battleFor(war, id), z = { name: places[0][0], x: places[0][1], z: places[0][2] }; begin({ home: z, work: z, day: "normal", war: true, tale: "tale" in b ? TALES.find((t) => t.id === b.tale)! : battleTale(id, b.defend, attacker(war, id).id) }); };
-  const over = (victory: boolean) => { const id = areaOf(choice?.tale?.id ?? ""); if (!id) return; const r = after(war, id, victory); writeWar(keep(), r.war); setWar(r.war); setWarNews(r.news); };
+  /** Records the evening, and then makes up a night in it. */
+  const startHunt = () => {
+    const w = world.current; if (!w || !city) return; setSetup(false); setWarOpen(false); w.setWar(null); w.play(null); setGame(null); setChoice(null); tidy(); setSpot(null); setAround(null); w.setPlace(null); setStation(null); setTool("look"); setBrowse(""); endTour(); setPerson(null); setClosures(OPEN_CITY); setNight0(null); setHunt(true); replay.current = true;
+    if (tapes.current) { makeNight.current(tapes.current.tape); return; }
+    setWind({ done: 0, time: 17 * 3600, to: EVENING.to }); tell({ type: "speed", speed: 0 }); tell({ type: "jump", run: ++run.current, to: EVENING.to, closures: OPEN_CITY, quick: true, record: true });
+  };
+  useEffect(() => {
+    makeNight.current = (tape) => { if (!city) return; const home = PLACES.goregaon, far = PLACES.college, [x, z] = project(home.lon, home.lat), [cx, cz] = project(far.lon, far.lat); tapes.current ??= { tape, areas, atlas: { city, cams: cameras(city, seats, places, areas), places, home: { x, z }, hears: surroundings(city, places, seats) } }; setNight0({ world: world.current!, night: newNight(1 + Math.floor(Math.random() * 99999), nextLevel(), tapes.current.atlas, tape, areas, { x: cx, z: cz }) }); };
+    lines.current = (t) => makeNight.current(new Recording(city!, trainLines, t));
+  }, [city, seats, places, areas, trainLines]);
+  const endHunt = () => { hear.current = null; setHunt(false); setNight0(null); replay.current = false; setPlaying(true); setSpeed(1); morning(); };
+  const rescue = (area: string, against: string) => { const z = { name: places[0][0], x: places[0][1], z: places[0][2] }; begin({ home: z, work: z, day: "normal", rescue: night0?.night.now ?? 1, tale: rescueTale(area, against) }); };
+  /** From the fight back to the night. */
+  const backToNight = () => { const w = world.current; w?.play(null); setGame(null); setChoice(null); setClosures(OPEN_CITY); replay.current = true; };
+  const over = (victory: boolean) => {
+    if (choice?.rescue && night0) { night0.night.fought(victory); if (victory) try { keep()?.setItem("missing:level", String(Math.min(5, night0.night.mystery.level + 1))); } catch { /* private window */ } return; } const id = areaOf(choice?.tale?.id ?? ""); if (!id) return; const r = after(war, id, victory); writeWar(keep(), r.war); setWar(r.war); setWarNews(r.news); };
   /** From the end of a fight to the map. The area changes its colour while you watch. */
   const backToWar = () => {
     const id = areaOf(choice?.tale?.id ?? "") ?? HOME_AREA, w = world.current; w?.play(null); setGame(null); setChoice(null); setClosures(OPEN_CITY); setPlaying(true); setSpeed(1); night.current = true; setWarOpen(true); const goal = id === HOME_AREA && war.own.length === 2 ? FIRST : id; setPicked(goal);
@@ -191,16 +216,18 @@ export function App() {
   const stop = station !== null && city ? city.stations[station] : null, more = totals ? Math.round(totals.stuck - usual.stuck) : 0, slower = totals ? Math.round(totals.trip - usual.trip) : 0, most = Math.max(60, ...list.map((a) => a.count));
 
   return (
-    <div className={`app ${tour >= 0 ? "touring" : ""} ${choice ? "gaming" : ""} ${warOpen ? "warring" : ""}`}>
+    <div className={`app ${tour >= 0 ? "touring" : ""} ${choice ? "gaming" : ""} ${warOpen ? "warring" : ""} ${hunt && !choice ? "warring hunting" : ""}`}>
       <div className="stage" ref={stage} /><div className="labels" ref={overlay} />
-      <header className="sign"><div><span lang="mr">मुंबई</span><h1>Mumbai City Twin</h1></div><time>{clock(wind ? wind.time : time)}</time></header>
-      {city && !choice && !wind && !warOpen && <button type="button" className="start" onClick={() => setSetup(true)}>Play the game</button>}
-      {setup && city && <GameSetup city={city} places={places} areas={areas} seats={seats} first={choice} onStart={begin} onWar={() => openWar()} onClose={() => setSetup(false)} />}
-      {choice && game && !wind && <Game key={game.run} world={game.world} journey={game.journey} choice={choice} tell={tell} onTrouble={(incidents) => change((c) => ({ ...c, incidents: [...c.incidents, ...incidents] }))} onOver={over} onWar={backToWar} onAgain={() => { if (choice.war) { const id = areaOf(choice.tale!.id)!; if (standing(war, id) !== "own") { fight(id); return; } } begin(choice); }} onChange={() => { leave(); setSetup(true); }} onLeave={leave} />}
+      <header className="sign"><div><span lang="mr">मुंबई</span><h1>Mumbai City Twin</h1></div>{(!hunt || wind) && <time>{clock(wind ? wind.time : time)}</time>}</header>
+      {city && !choice && !wind && !warOpen && !hunt && <button type="button" className="start" onClick={() => setSetup(true)}>Play the game</button>}
+      {setup && city && <GameSetup city={city} places={places} areas={areas} seats={seats} first={choice} onStart={begin} onWar={() => openWar()} onHunt={startHunt} level={nextLevel()} onClose={() => setSetup(false)} />}
+      {choice && game && !wind && <Game key={game.run} world={game.world} journey={game.journey} choice={choice} tell={tell} onTrouble={(incidents) => change((c) => ({ ...c, incidents: [...c.incidents, ...incidents] }))} onOver={over} onWar={choice.rescue ? backToNight : backToWar} onAgain={() => { if (choice.war) { const id = areaOf(choice.tale!.id)!; if (standing(war, id) !== "own") { fight(id); return; } } begin(choice); }} onChange={() => { leave(); setSetup(true); }} onLeave={choice.rescue ? backToNight : leave} />}
 
       {city && warOpen && !choice && !wind && <WarRoom war={war} picked={picked} news={warNews} onPick={(id) => { showWar(war, id); world.current?.showTurf(id, 1.4); }} onFight={fight} onReset={() => { const w = newWar(); writeWar(keep(), w); setWar(w); setWarNews(""); showWar(w, FIRST); world.current?.showTurf(null); }} onClose={closeWar} />}
 
-      {city && !choice && !warOpen && <>
+      {city && hunt && night0 && !choice && !wind && <Detective key={night0.night.mystery.seed} night={night0.night} world={night0.world} city={city} places={places} areas={areas} seats={seats} listen={(f) => { hear.current = f; }} onFight={rescue} onAgain={startHunt} onClose={endHunt} />}
+
+      {city && !choice && !warOpen && !hunt && <>
         <nav className="tabs" aria-label="Panels"><button type="button" aria-pressed={tab === "change"} onClick={() => setTab("change")}>What goes wrong</button><button type="button" aria-pressed={tab === "stuck"} onClick={() => setTab("stuck")}>Where people are stuck</button></nav>
         <aside ref={changes} className={`left ${tab === "change" ? "" : "away"}`}>
           <div className="card find">
@@ -260,7 +287,7 @@ export function App() {
         </footer>
       </>}
 
-      {(wind || failed) && <div className="wait" role="status">{failed ? <p>{failed}</p> : <><p>{totals ? `Running the city to ${clock(wind!.to)}` : city ? "30,000 people are leaving home" : "Laying out the city"}</p><progress value={wind!.done} max={1} /></>}</div>}
+      {(wind || failed) && <div className="wait" role="status">{failed ? <p>{failed}</p> : <><p>{totals ? hunt && !choice ? `Recording 30,000 people, ${clock(wind!.time)}` : `Running the city to ${clock(wind!.to)}` : city ? "30,000 people are leaving home" : "Laying out the city"}</p><progress value={wind!.done} max={1} /></>}</div>}
       <p className="credit">Map: <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, <a href="https://github.com/datameet">DataMeet</a>. Simulated people, not live data.</p>
     </div>
   );

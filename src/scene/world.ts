@@ -33,7 +33,9 @@ import { Weather } from "./weather";
 export type Tool = "look" | "station" | "flood" | IncidentKind;
 /** Name, x, z, area, two nearest suburban stations, buses a day. */
 export type Place = [string, number, number, number, number, number, number];
-export type Events = { person: (id: number) => void; train: (t: number) => void; station: (index: number) => void; put: (kind: Exclude<Tool, "look" | "station">, x: number, z: number, road: number) => void; place: (p: Place) => void; sight: (s: Seat) => void; /** An area of the gang war. */ turf: (id: string) => void };
+export type Events = { person: (id: number) => void; train: (t: number) => void; station: (index: number) => void; put: (kind: Exclude<Tool, "look" | "station">, x: number, z: number, road: number) => void; place: (p: Place) => void; sight: (s: Seat) => void; /** An area of the gang war. */ turf: (id: string) => void; /** One of the marks of the search. */ mark: (id: string) => void };
+/** Something on the map while searching: a friend, a camera or a house. */
+export type Mark = { id: string; name: string; note: string; x: number; z: number; look: string };
 /** One area of the gang war on the map. parts are names of wards and towns. */
 export type Turf = { id: string; name: string; note: string; colour: string; parts: string[]; look: string };
 /** How far out the map goes. */
@@ -178,6 +180,17 @@ export class World {
   /** The area of the war at a point of the map. */
   private turfAt(p: { x: number; z: number }) { const ward = this.city.wards.findIndex((w) => w.rings.some((r) => inside(r, p.x, p.z))), town = OUTSIDE.find((o) => p.x > o.x0 && p.x < o.x1 && p.z > o.z0 && p.z < o.z1), i = ward >= 0 ? ward : town ? this.areaNames.indexOf(town.name) : -1; return this.war?.find((l) => l.parts.includes(i))?.id; }
 
+  private marks: (Label & { id: string })[] = [];
+  /** Puts friends, houses and known stops on the map. */
+  setMarks(marks: Mark[]) {
+    for (const l of this.marks.filter((l) => !marks.some((m) => m.id === l.id))) { l.el.remove(); this.labels.splice(this.labels.indexOf(l), 1); } this.marks = this.marks.filter((l) => marks.some((m) => m.id === l.id));
+    marks.forEach((m, i) => { let l = this.marks.find((x) => x.id === m.id); if (!l) { const el = document.createElement("button"); el.type = "button"; el.append(document.createElement("b"), document.createElement("span")); el.addEventListener("click", () => this.on.mark(m.id)); this.overlay.append(el); l = { id: m.id, el, x: m.x, z: m.z, y: 0, rank: 0, shown: false, w: 0, h: 0, far: 1200 }; this.marks.push(l); this.labels.push(l); } l.x = m.x; l.z = m.z; l.rank = i - 100; if (l.el.className !== `mark ${m.look}` || l.el.children[0].textContent !== m.name || l.el.children[1].textContent !== m.note) { l.el.className = `mark ${m.look}`; l.el.children[0].textContent = m.name; l.el.children[1].textContent = m.note; l.w = 0; } }); this.sorted = 0;
+  }
+  /** Stops drawing while something else covers the whole map. */
+  rest(on: boolean) { this.resting = on; } private resting = false;
+  /** Follows a train until it is given -1. */
+  chase(train: number) { if (train < 0) { this.setPerson(null); return; } const at = this.trains!.place(train, 1); this.setPerson({ id: -1 - train, from: "", to: "", left: 0, state: 0, stuck: false, waited: 0, place: "", at: [at[0], at[1]], train, legs: [], before: 0, done: false }); }
+
   setReach(minutes: Float32Array | null) { this.ground.setReach(minutes); }
   /** Turns slowly around the place in view, for the tour. */
   setSpin(on: boolean) { this.controls.autoRotate = on && !this.still; this.controls.autoRotateSpeed = 0.9; }
@@ -203,7 +216,7 @@ export class World {
   /** The way of the person being followed, or else the trip someone asked for. */
   private drawRoute() {
     if (this.route) { this.scene.remove(this.route); this.route.geometry.dispose(); this.route = null; }
-    const p = { legs: this.person?.legs ?? this.trip };
+    const p = { legs: this.person?.legs.length ? this.person.legs : this.trip };
     const r = new Ribbons(), black = new THREE.Color("#17181a");
     for (const l of p.legs) if (l.path.length >= 4) r.add(l.path, 0.2, black);
     for (const l of p.legs) if (l.path.length >= 4) r.add(l.path, 0.12, new THREE.Color(l.mode === "train" ? this.city.lines[l.line].colour : l.mode === "walk" ? "#ffffff" : "#ffc917"));
@@ -338,7 +351,7 @@ export class World {
   private draw() {
     if (!this.alive) return;
     this.timer.update(); const dt = Math.min(0.1, this.timer.getDelta()), t = this.timer.getElapsed(), mix = Math.min(1, (performance.now() - this.arrived) / 1000 / Math.max(0.04, this.gap));
-    if (this.game) { this.mix = mix; this.drawGame(dt, t); return; }
+    if (this.game) { this.mix = mix; this.drawGame(dt, t); return; } if (this.resting) return;
     if (this.flight) {
       const f = this.flight; f.t = Math.min(1, f.t + dt / f.time); const k = f.t < 0.5 ? 4 * f.t ** 3 : 1 - (-2 * f.t + 2) ** 3 / 2;
       this.controls.target.lerpVectors(f.from, f.to, k); this.camera.position.lerpVectors(f.eye, f.eyeTo, k); if (f.t >= 1) this.flight = null;
