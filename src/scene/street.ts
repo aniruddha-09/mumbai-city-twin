@@ -92,6 +92,7 @@ export class Street {
   private gate(p: { x: number; z: number }, name: string, colour: string) {
     const k = this.town.kerb(p.x, p.z), at = this.town.nearestRoad(k.x, k.z), out = Math.atan2(k.z - at.z, k.x - at.x), g = new THREE.Group(), post = build([{ size: [0.016, 0.13, 0.016], at: [-0.13, 0.065, 0], colour }, { size: [0.016, 0.13, 0.016], at: [0.13, 0.065, 0], colour }, { size: [0.29, 0.012, 0.022], at: [0, 0.172, 0], colour }]);
     const sign = twoSided(board([{ text: name, size: 74 }], "#fffefa", "#17181a", 640, 110, colour), 0.27, 0.046); sign.position.y = 0.142; g.add(new THREE.Mesh(post, lit()), sign); const open = [...this.town.grounds.values()].find((o) => Math.hypot(o.gate.x - p.x, o.gate.z - p.z) < 0.02); // on open ground the board stands at the back
+    if (open && open.r > 1) { g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } }); return; } // the college has its own gate
     if (open) { g.position.set(open.x + Math.cos(open.out) * (open.r - 0.12), 0, open.z + Math.sin(open.out) * (open.r - 0.12)); g.rotation.y = -open.out - Math.PI / 2; this.gates.add(g); return; }
     g.position.set(k.x + Math.cos(out) * 0.17, 0, k.z + Math.sin(out) * 0.17); g.rotation.y = -out - Math.PI / 2; this.gates.add(g);
   }
@@ -184,8 +185,8 @@ export class Street {
     }
     this.waiting.done();
     // Yellow dots lead the way.
-    this.dots.clear(); if (game.mode === "walk" || game.mode === "scooty") { const p = game.path; let left = 0.1, i = 0, x = game.x, z = game.z; while (i < p.length - 2) { const ex = p[i + 2], ez = p[i + 3], l = Math.hypot(ex - x, ez - z); if (l < left) { left -= l; x = ex; z = ez; i += 2; continue; } x += ((ex - x) / l) * left; z += ((ez - z) / l) * left; left = 0.1; if (Math.hypot(x - game.x, z - game.z) > 4.5 || this.dots.add(x, 0.009, z, 0) < 0) break; } } this.dots.done();
-    const goal = game.target(); this.beacon.position.set(goal.x, 0, goal.z); this.beacon.visible = !fast && game.mode !== "over" && game.mode !== "act" && !game.quietGoal && !(game.scooters.length && game.far() < 0.45 && game.mode === "walk"); (this.beacon.material as THREE.MeshBasicMaterial).opacity = 0.34 + Math.sin(t * 3) * 0.1; const s = Math.max(1, Math.min(6, game.far() * 0.5)); this.beacon.scale.set(s, 1, s);
+    this.dots.clear(); if (game.mode === "walk" || game.mode === "scooty") { const p = game.path; let left = 0.1, i = 0, x = game.x, z = game.z; while (i < p.length - 2) { const ex = p[i + 2], ez = p[i + 3], l = Math.hypot(ex - x, ez - z); if (l < left) { left -= l; x = ex; z = ez; i += 2; continue; } x += ((ex - x) / l) * left; z += ((ez - z) / l) * left; left = 0.1; if (Math.hypot(x - game.x, z - game.z) > 4.5 || this.dots.add(x, 0.009 + (game.indoors ? game.height : 0), z, 0) < 0) break; } } this.dots.done();
+    const goal = game.target(); this.beacon.position.set(goal.x, game.indoors ? game.height : 0, goal.z); this.beacon.visible = !fast && game.mode !== "over" && game.mode !== "act" && !game.quietGoal && !(game.scooters.length && game.far() < 0.45 && game.mode === "walk"); (this.beacon.material as THREE.MeshBasicMaterial).opacity = 0.34 + Math.sin(t * 3) * 0.1; const s = Math.max(1, Math.min(6, game.far() * 0.5)); this.beacon.scale.set(s, 1, s);
   }
   dispose() { this.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); const mat = m.material as THREE.MeshBasicMaterial; mat.map?.dispose(); mat.dispose(); } }); }
 }

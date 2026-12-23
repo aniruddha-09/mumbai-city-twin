@@ -51,7 +51,7 @@ export function makeSights(seats: Seat[]) {
   const group = new THREE.Group(), material = new THREE.MeshLambertMaterial({ vertexColors: true }), looks = [[tile, cream], ["#4d6470", "#efe9dc"], ["#7a4a35", "#e9c9a0"]].map(([a, b]) => solid(campus(a, b)));
   seats.forEach((s, i) => {
     const own = s.name in OWN ? OWN[s.name] : KIND[s.kind]; if (own === null && s.kind !== "college") return;
-    const m = new THREE.Mesh(own ? solid(own()) : looks[i % looks.length], material); m.position.set(s.x, 0.01, s.z); m.rotation.y = s.turn; m.castShadow = m.receiveShadow = true; group.add(m);
+    const m = new THREE.Mesh(own ? solid(own()) : looks[i % looks.length], material); m.name = s.name; m.position.set(s.x, 0.01, s.z); m.rotation.y = s.turn; m.castShadow = m.receiveShadow = true; group.add(m);
   });
   return group;
 }

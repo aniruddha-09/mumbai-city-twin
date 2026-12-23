@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { DOGS, FRIENDS, PLACES } from "../data/my-life";
+import { LOOKS } from "../data/college";
 import type { Actor, Journey, Scooter } from "../game/journey";
+import { Story } from "../game/story";
 import type { Ground, Town } from "../game/town";
 import { build, MODELS, type Part } from "./models";
 import { board, PERSON } from "./street";
@@ -41,21 +43,20 @@ export class Cast {
   readonly group = new THREE.Group(); private readonly people = new Map<Actor, { body: THREE.Group; limbs: THREE.Group[]; tail?: THREE.Group; mouth?: THREE.Group; tag: THREE.Sprite; swing: number }>(); private readonly bikes = new Map<Scooter, { mesh: THREE.Mesh; on: string }>(); private readonly ball: THREE.Mesh;
   constructor(town: Town, private readonly game: Journey) {
     for (const a of game.cast) {
-      const d = DOGS.find((x) => x.name === a.name), f = FRIENDS.find((x) => x.name === a.name), made = d ? dog(d.coat, d.chest) : figure(f?.shirt ?? "#ffffff", f?.trousers ?? "#2f3540", null);
-      const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: board([{ text: a.name, size: 88 }], "#17181a", "#ffffff", 360, 120), depthTest: true })); tag.scale.set(0.05, 0.0167, 1); this.group.add(made.body, tag); this.people.set(a, { ...made, tag, swing: 0 });
+      const d = DOGS.find((x) => x.name === a.name), look = LOOKS[a.name], f = look ? { shirt: look[0], trousers: look[1] } : FRIENDS.find((x) => x.name === a.name), made = d ? dog(d.coat, d.chest) : figure(f?.shirt ?? "#ffffff", f?.trousers ?? "#2f3540", null);
+      const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: board([{ text: a.name, size: 88 }], "#17181a", "#ffffff", 360, 120), depthTest: true })); if (a.floor === undefined) tag.scale.set(0.05, 0.0167, 1); else tag.scale.set(0.036, 0.012, 1); this.group.add(made.body, tag); this.people.set(a, { ...made, tag, swing: 0 });
     }
     this.ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.0045, 1), new THREE.MeshLambertMaterial({ color: "#c8e03a" })); this.ball.castShadow = true; this.group.add(this.ball);
-    for (const [k, g] of town.grounds) this.place(g, PLACES[k].ground!);
+    for (const [k, g] of town.grounds) { const kind = PLACES[k].ground!; if (kind !== "college") this.place(g, kind); }
   }
 
-  /** The open ground: a college table, a garden, or a tapri with benches. */
-  private place(g: Ground, kind: "table" | "garden" | "chai") {
+  /** The open ground: a garden, or a tapri with benches. */
+  private place(g: Ground, kind: "garden" | "chai") {
     const o = new THREE.Group(), add = (parts: Part[], x: number, z: number, size = 1, turn = 0) => { const m = mesh(parts); m.position.set(x, 0, z); m.scale.setScalar(size); m.rotation.y = turn; o.add(m); return m; }; o.position.set(g.x, 0, g.z); o.rotation.y = -g.out; // +x looks away from the road
-    const lawn = new THREE.Mesh(new THREE.CylinderGeometry(g.r, g.r, 0.004, 40).translate(0, 0.002, 0), new THREE.MeshLambertMaterial({ color: { table: "#b9a98a", garden: "#86a85a", chai: "#a39a8b" }[kind] })); lawn.receiveShadow = true; o.add(lawn);
+    const lawn = new THREE.Mesh(new THREE.CylinderGeometry(g.r, g.r, 0.004, 40).translate(0, 0.002, 0), new THREE.MeshLambertMaterial({ color: { garden: "#86a85a", chai: "#a39a8b" }[kind] })); lawn.receiveShadow = true; o.add(lawn);
     add([{ size: [0.14, 0.003, 0.2], at: [-g.r - 0.01, 0.0045, 0], colour: "#d6d0c3" }], 0, 0);
     const tree = (x: number, z: number, s = 1) => add([{ size: [0.016, 0.1, 0.016], at: [0, 0.05, 0], colour: "#6d4d34" }, { size: [0.15, 0.1, 0.15], at: [0, 0.15, 0], colour: "#5f8f45", shape: "ball" }, { size: [0.1, 0.08, 0.1], at: [0.04, 0.2, 0.02], colour: "#75a354", shape: "ball" }], x, z, s), bench = (x: number, z: number, turn: number) => add([{ size: [0.11, 0.004, 0.026], at: [0, 0.02, 0], colour: "#8a5a34" }, { size: [0.005, 0.02, 0.022], at: [-0.045, 0.01, 0], colour: "#5b6167" }, { size: [0.005, 0.02, 0.022], at: [0.045, 0.01, 0], colour: "#5b6167" }], x, z, 1, turn);
     for (let i = 0; i < 9; i++) { const a = -1.9 + i * 0.475; if (kind !== "chai" || i % 2) tree(Math.cos(a) * (g.r - 0.02), Math.sin(a) * (g.r - 0.02), 0.8 + (i % 3) * 0.16); }
-    if (kind === "table") add([{ size: [0.09, 0.005, 0.08], at: [0, 0.034, 0], colour: "#a8743f" }, ...[[0.036, 0.03], [0.036, -0.03], [-0.036, 0.03], [-0.036, -0.03]].map(([x, z]): Part => ({ size: [0.005, 0.034, 0.005], at: [x, 0.017, z], colour: "#5b6167" })), { size: [0.024, 0.005, 0.018], at: [0.01, 0.039, 0.022], colour: "#1b4fa0" }, { size: [0.024, 0.005, 0.018], at: [0.008, 0.0435, 0.02], colour: "#cf1f2b" }, { size: [0.03, 0.002, 0.022], at: [-0.012, 0.0375, -0.016], colour: "#ffffff" }], -0.02, -0.005);
     if (kind === "garden") { bench(0.1, 0.5, 0); bench(0.1, -0.5, 0); add([{ size: [0.05, 0.03, 0.045], at: [0, 0.015, 0], colour: "#a8743f" }, { size: [0.058, 0.004, 0.034], at: [0, 0.036, 0.012], colour: "#cf1f2b" }, { size: [0.058, 0.004, 0.034], at: [0, 0.036, -0.012], colour: "#cf1f2b" }, { size: [0.002, 0.02, 0.018], at: [-0.0255, 0.012, 0], colour: "#2a211c" }], 0.42, 0.28, 1.2, 0.6); }
     if (kind === "chai") {
       add([{ size: [0.05, 0.045, 0.16], at: [0, 0.0225, 0], colour: "#17708f" }, { size: [0.056, 0.004, 0.17], at: [0, 0.047, 0], colour: "#e9e4da" }, { size: [0.024, 0.018, 0.024], at: [0, 0.058, 0.04], colour: "#9b9a94", shape: "ball" }, ...[-0.05, -0.035, -0.02, -0.005].map((z): Part => ({ size: [0.006, 0.01, 0.006], at: [-0.012, 0.054, z], colour: "#c98a4a" })), ...[0.08, -0.08].map((z): Part => ({ size: [0.004, 0.12, 0.004], at: [-0.03, 0.06, z], colour: "#5b6167" })), { size: [0.12, 0.005, 0.2], at: [0, 0.122, 0], colour: "#f2b134" }, { size: [0.01, 0.01, 0.01], at: [-0.02, 0.112, 0], colour: "#fff6cf", shape: "ball" }], 0.2, 0);
@@ -66,15 +67,15 @@ export class Cast {
   }
 
   update(dt: number, t: number, eye: THREE.Vector3) {
-    const { game } = this;
+    const { game } = this, storey = game instanceof Story && game.indoors ? game.campus!.floor : -1;
     for (const [a, p] of this.people) {
-      const near = Math.hypot(a.x - game.x, a.z - game.z) < 9, y = a.pose === 1 ? -9 : 0.0045; p.body.visible = near && a.pose !== 1; p.tag.visible = near && Math.hypot(a.x - game.x, a.z - game.z) < 1.6; if (!near) continue;
+      const near = Math.hypot(a.x - game.x, a.z - game.z) < 9 && (a.floor === undefined || a.floor === storey), y = a.pose === 1 ? -9 : 0.0045 + (a.y ?? 0); p.body.visible = near && a.pose !== 1; p.tag.visible = near && Math.hypot(a.x - game.x, a.z - game.z) < (a.floor === undefined ? 1.6 : 0.42); if (!near) continue;
       p.body.position.set(a.x, y, a.z); p.body.rotation.y = -a.heading; const step = Math.sin(a.stride * (a.dog ? 85 : 62)); p.swing += ((a.pace > 0.02 ? 1 : 0) - p.swing) * Math.min(1, dt * 10); const s = p.swing * 0.8;
       if (a.dog) {
         const sit = a.pose === 2; p.limbs[0].rotation.z = step * s; p.limbs[1].rotation.z = -step * s; p.limbs[2].rotation.z = sit ? 1.1 : -step * s; p.limbs[3].rotation.z = sit ? 1.1 : step * s; p.body.rotation.z = sit ? 0.42 : 0; p.body.position.y = y + (sit ? 0.001 : Math.abs(step) * 0.003 * s);
         p.tail!.rotation.set(Math.sin(t * 13 + a.x) * 0.55, 0, 0.7); p.mouth!.visible = a.ball;
-      } else { p.limbs[0].rotation.z = step * s; p.limbs[1].rotation.z = -step * s; const talks = game.talk?.who === a.name; p.limbs[2].rotation.z = talks ? 0.8 + Math.sin(t * 6) * 0.35 : -step * s; p.limbs[3].rotation.z = step * s; }
-      const high = a.pose === 1 ? 0.088 : a.dog ? 0.052 : 0.077; p.tag.position.set(a.x, high, a.z);
+      } else { p.limbs[0].rotation.z = step * s; p.limbs[1].rotation.z = -step * s; const talks = game.talk?.who === a.name; p.limbs[2].rotation.z = talks ? 0.8 + Math.sin(t * 6) * 0.35 : -step * s; p.limbs[3].rotation.z = step * s; if (a.pose === 3) { p.limbs[0].rotation.z = p.limbs[1].rotation.z = 1.45; if (!talks) p.limbs[2].rotation.z = 0.95; p.limbs[3].rotation.z = 0.95; } }
+      const high = a.pose === 1 ? 0.088 : a.dog ? 0.052 : 0.077; p.tag.position.set(a.x, high + (a.y ?? 0), a.z);
     }
     for (const c of game.scooters) {
       const on = `${c.on.length}:${c.on.join()}`; let b = this.bikes.get(c); if (!b || b.on !== on) { if (b) { this.group.remove(b.mesh); b.mesh.geometry.dispose(); (b.mesh.material as THREE.Material).dispose(); } const m = mesh(scooty(this.bikes.size && game.scooters[1] === c ? "#1b6fa8" : "#e8e4da", c.on)); m.scale.setScalar(PERSON * 1.05); b = { mesh: m, on }; this.bikes.set(c, b); this.group.add(m); }
