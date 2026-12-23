@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import { Journey, START_TIME, turn, type Stand, type DayKind, type View } from "../src/game/journey";
+import { Revenge } from "../src/game/battle";
 import { Story } from "../src/game/story";
+import { battleTale } from "../src/game/war";
 import { doorAt } from "../src/game/coach";
 import { QUESTIONS, TALES, type Tale } from "../src/data/my-life";
 import { Town } from "../src/game/town";
@@ -40,6 +42,11 @@ export function play(day: DayKind, lazy = false, home = HOME, work = WORK, tale?
         const p = stop ? town.way(game, stop, null, 0) : game.path; let i = 2; while (i < p.length - 2 && Math.hypot(p[i] - game.x, p[i + 1] - game.z) < (game instanceof Story && game.campus ? 0.02 : 0.08)) i += 2;
         const dir = Math.atan2(p[i + 1] - game.z, p[i] - game.x); input.x = Math.sin(turn(dir - game.yaw)); input.y = Math.cos(turn(dir - game.yaw)); input.run = game.energy > 30 && !(game instanceof Story && game.campus); if (p.length < 3) input.y = input.x = 0;
       }
+    } else if (game instanceof Story && game.battle && game.mode === "brawl") {
+      const w = game.battle, b = w.brawl, tick = Math.round(clock / DT), to = (p: { x: number; z: number }, away = false) => { const dir = turn(Math.atan2(p.z - game.z, p.x - game.x) - game.yaw) + (away ? Math.PI : 0); input.x = Math.sin(dir); input.y = Math.cos(dir); };
+      if (sleepy) { /* stands there */ }
+      else if (w instanceof Revenge && w.phase === "roof") { const s = town.society!, foe = b.fighters.filter((f) => !f.ours && !f.gone && !f.wait).sort((p, q) => s.local(q.who).v - s.local(p.who).v)[0]?.who; if (foe) { const l = s.local(foe), at = s.at(l.v + 0.09, l.u), dir = turn(Math.atan2(at.z - w.aim.z, at.x - w.aim.x) - Math.atan2(w.aim.z - game.z, w.aim.x - game.x)), d = Math.hypot(at.x - w.aim.x, at.z - w.aim.z); if (d > 0.03) { input.x = Math.sin(dir) * Math.min(1, d * 12); input.y = Math.cos(dir) * Math.min(1, d * 12); } if (d < 0.07 && tick % 14 === 0) game.press("swing", view); } }
+      else { const near = b.nearest(game, true), k = b.boss!; if (near) { const d = near.d; if (!k.wait && k.wind > 0) { if (tick % 20 > 5) to(k.who, true); else to(b.place.middle); } else if (!k.wait && !k.tired && k.cool < 0.25 && d < 0.13) { /* waits for the swing */ } else if (d > 0.06) to(near.f.who); if (tick % (d < 0.075 ? 9 : 12) === 0 && !(k.wind > 0)) game.press(d < 0.075 ? "swing" : "fruit", view); } }
     } else if (game.mode === "brawl") {
       const m = (game as Story).matter!, foe = m.fighters.filter((f) => !f.ours && !f.gone && f.down <= 0).sort((a, b) => Math.hypot(a.who.x - game.x, a.who.z - game.z) - Math.hypot(b.who.x - game.x, b.who.z - game.z))[0]?.who;
       if (foe) { const d = Math.hypot(foe.x - game.x, foe.z - game.z), dir = turn(Math.atan2(foe.z - game.z, foe.x - game.x) - game.yaw); if (d > 0.06) { input.x = Math.sin(dir); input.y = Math.cos(dir); } if (Math.round(clock / DT) % 12 === 0) game.press(d < 0.075 ? "swing" : "fruit", view); }
@@ -47,7 +54,7 @@ export function play(day: DayKind, lazy = false, home = HOME, work = WORK, tale?
       const p = game.path; let i = 2; while (i < p.length - 2 && Math.hypot(p[i] - game.x, p[i + 1] - game.z) < 0.2) i += 2; const off = turn(Math.atan2(p[i + 1] - game.z, p[i] - game.x) - game.heading); const nx = p[i + 2] ?? p[i], nz = p[i + 3] ?? p[i + 1], corner = Math.hypot(p[i] - game.x, p[i + 1] - game.z) < 0.75 ? Math.abs(turn(Math.atan2(nz - p[i + 1], nx - p[i]) - Math.atan2(p[i + 1] - game.z, p[i] - game.x))) : 0; input.x = Math.max(-1, Math.min(1, off * 2)); input.y = Math.abs(off) > 0.7 || corner > 0.9 || game.far() < 0.6 ? 0.4 : 1; input.run = !!(game as Story).matter && Math.abs(off) < 0.25 && corner < 0.4;
     } else if (game.mode === "cricket") { const k = (game as Story).life!.cricket; if (k.batting ? k.left < 0.03 : k.phase === "ready" && k.meter > 0.76 && k.meter < 0.85) game.press(k.batting ? "shot" : k.balls % 2 ? "slow" : "bowl", view);
     } else if (game.mode === "act") {
-      const [a, b] = game.options(view); if (a && b && Math.round(clock / DT) % 10 === 0) { const q = QUESTIONS.find((x) => x.ask === game.talk?.text); game.press(q && b.text === q.right ? b.id : a.id, view); }
+      const [a, b] = game.options(view); if (a?.id === "flag") game.press("flag", view); if (a && b && Math.round(clock / DT) % 10 === 0) { const q = QUESTIONS.find((x) => x.ask === game.talk?.text); game.press(q && b.text === q.right ? b.id : a.id, view); }
     } else if (game.mode === "festival") { const f = (game as Story).festival!; if (f.step === "aarti" ? Math.abs(f.meter - 0.8) < 0.04 : Math.round(clock / DT) % 8 === 0) game.press(f.step === "aarti" ? "clap" : "jump", view);
     } else if (!lazy) { const c = game.coach; if (c) { const da = doorAt(c.me.a) - c.me.a, ds = 0.05 - c.me.s, d = Math.hypot(da, ds) || 1, out = Math.abs(da) > 0.03 ? 0.2 : 1; if (!sleepy || game.hud(view).task.includes("next station")) { input.x = da / d; input.y = (ds / d) * out; if (Math.round(clock / DT) % 5 === 0) game.press("shove", view); } } const [a] = game.options(view), s = game.steps[game.step]; if (game.options(view)[1]?.id === "down" || a?.id === "around" || (a?.id === "off" && s.kind === "train" && (a.text.endsWith(s.to.hub) || game.hud(view).task.includes("next station")))) game.press(game.options(view)[1]?.id === "down" ? "down" : a!.id, view); }
     game.update(DT, input, view);
@@ -62,3 +69,5 @@ export function play(day: DayKind, lazy = false, home = HOME, work = WORK, tale?
 /** Lives one of the days in src/data/my-life.ts. */
 export const live = (id: string, sleepy = false) => play("normal", false, HOME, WORK, TALES.find((t) => t.id === id), sleepy) as Story;
 
+/** Fights for an area of the gang war. */
+export const fightFor = (id: string, sleepy = false, from = "") => play("normal", false, HOME, WORK, battleTale(id, !!from, from), sleepy) as Story;
