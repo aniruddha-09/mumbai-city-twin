@@ -699,6 +699,8 @@ export class Simulation {
     return out.filter((c) => c !== null);
   }
 
+  /** The area where everyone lives. */
+  homes() { return Uint8Array.from(this.people.home, (z) => this.areaOf[this.city.zones[z][0]]); }
   /** Where someone's trip starts and ends, in words. */
   ends(i: number): [string, string] {
     const p = this.people, name = (z: number) => this.city.zones[z][4] ?? this.city.wards[this.city.zones[z][1]].name;

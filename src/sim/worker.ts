@@ -1,3 +1,4 @@
+import { EVENING, pack, type Moment } from "../game/recording";
 import type { City } from "./city";
 import type { Frame, FromWorker, Person, Spot, ToWorker } from "./messages";
 import { IDLE, isOpen, ON_TRAIN, PEOPLE, QUEUEING, Simulation, STEP, type Closures, type Point } from "./simulation";
@@ -66,11 +67,11 @@ function someoneNear(spot: Spot) {
 }
 
 /** Runs quickly to a time of day, telling the page how far it has got. */
-async function wind(to: number) {
+async function wind(to: number, each?: () => void) {
   const mine = ++task, begin = sim.time;
   let told = performance.now();
   while (sim.time < to) {
-    sim.step();
+    sim.step(); each?.();
     if (sim.time % 600 < STEP) send({ type: "mark", totals: sim.totals() });
     if (performance.now() - told > 60) {
       send({ type: "progress", done: (sim.time - begin) / (to - begin), time: sim.time });
@@ -110,8 +111,9 @@ self.onmessage = async ({ data: m }: MessageEvent<ToWorker>) => {
       // Going back in time starts the day again. The closures come back at the end, so the jump lands on a normal city.
       clearInterval(ticking); ticking = 0; followed = -1; wanted = m.closures; run = m.run; send({ type: "person", person: null });
       if (m.quick || m.to < sim.time % DAY || sim.time >= DAY) sim = new Simulation(city, PEOPLE, VISITORS);
-      if (m.quick) sim.skipTo(m.to - 2.2 * 3600); // long enough for the trains to fill the lines
-      if (await wind(m.to)) { if (anyShut()) sim.close(wanted); post(true); begin(going); }
+      if (m.quick) sim.skipTo((m.record ? EVENING.from : m.to) - 2.2 * 3600); // long enough for the trains to fill the lines
+      const moments: Moment[] = [], one = m.record ? makeFrame() : null, keep = () => { if (one && sim.time >= EVENING.from + moments.length * EVENING.every && sim.time <= EVENING.to) { one.kind.fill(0); sim.snapshot(one.xz, one.angle, one.kind, one.trains); moments.push(pack(one)); } };
+      if (await wind(m.to, keep)) { if (one) send({ type: "tape", run, tape: { moments, homes: sim.homes() } }, moments.flatMap((x) => [x.xz.buffer, x.angle.buffer, x.kind.buffer, x.trains.buffer])); if (anyShut()) sim.close(wanted); post(true); begin(going); }
       break;
     }
     case "follow": followed = m.train !== undefined ? sim.state.findIndex((s, i) => s === ON_TRAIN && sim.at[i] === m.train) : m.near ? someoneNear(m.near) : m.id === -2 ? someone() : m.id; if (followed < 0) send({ type: "person", person: null }); else person(true); break;
