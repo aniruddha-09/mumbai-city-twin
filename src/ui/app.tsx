@@ -8,7 +8,7 @@ import { clock, count, normalAt, SLOTS, slotOf } from "./normal";
 import { Cross, PersonCard } from "./person-card";
 import { Timeline } from "./timeline";
 
-const OPEN_CITY: Closures = { stations: [], lines: [], floods: [], roads: [] };
+const OPEN_CITY: Closures = { incidents: [], stations: [], lines: [], floods: [], roads: [] };
 const SPEEDS = [{ label: "Slow", rate: 12 }, { label: "Normal", rate: 45 }, { label: "Fast", rate: 200 }];
 const START_AT = 8.6 * 3600;
 type Wind = { done: number; time: number; to: number };

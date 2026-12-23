@@ -8,7 +8,7 @@ let run = 0;
 let city: City, sim: Simulation, rate = 0, owed = 0, last = 0, task = 0, followed = -1, sinceTotals = 0;
 let first = 0; // how long the followed person's trip would have taken when they were picked
 const spare: Frame[] = [];
-let wanted: Closures = { stations: [], lines: [], floods: [], roads: [] };
+let wanted: Closures = { incidents: [], stations: [], lines: [], floods: [], roads: [] };
 const anyShut = () => wanted.stations.length + wanted.lines.length + wanted.floods.length + wanted.roads.length > 0;
 
 const makeFrame = (): Frame => ({ time: 0, xz: new Float32Array(sim.state.length * 2), angle: new Float32Array(sim.state.length), kind: new Uint8Array(sim.state.length), trains: new Float32Array(sim.trainLine.length * 3) });

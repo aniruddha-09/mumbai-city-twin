@@ -8,11 +8,15 @@ export const PEOPLE = 30000;
 export const START = 5 * HOUR;
 export const IDLE = 0, WALKING = 1, RIDING = 2, DRIVING = 3, QUEUEING = 4, ON_TRAIN = 5, PAUSED = 6;
 /** A closed road empties at a normal pace. In a flooded one people wade and vehicles crawl. */
-const FLOODED = 1, CLOSED = 2;
+const FLOODED = 1, CLOSED = 2, SQUEEZE = 3; // SQUEEZE: an accident leaves room to pass, slowly
 const MOVING = 0, AT_STOP = 1, PARKED = 2;
 
 /** After this many seconds without getting anywhere, a person counts as stuck. */
 export const STUCK_AFTER = 12 * 60;
+/** Minutes until help sets off, and minutes it needs once there. */
+const HELP: Partial<Record<IncidentKind, [call: number, work: number]>> = { fight: [4, 9], accident: [5, 18], fire: [2, 35] };
+const LASTS = { breakdown: 35 * 60, march: 2 }; // seconds for a breakdown, km/h for a march
+const MARCH_LENGTH = 22;
 const TRAIN_GAP = 4;           // trains keep 400 m apart
 const DWELL = 28;
 const CLIMB_DOWN = 10 * 60;    // after this long at a standstill people climb down and walk along the tracks
@@ -23,9 +27,17 @@ const BUS_DISLIKE = 1.45;      // a minute in traffic feels longer than a minute
 const REFRESH_EVERY = 900;     // seconds between route updates on a quiet day
 
 export type Flood = { id: number; x: number; z: number; r: number };
-export type Closures = { stations: number[]; lines: number[]; floods: Flood[]; roads: number[] };
+/** Things that happen on a street or a track and, mostly, end by themselves. */
+export type IncidentKind = "fight" | "accident" | "fire" | "march" | "roadworks" | "breakdown";
+export type Incident = { id: number; kind: IncidentKind; x: number; z: number; road: number };
+export type Closures = { stations: number[]; lines: number[]; floods: Flood[]; roads: number[]; incidents: Incident[] };
+export const isOpen = (c: Closures) => c.stations.length + c.lines.length + c.floods.length + c.roads.length + c.incidents.length === 0;
+/** How an incident looks right now. help is the police van, ambulance or fire engine. minutes counts down to the next change. */
+export type Scene = { id: number; kind: IncidentKind; phase: "called" | "coming" | "working" | "over"; x: number; z: number; angle: number; minutes: number; age: number; help: [number, number, number] | null; line: number };
 export type Totals = { time: number; travelling: number; stuck: number; detours: number; trip: number; areas: number[] };
 export type Leg = { mode: "walk" | "ride" | "drive" | "train"; line: number; from: string; to: string; minutes: number; path: number[] };
+
+type Live = Incident & { phase: Scene["phase"]; begun: number; until: number; path: number[]; leg: number; along: number; roads: number[]; train: number; hop: number };
 
 const peak = (t: number, from: number, to: number) => { const h = (t / HOUR) % 24; return Math.max(0, Math.min(1, (h - from + 0.7) / 0.7, (to + 0.7 - h) / 0.7)); };
 export const rush = (t: number) => Math.max(peak(t, 8, 11), peak(t, 17.3, 20.7));
@@ -33,7 +45,7 @@ export const rush = (t: number) => Math.max(peak(t, 8, 11), peak(t, 17.3, 20.7))
 export class Simulation {
   readonly graph: Graph; readonly people: People; readonly tracks: Track[];
   time = START;
-  closures: Closures = { stations: [], lines: [], floods: [], roads: [] };
+  closures: Closures = { stations: [], lines: [], floods: [], roads: [], incidents: [] };
 
   // People
   readonly state: Uint8Array; readonly pos: Float32Array; readonly at: Int32Array; readonly goal: Int16Array;
@@ -48,12 +60,12 @@ export class Simulation {
 
   // Trains
   readonly trainLine: Int32Array; readonly trainDir: Uint8Array; readonly trainPos: Float32Array; readonly trainState: Uint8Array; readonly trainLoad: Int32Array;
-  readonly trainMoved: Float64Array;
+  readonly trainMoved: Float64Array; private readonly trainHeld: Uint8Array; private live: Live[] = [];
   private readonly trainStop: Int32Array; private readonly trainUntil: Float64Array; private readonly trainHead: Int32Array; private readonly lastDepart: Float64Array;
 
   // Roads: road * 2 + direction
   readonly roadSpeed: Float32Array; readonly roadLoad: Int32Array; readonly roadShut: Uint8Array; private readonly roadRoom: Float32Array;
-  readonly hopFlooded: Uint8Array; readonly stationShut: Uint8Array; readonly lineShut: Uint8Array;
+  readonly hopFlooded: Uint8Array; readonly hopBroken: Uint8Array; readonly stationShut: Uint8Array; readonly lineShut: Uint8Array;
 
   readonly areaOf: Int16Array; readonly areas: string[];
   /** next[zone][node] is the edge to take from a node towards a zone. */
@@ -92,7 +104,7 @@ export class Simulation {
     const R = city.roads.length;
     this.roadSpeed = new Float32Array(R * 2); this.roadLoad = new Int32Array(R * 2); this.roadShut = new Uint8Array(R); this.roadRoom = new Float32Array(R);
     city.roads.forEach((r, i) => { const l = g.length[i * 4]; this.roadRoom[i] = Math.max(5, l * r[3] * ROAD_ROOM) * CAR; this.roadSpeed[i * 2] = this.roadSpeed[i * 2 + 1] = speed(r[2]); });
-    this.hopFlooded = new Uint8Array(Q); this.stationShut = new Uint8Array(city.stations.length); this.lineShut = new Uint8Array(city.lines.length);
+    this.hopFlooded = new Uint8Array(Q); this.hopBroken = new Uint8Array(Q); this.trainHeld = new Uint8Array(T); this.stationShut = new Uint8Array(city.stations.length); this.lineShut = new Uint8Array(city.lines.length);
 
     // Areas are the 24 wards plus the three places outside the city that people come from.
     const outside = city.zones.filter((z) => z[1] < 0);
@@ -122,8 +134,8 @@ export class Simulation {
     for (let e = 0; e < g.edges; e++) {
       const r = ref[e];
       switch (kind[e]) {
-        case WALK: cost[e] = (length[e] / WALK_SPEED) * (this.roadShut[r >> 1] ? 5 : 1.5); break;
-        case RIDE: cost[e] = this.roadShut[r >> 1] ? Infinity : (length[e] / (this.roadSpeed[r] * 0.8)) * BUS_DISLIKE; break;
+        case WALK: cost[e] = (length[e] / WALK_SPEED) * (this.blocked(r >> 1) ? 5 : 1.5); break;
+        case RIDE: cost[e] = this.blocked(r >> 1) ? Infinity : (length[e] / (this.roadSpeed[r] * 0.8)) * BUS_DISLIKE; break;
         case GET_ON: cost[e] = 330; break;
         case GET_OFF: cost[e] = 15; break;
         case HUB: cost[e] = (length[e] / WALK_SPEED) * 1.3; break;
@@ -137,12 +149,14 @@ export class Simulation {
         }
         case RAIL: {
           const l = g.platformLine[r >> 1];
-          cost[e] = this.lineShut[l] ? Infinity : ((length[e] / speed(this.city.lines[l].kmh)) * (this.hopFlooded[r] ? 5 : 1) + DWELL) * (1 + 0.4 * this.load[r]);
+          cost[e] = this.lineShut[l] ? Infinity : ((length[e] / speed(this.city.lines[l].kmh)) * (this.hopFlooded[r] ? 5 : 1) + DWELL) * (1 + 0.4 * this.load[r]) + (this.hopBroken[r] ? 1500 : 0);
         }
       }
     }
-    for (let e = 0; e < g.driveCost.length; e++) g.driveCost[e] = (g.length[(e >> 1) * 4] / this.roadSpeed[e]) * (this.roadShut[e >> 1] ? 25 : 1);
+    for (let e = 0; e < g.driveCost.length; e++) g.driveCost[e] = (g.length[(e >> 1) * 4] / this.roadSpeed[e]) * (this.blocked(e >> 1) ? 25 : 1);
   }
+
+  private blocked(road: number) { return this.roadShut[road] === FLOODED || this.roadShut[road] === CLOSED; }
 
   private route(z: number) {
     const g = this.graph, goal = this.city.zones[z][0];
@@ -155,13 +169,21 @@ export class Simulation {
   // ---- Closing and opening ----------------------------------------------------------------------------
 
   close(c: Closures) {
-    const g = this.graph, { city } = this, wasOpen = this.closures.stations.length + this.closures.lines.length + this.closures.floods.length + this.closures.roads.length === 0;
-    if (wasOpen) this.detour.fill(0);
+    if (isOpen(this.closures)) this.detour.fill(0);
     this.closures = c;
-    this.stationShut.fill(0); this.lineShut.fill(0); this.roadShut.fill(0); this.hopFlooded.fill(0);
+    for (const l of this.live) if (l.train >= 0 && !c.incidents.some((i) => i.id === l.id)) this.trainHeld[l.train] = 0;
+    this.live = c.incidents.map((i) => this.live.find((l) => l.id === i.id) ?? this.begin(i));
+    this.apply();
+  }
+
+  /** Works out from everything that is going on which roads, tracks and stations can be used. */
+  private apply() {
+    const g = this.graph, { city } = this, c = this.closures;
+    this.stationShut.fill(0); this.lineShut.fill(0); this.roadShut.fill(0); this.hopFlooded.fill(0); this.hopBroken.fill(0);
     for (const s of c.stations) this.stationShut[s] = 1;
     for (const l of c.lines) this.lineShut[l] = 1;
     for (const r of c.roads) this.roadShut[r] = CLOSED;
+    for (const l of this.live) if (l.phase !== "over") { for (const r of l.roads) this.roadShut[r] = l.kind === "accident" ? SQUEEZE : CLOSED; if (l.hop >= 0) this.hopBroken[l.hop] = 1; }
     for (const f of c.floods) {
       city.roads.forEach(([a, b], r) => { if (nearSegment(f.x, f.z, g.x[a], g.z[a], g.x[b], g.z[b]) < f.r) this.roadShut[r] = FLOODED; });
       // Water on the tracks slows local trains. The metro runs above or below it.
@@ -176,12 +198,78 @@ export class Simulation {
     // Vehicles that had only just entered a shut road turn round.
     for (let i = 0; i < this.state.length; i++) {
       if (this.state[i] !== DRIVING && this.state[i] !== RIDING) continue;
-      const e = this.at[i], r = this.state[i] === DRIVING ? e : g.ref[e]; if (!this.roadShut[r >> 1]) continue;
+      const e = this.at[i], r = this.state[i] === DRIVING ? e : g.ref[e]; if (!this.blocked(r >> 1)) continue;
       const l = g.length[(r >> 1) * 4]; if (this.pos[i] > l * 0.5) continue;
       const size = this.state[i] === DRIVING ? CAR : SEAT;
       this.roadLoad[r] -= size; this.roadLoad[r ^ 1] += size; this.pos[i] = l - this.pos[i]; this.at[i] = e ^ 1;
     }
     this.news++; this.urgent = city.zones.length; this.price();
+  }
+
+  // ---- Incidents ------------------------------------------------------------------------------------------
+
+  private begin(i: Incident): Live {
+    const g = this.graph, l: Live = { ...i, phase: "called", begun: this.time, until: Infinity, path: [], leg: 0, along: 0, roads: i.road >= 0 ? [i.road] : [], train: -1, hop: -1 };
+    if (i.kind === "breakdown") {
+      let best = Infinity; const p = [0, 0, 0];
+      this.trainLine.forEach((line, t) => { if (this.trainState[t] === PARKED || this.trainHeld[t]) return; this.tracks[line].point(this.trainPos[t], p); const d = Math.hypot(p[0] - i.x, p[1] - i.z); if (d < best) { best = d; l.train = t; l.x = p[0]; l.z = p[1]; } });
+      if (l.train < 0) { l.phase = "over"; return l; }
+      const t = l.train, d = this.trainDir[t], way = d ? -1 : 1, q = (g.lineBase[this.trainLine[t]] + this.trainStop[t] - (this.trainState[t] === MOVING ? way : 0)) * 2 + d;
+      this.trainHeld[t] = 1; l.hop = this.boardEdge[q] >= 0 ? q : -1; l.phase = "working"; l.until = this.time + LASTS.breakdown;
+    } else if (i.kind === "march") {
+      // A march keeps going as straight as the streets allow.
+      let e = i.road * 2, length = 0; const seen = new Set<number>();
+      while (length < MARCH_LENGTH && !seen.has(e >> 1)) {
+        l.path.push(e); seen.add(e >> 1); length += this.roadLength(e >> 1);
+        const at = g.driveTo[e], from = g.driveFrom[e], dx = g.x[at] - g.x[from], dz = g.z[at] - g.z[from]; let straight = -0.2, next = -1;
+        for (let k = g.driveInStart[at]; k < g.driveInStart[at + 1]; k++) { const o = g.driveIncoming[k] ^ 1, n = g.driveTo[o], ex = g.x[n] - g.x[at], ez = g.z[n] - g.z[at], c = (dx * ex + dz * ez) / (Math.hypot(dx, dz) * Math.hypot(ex, ez) || 1); if (!seen.has(o >> 1) && c > straight) { straight = c; next = o; } }
+        if (next < 0) break; e = next;
+      }
+      l.phase = "working"; l.roads = l.path.slice(0, 2).map((x) => x >> 1); l.along = 0;
+    } else if (HELP[i.kind]) l.until = this.time + HELP[i.kind]![0] * 60;
+    else l.phase = "working";
+    return l;
+  }
+  private roadLength(road: number) { return this.graph.length[road * 4]; }
+
+  /** Help sets off from about a kilometre or more away and has to get through the same traffic as everyone else. */
+  private sendHelp(l: Live) {
+    const g = this.graph, [a, b] = this.city.roads[l.road], next = new Int32Array(g.roadCount); let base = -1, best = Infinity;
+    for (const z of this.city.zones) { const d = Math.hypot(g.x[z[0]] - l.x, g.z[z[0]] - l.z); if (d > 12 && d < best) { best = d; base = z[0]; } }
+    const cost = this.drivePaths.run(a, g.driveFrom, g.driveCost, g.driveInStart, g.driveIncoming, next)[base], other = new Int32Array(g.roadCount);
+    const way = this.drivePaths.run(b, g.driveFrom, g.driveCost, g.driveInStart, g.driveIncoming, other)[base] < cost ? other : next, goal = way === other ? b : a;
+    l.path = []; for (let n = base; n !== goal && way[n] >= 0; n = g.driveTo[way[n]]) l.path.push(way[n]);
+    l.phase = "coming"; l.leg = 0; l.along = 0;
+  }
+  private helpSpeed(e: number) { return Math.max(speed(9), this.roadSpeed[e] * 1.35); }
+
+  private moveIncidents() {
+    let changed = false;
+    for (const l of this.live) {
+      if (l.phase === "over") continue;
+      if (l.phase === "called" && this.time >= l.until) this.sendHelp(l);
+      if (l.phase === "coming") {
+        while (l.leg < l.path.length) { const e = l.path[l.leg]; l.along += this.helpSpeed(e) * STEP; if (l.along < this.roadLength(e >> 1)) break; l.along = 0; l.leg++; }
+        if (l.leg >= l.path.length) { l.phase = "working"; l.until = this.time + HELP[l.kind]![1] * 60; }
+      } else if (l.kind === "march") {
+        l.along += speed(LASTS.march) * STEP;
+        if (l.along >= this.roadLength(l.path[l.leg] >> 1)) { l.along = 0; l.leg++; l.roads = l.path.slice(l.leg, l.leg + 2).map((x) => x >> 1); changed = true; if (l.leg >= l.path.length) { l.phase = "over"; l.leg = l.path.length - 1; } }
+      } else if (l.phase === "working" && this.time >= l.until) { l.phase = "over"; if (l.train >= 0) this.trainHeld[l.train] = 0; changed = true; }
+    }
+    if (changed) this.apply();
+  }
+
+  scenes(): Scene[] {
+    const g = this.graph, on = (e: number, along: number): [number, number, number] => { const a = g.driveFrom[e], b = g.driveTo[e], t = Math.min(1, along / this.roadLength(e >> 1)); return [g.x[a] + (g.x[b] - g.x[a]) * t, g.z[a] + (g.z[b] - g.z[a]) * t, Math.atan2(g.z[b] - g.z[a], g.x[b] - g.x[a])]; };
+    return this.live.map((l) => {
+      let { x, z } = l, angle = 0, left = l.until - this.time, help: Scene["help"] = null, line = -1;
+      if (l.road >= 0) angle = on(l.road * 2, 0)[2];
+      if (l.kind === "march") { [x, z, angle] = on(l.path[l.leg], l.along); left = 0; for (let k = l.leg; k < l.path.length; k++) left += this.roadLength(l.path[k] >> 1); left = (left - l.along) / speed(LASTS.march); }
+      if (l.phase === "coming") { help = on(l.path[l.leg], l.along); left = 0; for (let k = l.leg; k < l.path.length; k++) left += (this.roadLength(l.path[k] >> 1) - (k === l.leg ? l.along : 0)) / this.helpSpeed(l.path[k]); }
+      if (l.phase === "working" && HELP[l.kind]) help = [x + Math.cos(angle) * 0.75, z + Math.sin(angle) * 0.75, angle];
+      if (l.train >= 0) line = this.trainLine[l.train];
+      return { id: l.id, kind: l.kind, phase: l.phase, x, z, angle, minutes: Number.isFinite(left) ? Math.max(0, left / 60) : -1, age: (this.time - l.begun) / 60, help, line };
+    });
   }
 
   /** Marks everyone on the move whose planned route uses something that is now shut. */
@@ -192,7 +280,7 @@ export class Simulation {
       const z = this.goal[i], goal = this.city.zones[z][0], driving = this.state[i] === DRIVING, next = driving ? this.nextDrive[z] : this.next[z];
       for (let n = this.nodeOf(i), hops = 0; n !== goal && hops < 3000; hops++) {
         const e = next[n]; if (e < 0) break;
-        if (driving ? this.roadShut[e >> 1] : this.isShut(e)) { this.detour[i] = 1; break; }
+        if (driving ? this.blocked(e >> 1) : this.isShut(e)) { this.detour[i] = 1; break; }
         n = driving ? g.driveTo[e] : g.to[e];
       }
     }
@@ -200,9 +288,10 @@ export class Simulation {
   private isShut(e: number) {
     const g = this.graph, r = g.ref[e];
     switch (g.kind[e]) {
-      case WALK: case RIDE: return this.roadShut[r >> 1] > 0;
+      case WALK: case RIDE: return this.blocked(r >> 1);
       case ENTER: case ALIGHT: return this.stationShut[g.platformHub[r]] === 1;
-      case BOARD: case RAIL: return this.lineShut[g.platformLine[r >> 1]] === 1;
+      case BOARD: return this.lineShut[g.platformLine[r >> 1]] === 1;
+      case RAIL: return this.lineShut[g.platformLine[r >> 1]] === 1 || this.hopBroken[r] === 1;
       default: return false;
     }
   }
@@ -217,6 +306,7 @@ export class Simulation {
     const Z = this.city.zones.length;
     let n = this.urgent > 0 ? 4 : Math.floor((this.steps * Z * STEP) / REFRESH_EVERY) - Math.floor(((this.steps - 1) * Z * STEP) / REFRESH_EVERY);
     while (n-- > 0) { this.route(this.cursor); this.cursor = (this.cursor + 1) % Z; if (this.urgent > 0) this.urgent--; }
+    if (this.live.length) this.moveIncidents();
     this.movePeople();
     this.moveTrains();
     if (this.steps % 20 === 0) this.rethinkQueues();
@@ -226,7 +316,7 @@ export class Simulation {
     const roads = this.city.roads, other = 0.06 + 0.3 * rush(this.time) + (this.time % (24 * HOUR) > 11 * HOUR && this.time % (24 * HOUR) < 17.5 * HOUR ? 0.14 : 0);
     for (let r = 0; r < roads.length; r++) for (let d = 0; d < 2; d++) {
       const k = r * 2 + d, full = Math.min(1, other + this.roadLoad[k] / this.roadRoom[r]);
-      const target = speed(roads[r][2]) * (this.roadShut[r] === FLOODED ? 0.05 : this.roadShut[r] === CLOSED ? 0.6 : Math.max(0.07, 1 - full * full));
+      const target = speed(roads[r][2]) * (this.roadShut[r] === FLOODED ? 0.05 : this.roadShut[r] === CLOSED ? 0.6 : this.roadShut[r] === SQUEEZE ? 0.13 : Math.max(0.07, 1 - full * full));
       this.roadSpeed[k] += (target - this.roadSpeed[k]) * 0.35;
     }
   }
@@ -332,6 +422,7 @@ export class Simulation {
   private moveTrains() {
     const T = this.trainLine.length, night = this.time % (24 * HOUR) > 0.7 * HOUR && this.time % (24 * HOUR) < 4.1 * HOUR;
     for (let t = 0; t < T; t++) {
+      if (this.trainHeld[t]) { if (this.trainState[t] === AT_STOP) { if (this.trainLoad[t]) this.exchange(t); } else if (this.trainLoad[t] && this.time - this.trainMoved[t] > CLIMB_DOWN) this.climbDown(t); continue; }
       const l = this.trainLine[t], d = this.trainDir[t], stops = this.city.lines[l].stops, way = d ? -1 : 1;
       if (this.trainState[t] === PARKED) {
         if (night || this.lineShut[l] || this.time - this.lastDepart[l * 2 + d] < this.headway(l)) continue;
@@ -376,6 +467,7 @@ export class Simulation {
     this.trainHead[t] = keep;
     for (const who of off) this.advance(who, g.platformBase + p);
     if (last || this.lineShut[l] || this.stationShut[g.platformHub[p]]) return;
+    if (this.trainHeld[t]) return;
     const room = this.room(l); let boarded = 0;
     while (this.queueHead[q] >= 0 && this.trainLoad[t] < room) {
       const who = this.queueHead[q]; this.queueHead[q] = this.link[who]; if (this.queueHead[q] < 0) this.queueTail[q] = -1;
@@ -479,6 +571,17 @@ export class Simulation {
     }
     if (legs.length) legs[0].from = this.nameOf(this.nodeOf(i));
     return legs.filter((leg) => leg.minutes > 0.4 || legs.length === 1);
+  }
+
+  /** What it is like within r of a point: people outside, stuck people, and how fast traffic moves compared with an empty road. */
+  around(x: number, z: number, r: number) {
+    const g = this.graph; let people = 0, stuck = 0, detours = 0, fast = 0, weight = 0;
+    for (let i = 0; i < this.state.length; i++) {
+      if (this.state[i] === IDLE) continue; const [px, pz] = this.placeOf(i); if (Math.hypot(px - x, pz - z) > r) continue;
+      people++; detours += this.detour[i]; if (this.isStuck(i)) stuck++;
+    }
+    this.city.roads.forEach(([a, b, free], k) => { if (nearSegment(x, z, g.x[a], g.z[a], g.x[b], g.z[b]) > r) return; for (const e of [k * 2, k * 2 + 1]) { const w = this.roadLength(k); fast += (this.roadSpeed[e] / speed(free)) * w; weight += w; } });
+    return { people, stuck, detours, flow: weight ? fast / weight : 1 };
   }
 
   /** Where someone is right now, on a train too. */

@@ -8,7 +8,7 @@ import { DRIVING, IDLE, ON_TRAIN, QUEUEING, RIDING, Simulation, type Closures } 
 const city: City = JSON.parse(fs.readFileSync("public/city.json", "utf8"));
 const COUNT = 6000;
 const until = (s: Simulation, hour: number) => { while (s.time < hour * HOUR) s.step(); return s; };
-const shut = (c: Partial<Closures>): Closures => ({ stations: [], lines: [], floods: [], roads: [], ...c });
+const shut = (c: Partial<Closures>): Closures => ({ incidents: [], stations: [], lines: [], floods: [], roads: [], ...c });
 const station = (name: string) => city.stations.findIndex((s) => s.name === name);
 
 /** Counts kept up to date by hand must match what a fresh count gives. */

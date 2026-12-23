@@ -11,8 +11,8 @@ const floods: [string, number, number, number][] = [
 
 export type Scenario = { id: string; name: string; note: string; make: (city: City) => Closures };
 export const SCENARIOS: Scenario[] = [
-  { id: "cloudburst", name: "July cloudburst", note: "Eight low-lying places go under water, from Hindmata to Malad Subway.", make: () => ({ stations: [], lines: [], roads: [], floods: floods.map(([, lon, lat, r], i) => { const [x, z] = place(lon, lat); return { id: i + 1, x, z, r }; }) }) },
-  { id: "western", name: "Western line stops", note: "No trains between Churchgate and Mira Road.", make: (c) => ({ stations: [], lines: [c.lines.findIndex((l) => l.id === "western")], roads: [], floods: [] }) },
-  { id: "dadar", name: "Dadar station shut", note: "Trains pass the busiest interchange without stopping.", make: (c) => ({ stations: [c.stations.findIndex((s) => s.name === "Dadar")], lines: [], roads: [], floods: [] }) },
-  { id: "sea-link", name: "Sea Link shut", note: "Bandra to Worli traffic goes back through Mahim.", make: (c) => ({ stations: [], lines: [], floods: [], roads: c.roads.flatMap((r, i) => (r[5] >= 0 && c.roadNames[r[5]] === "Bandra-Worli Sea Link" ? [i] : [])) }) },
+  { id: "cloudburst", name: "July cloudburst", note: "Eight low-lying places go under water, from Hindmata to Malad Subway.", make: () => ({ incidents: [], stations: [], lines: [], roads: [], floods: floods.map(([, lon, lat, r], i) => { const [x, z] = place(lon, lat); return { id: i + 1, x, z, r }; }) }) },
+  { id: "western", name: "Western line stops", note: "No trains between Churchgate and Mira Road.", make: (c) => ({ incidents: [], stations: [], lines: [c.lines.findIndex((l) => l.id === "western")], roads: [], floods: [] }) },
+  { id: "dadar", name: "Dadar station shut", note: "Trains pass the busiest interchange without stopping.", make: (c) => ({ incidents: [], stations: [c.stations.findIndex((s) => s.name === "Dadar")], lines: [], roads: [], floods: [] }) },
+  { id: "sea-link", name: "Sea Link shut", note: "Bandra to Worli traffic goes back through Mahim.", make: (c) => ({ incidents: [], stations: [], lines: [], floods: [], roads: c.roads.flatMap((r, i) => (r[5] >= 0 && c.roadNames[r[5]] === "Bandra-Worli Sea Link" ? [i] : [])) }) },
 ];
