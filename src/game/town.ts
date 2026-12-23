@@ -1,4 +1,6 @@
+import { PLACES } from "../data/my-life";
 import { Track, type City } from "../sim/city";
+import { place } from "../sim/scenarios";
 
 export type Point = { x: number; z: number };
 /** A named place that someone can start from or go to. */
@@ -12,16 +14,18 @@ export const PLATFORM = { off: 0.215, half: 0.085, long: 1.2, height: 0.024 };
 export const BRIDGE = { along: 1.33, foot: 0.62, top: 0.36, half: 0.07, height: 0.2 };
 /** A lane from the nearest road to the footbridge of a station. Most stations have one on each side of the tracks. */
 export type Lane = { hub: string; /** The stop it leads to. Lines that share their platforms share it. */ stop: Stop; x0: number; z0: number; x1: number; z1: number; side: number };
-const LANE = 0.13;
+/** gate is where it meets the footpath, out the direction away from the road. */
+export type Ground = Point & { r: number; gate: Point; out: number };
+const LANE = 0.13, GROUND = 0.62;
 
 /** Everything about the city that a person on foot runs into: roads to follow, walls, platforms. */
 export class Town {
   readonly tracks: (Track | null)[]; readonly stops: Stop[] = [];
-  readonly lanes: Lane[] = [];
+  readonly lanes: Lane[] = []; /** Open pieces of ground next to a road, by the key of their place. Nothing is built on them. */ readonly grounds = new Map<string, Ground>();
   private readonly roadsAt = new Map<number, number[]>(); private readonly wallsAt = new Map<number, number[]>(); /** Roads that meet at a junction: the far end, and the road. */ readonly out: [number, number][][];
 
   /** blocks: x, z, width, depth, height, angle, kind for every building. solid lists the ones that are really drawn. */
-  constructor(readonly city: City, private readonly blocks: Int16Array, solid?: number[]) {
+  constructor(readonly city: City, private readonly blocks: Int32Array, solid?: number[]) {
     this.tracks = city.lines.map((l) => (l.kind === "local" ? new Track(l.path) : null));
     const p = [0, 0, 0];
     city.lines.forEach((l, line) => { const t = this.tracks[line]; if (t) l.stops.forEach((s, index) => { t.point(s.at, p); this.stops.push({ line, index, hub: s.hub, at: s.at, x: p[0], z: p[1], angle: p[2] }); }); });
@@ -42,6 +46,7 @@ export class Town {
       if (!found.length) { const side = 0, foot = this.spot(s, BRIDGE.along, BRIDGE.foot), at = this.nearestRoad(foot.x, foot.z); found.push({ hub: s.hub, stop: s, x0: at.x, z0: at.z, x1: foot.x, z1: foot.z, side }); }
       this.lanes.push(...found);
     }
+    for (const [k, p] of Object.entries(PLACES)) if (p.ground) { const [x, z] = place(p.lon, p.lat); if (this.nearestRoad(x, z).road >= 0) this.grounds.set(k, this.ground(x, z)); }
     const wall = (i: number) => { const o = i * 7, x = blocks[o] / 100, z = blocks[o + 1] / 100; if (this.onLane(x, z, Math.max(blocks[o + 2], blocks[o + 3]) / 200)) return; const r = Math.hypot(blocks[o + 2], blocks[o + 3]) / 200 + 0.05; for (let a = cell(x - r, 2); a <= cell(x + r, 2); a++) for (let b = cell(z - r, 2); b <= cell(z + r, 2); b++) put(this.wallsAt, key(a, b), i); };
     this.wall = wall; if (solid) this.build(solid); else for (let i = 0; i < blocks.length / 7; i++) wall(i);
   }
@@ -50,7 +55,7 @@ export class Town {
   build(solid: number[]) { solid.forEach(this.wall); }
 
   /** Whether something of this size would stand in the way of a station lane or its bridge. */
-  onLane(x: number, z: number, r: number) { for (const l of this.lanes) if (toLine(x, z, l.x0, l.z0, l.x1, l.z1).d < r + LANE || Math.hypot(x - l.x1, z - l.z1) < r + 0.4) return true; return this.stops.some((s) => { const k = r + 0.12; if (Math.abs(x - s.x) > 2.5 || Math.abs(z - s.z) > 2.5) return false; const [a, b] = this.across(s, x, z); return Math.abs(a) < PLATFORM.long + 0.3 + k && Math.abs(b) < BRIDGE.foot + 0.1 + k; }); }
+  onLane(x: number, z: number, r: number) { for (const g of this.grounds.values()) if (Math.hypot(x - g.x, z - g.z) < r + g.r) return true; for (const l of this.lanes) if (toLine(x, z, l.x0, l.z0, l.x1, l.z1).d < r + LANE || Math.hypot(x - l.x1, z - l.z1) < r + 0.4) return true; return this.stops.some((s) => { const k = r + 0.12; if (Math.abs(x - s.x) > 2.5 || Math.abs(z - s.z) > 2.5) return false; const [a, b] = this.across(s, x, z); return Math.abs(a) < PLATFORM.long + 0.3 + k && Math.abs(b) < BRIDGE.foot + 0.1 + k; }); }
   /** Position measured along the track at a stop, and across it. Platform 0 is on the positive side. */
   across(s: Stop, x: number, z: number): [number, number] { const dx = x - s.x, dz = z - s.z, c = Math.cos(s.angle), k = Math.sin(s.angle); return [dx * c + dz * k, dx * k - dz * c]; }
   spot(s: Stop, along: number, side: number): Point { const c = Math.cos(s.angle), k = Math.sin(s.angle); return { x: s.x + c * along + k * side, z: s.z + k * along - c * side }; }
@@ -79,6 +84,17 @@ export class Town {
     const at = this.nearestRoad(x, z), [a, b] = this.city.roads[at.road], n = this.city.roadNodes, dx = n[b * 2] - n[a * 2], dz = n[b * 2 + 1] - n[a * 2 + 1], l = Math.hypot(dx, dz) || 1;
     const side = (x - at.x) * -dz + (z - at.z) * dx >= 0 ? 1 : -1, off = this.half(at.road) + 0.04, go = at.t + along / l < 0 || at.t + along / l > 1 ? -along : along, t = Math.max(0, Math.min(1, at.t + go / l)); // turns round at the end of the road
     return { x: n[a * 2] + dx * t - (dz / l) * off * side, z: n[a * 2 + 1] + dz * t + (dx / l) * off * side, angle: Math.atan2(dz, dx) };
+  }
+
+  /** The best place for an open piece of ground near a point: beside a road, away from other roads and from the tracks. */
+  private ground(x: number, z: number): Ground {
+    const near = this.nearestRoad(x, z), [a, b] = this.city.roads[near.road], n = this.city.roadNodes, dx = n[b * 2] - n[a * 2], dz = n[b * 2 + 1] - n[a * 2 + 1], l = Math.hypot(dx, dz), ux = dx / l, uz = dz / l, half = this.half(near.road); let best: Ground | null = null, most = -Infinity;
+    for (let along = -3; along <= 3; along += 0.25) for (const side of [1, -1]) {
+      const t = near.t * l + along; if (t < 0.3 || t > l - 0.3) continue; const at = (off: number) => ({ x: n[a * 2] + ux * t - uz * (half + off) * side, z: n[a * 2 + 1] + uz * t + ux * (half + off) * side }), c = at(GROUND + 0.09), gate = at(0.04);
+      const roads = this.roadsNear(c.x, c.z, 2).filter((r) => r !== near.road).map((r) => { const [p, q] = this.city.roads[r]; return toLine(c.x, c.z, n[p * 2], n[p * 2 + 1], n[q * 2], n[q * 2 + 1]).d - this.half(r); }), rails = this.city.lines.flatMap((line) => (line.kind === "local" ? line.path.flatMap((_, i, p) => (i % 2 || i + 3 >= p.length || Math.abs(p[i] - c.x) > 12 ? [] : [toLine(c.x, c.z, p[i], p[i + 1], p[i + 2], p[i + 3]).d - 0.25])) : []));
+      const room = Math.min(GROUND + 0.15, ...roads, ...rails), score = room - Math.abs(along) * 0.04; if (score > most) { most = score; best = { ...c, r: GROUND, gate: { ...gate }, out: Math.atan2(c.z - gate.z, c.x - gate.x) }; }
+    }
+    return best ?? { x, z, r: GROUND, gate: this.kerb(x, z), out: 0 };
   }
 
   /** One step on foot. Walls stop it, or make it slide along them. */
