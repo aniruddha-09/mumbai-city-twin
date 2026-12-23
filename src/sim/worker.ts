@@ -1,12 +1,15 @@
 import type { City } from "./city";
 import type { Frame, FromWorker, Person, ToWorker } from "./messages";
-import { IDLE, ON_TRAIN, QUEUEING, Simulation, STEP } from "./simulation";
+import { IDLE, ON_TRAIN, QUEUEING, Simulation, STEP, type Closures } from "./simulation";
 
 const send = (m: FromWorker, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(m, transfer);
 const DAY = 24 * 3600, MAX_STEPS = 60;
+let run = 0;
 let city: City, sim: Simulation, rate = 0, owed = 0, last = 0, task = 0, followed = -1, sinceTotals = 0;
 let first = 0; // how long the followed person's trip would have taken when they were picked
 const spare: Frame[] = [];
+let wanted: Closures = { stations: [], lines: [], floods: [], roads: [] };
+const anyShut = () => wanted.stations.length + wanted.lines.length + wanted.floods.length + wanted.roads.length > 0;
 
 const makeFrame = (): Frame => ({ time: 0, xz: new Float32Array(sim.state.length * 2), angle: new Float32Array(sim.state.length), kind: new Uint8Array(sim.state.length), trains: new Float32Array(sim.trainLine.length * 3) });
 
@@ -18,9 +21,9 @@ function post(withTotals: boolean) {
     queues = new Array(city.stations.length).fill(0);
     sim.queueCount.forEach((n, q) => { queues![sim.graph.platformHub[q >> 1]] += n; });
     // Speed of each road as a share of its free speed, the slower direction.
-    roads = Float32Array.from(city.roads, (r, i) => (sim.roadShut[i] ? -1 : (Math.min(sim.roadSpeed[i * 2], sim.roadSpeed[i * 2 + 1]) * 360) / r[2]));
+    roads = Float32Array.from(city.roads, (r, i) => (sim.roadShut[i] ? -sim.roadShut[i] : (Math.min(sim.roadSpeed[i * 2], sim.roadSpeed[i * 2 + 1]) * 360) / r[2]));
   }
-  send({ type: "frame", frame, totals: withTotals ? sim.totals() : null, queues, roads }, [frame.xz.buffer, frame.angle.buffer, frame.kind.buffer, frame.trains.buffer]);
+  send({ type: "frame", run, frame, totals: withTotals ? sim.totals() : null, queues, roads }, [frame.xz.buffer, frame.angle.buffer, frame.kind.buffer, frame.trains.buffer]);
   if (withTotals && followed >= 0) person(false);
   return true;
 }
@@ -38,12 +41,24 @@ function person(fresh: boolean) {
   if (s === IDLE) followed = -1;
 }
 
+/** Someone on a platform or a train with a long way to go. */
+function someone() {
+  let best = -1, far = 0;
+  for (let k = 0; k < 400; k++) {
+    const i = Math.floor(Math.random() * sim.state.length); if (sim.state[i] !== QUEUEING && sim.state[i] !== ON_TRAIN) continue;
+    const goal = city.zones[sim.goal[i]][0], [x, z] = sim.placeOf(i), d = Math.hypot(city.roadNodes[goal * 2] - x, city.roadNodes[goal * 2 + 1] - z);
+    if (d > far) { far = d; best = i; }
+  }
+  return best;
+}
+
 /** Runs quickly to a time of day, telling the page how far it has got. */
 async function wind(to: number) {
   const mine = ++task, begin = sim.time;
   let told = performance.now();
   while (sim.time < to) {
     sim.step();
+    if (sim.time % 600 < STEP) send({ type: "mark", totals: sim.totals() });
     if (performance.now() - told > 60) {
       send({ type: "progress", done: (sim.time - begin) / (to - begin), time: sim.time });
       await new Promise((r) => setTimeout(r)); told = performance.now();
@@ -54,8 +69,9 @@ async function wind(to: number) {
 }
 
 function loop() {
-  const now = performance.now(), passed = Math.min(0.25, (now - last) / 1000); last = now;
-  if (rate > 0 && spare.length) {
+  if (!spare.length) return; // the page is still drawing the last moments
+  const now = performance.now(), passed = Math.min(1, (now - last) / 1000); last = now;
+  if (rate > 0) {
     owed += (passed * rate) / STEP;
     let n = Math.min(MAX_STEPS, Math.floor(owed)); owed = Math.min(owed - n, 2);
     if (n > 0) { while (n-- > 0) sim.step(); const totals = now - sinceTotals > 400; if (totals) sinceTotals = now; post(totals); }
@@ -71,18 +87,20 @@ self.onmessage = async ({ data: m }: MessageEvent<ToWorker>) => {
       city = m.city; sim = new Simulation(city);
       for (let i = 0; i < 3; i++) spare.push(makeFrame());
       send({ type: "ready", areas: sim.areas, people: sim.state.length, trainLines: [...sim.trainLine], roomLocal: sim.room(0) });
-      if (await wind(m.at)) { post(true); begin(going); }
+      if (await wind(m.at)) { if (anyShut()) sim.close(wanted); post(true); begin(going); }
       break;
     case "speed": going = m.speed; if (ticking) { rate = m.speed; last = performance.now(); } break;
-    case "close": sim.close(m.closures); post(true); break;
+    case "close":
+      // While the clock is being wound forward, closures wait until it gets there.
+      wanted = m.closures; if (ticking) { sim.close(wanted); post(true); } break;
     case "jump": {
       // Going back in time starts the day again. The closures come back at the end, so the jump lands on a normal city.
-      clearInterval(ticking); ticking = 0; followed = -1; send({ type: "person", person: null });
+      clearInterval(ticking); ticking = 0; followed = -1; wanted = m.closures; run = m.run; send({ type: "person", person: null });
       if (m.to < sim.time % DAY || sim.time >= DAY) sim = new Simulation(city);
-      if (await wind(m.to)) { sim.close(m.closures); post(true); begin(going); }
+      if (await wind(m.to)) { if (anyShut()) sim.close(wanted); post(true); begin(going); }
       break;
     }
-    case "follow": followed = m.id; if (m.id < 0) send({ type: "person", person: null }); else person(true); break;
+    case "follow": followed = m.train !== undefined ? sim.state.findIndex((s, i) => s === ON_TRAIN && sim.at[i] === m.train) : m.id === -2 ? someone() : m.id; if (followed < 0) send({ type: "person", person: null }); else person(true); break;
     case "frame": spare.push(m.frame); break;
   }
 };

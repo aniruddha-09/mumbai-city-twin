@@ -8,11 +8,14 @@ export type ToWorker =
   | { type: "start"; city: City; at: number }
   | { type: "speed"; speed: number }
   | { type: "close"; closures: Closures }
-  | { type: "jump"; to: number; closures: Closures }
-  | { type: "follow"; id: number }
+  | { type: "jump"; run: number; to: number; closures: Closures }
+  /** A person's number, or -1 to stop, or -2 for anyone with a long trip ahead. With a train, someone on it. */
+  | { type: "follow"; id: number; train?: number }
   | { type: "frame"; frame: Frame };
 export type FromWorker =
   | { type: "progress"; done: number; time: number }
   | { type: "ready"; areas: string[]; people: number; trainLines: number[]; roomLocal: number }
-  | { type: "frame"; frame: Frame; totals: Totals | null; queues: number[] | null; roads: Float32Array | null }
+  /** run counts the jumps, so that a frame sent just before a jump can be told apart. */
+  | { type: "frame"; run: number; frame: Frame; totals: Totals | null; queues: number[] | null; roads: Float32Array | null }
+  | { type: "mark"; totals: Totals }
   | { type: "person"; person: Person | null };
