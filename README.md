@@ -25,12 +25,21 @@ The game opens on four days from my own life:
 
 ![Cutting chai on the Malad back road with Krish, Anand and Vedant](docs/chai.jpg)
 
-- **College day.** From home in Virar to VCET in Vasai by train, then into the college: past the statue, up one of the two lifts to BE Computer on the second floor, attendance, and five exam questions with Rishiraj. After class there is the physics lab with Keshav, the chemistry lab with Ashish, and the student council with Santosh.
+- **College day.** From home in Virar to VCET in Vasai by train, then into the college: past the statue, up one of the two lifts to BE Computer on the second floor, attendance in the NLP lecture of Sridhar Sir, and five exam questions with Rishiraj. After class there is the physics lab with Keshav and the chemistry lab with Ashish, and then a match of cricket outside.
 - **Office day.** From Goregaon to Lower Parel, with a fight on the road.
 - **Nora and Simba.** After work to Ram Mandir, to play fetch with two dogs. Simba does not always give the ball back.
 - **Malad back road.** You drive one scooty with Krish on the back, Anand and Vedant follow on the other, and there is chai at the end.
 
 ![The garden of VCET with the founder's statue](docs/college.jpg)
+
+![Batting in the match beside the college](docs/cricket.jpg)
+
+Around 200 students walk, sit and stand about in the college, each with a name of their own. You can:
+
+- **Play cricket.** One over each, batting and bowling, with timing, aim, slower balls, catches and sixes into the building.
+- **Talk** to anyone you walk up to.
+- **Hit** someone. They hit back, everyone runs over and makes a ring, and Sridhar Sir comes to stop it.
+- **Race** the student in red by the porch, two rounds of the garden.
 
 The college is a whole building with four floors, eight rooms on each, two lifts and stairs, and every room can be walked into. The front, the brown tower and the cricket ground follow a photo of the campus. Which class sits in which room is made up, apart from my own floor.
 
