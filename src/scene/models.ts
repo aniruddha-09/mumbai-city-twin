@@ -1,10 +1,10 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
-type Part = { size: [number, number, number]; at: [number, number, number]; colour: string; taper?: [number, number]; shape?: "ball" | "wheel" };
+export type Part = { size: [number, number, number]; at: [number, number, number]; colour: string; taper?: [number, number]; shape?: "ball" | "wheel" };
 
 /** Builds a small model out of tapered blocks. x points forward and the longest side is about 1. White parts take the instance colour. */
-function build(parts: Part[]) {
+export function build(parts: Part[]) {
   return mergeGeometries(parts.map(({ size, at, colour, taper, shape }) => {
     let g: THREE.BufferGeometry = shape === "ball" ? new THREE.IcosahedronGeometry(0.5, 1) : shape === "wheel" ? new THREE.CylinderGeometry(0.5, 0.5, 1, 10).rotateX(Math.PI / 2) : new THREE.BoxGeometry(1, 1, 1);
     if (g.index) g = g.toNonIndexed();
@@ -14,7 +14,7 @@ function build(parts: Part[]) {
     g.setAttribute("color", new THREE.BufferAttribute(colours, 3)); return g;
   }));
 }
-const wheels = (x: number, z: number, r: number): Part[] => [[x, z], [x, -z], [-x, z], [-x, -z]].map(([a, b]) => ({ size: [r, r, 0.07], at: [a, r / 2, b], colour: "#1c1c1e", shape: "wheel" }));
+export const wheels = (x: number, z: number, r: number): Part[] => [[x, z], [x, -z], [-x, z], [-x, -z]].map(([a, b]) => ({ size: [r, r, 0.07], at: [a, r / 2, b], colour: "#1c1c1e", shape: "wheel" }));
 const lamps = (x: number, y: number, z: number): Part[] => [z, -z].flatMap((s) => [{ size: [0.02, 0.05, 0.08], at: [x, y, s], colour: "#fff6cf" }, { size: [0.02, 0.05, 0.08], at: [-x, y, s], colour: "#c4181f" }] as Part[]);
 
 const car = (body: string, roof: string): Part[] => [
@@ -41,6 +41,12 @@ export const MODELS = {
   person: () => build([
     { size: [0.13, 0.42, 0.13], at: [0, 0.21, 0.08], colour: "#2f3540" }, { size: [0.13, 0.42, 0.13], at: [0, 0.21, -0.08], colour: "#2f3540" },
     { size: [0.2, 0.42, 0.38], at: [0, 0.6, 0], colour: "#ffffff", taper: [0.9, 1.05] }, { size: [0.21, 0.24, 0.21], at: [0, 0.95, 0], colour: "#7a4b32", shape: "ball" }, { size: [0.22, 0.14, 0.23], at: [-0.02, 1.03, 0], colour: "#17120f", shape: "ball" },
+  ]),
+  // Someone with both arms out, pushing.
+  fighter: () => build([
+    { size: [0.13, 0.42, 0.13], at: [-0.05, 0.21, 0.1], colour: "#2f3540" }, { size: [0.13, 0.42, 0.13], at: [0.08, 0.21, -0.1], colour: "#2f3540" },
+    { size: [0.2, 0.42, 0.38], at: [0, 0.6, 0], colour: "#ffffff", taper: [0.9, 1.05] }, { size: [0.4, 0.1, 0.1], at: [0.24, 0.74, 0.17], colour: "#7a4b32" }, { size: [0.4, 0.1, 0.1], at: [0.24, 0.7, -0.17], colour: "#7a4b32" },
+    { size: [0.21, 0.24, 0.21], at: [0.03, 0.95, 0], colour: "#7a4b32", shape: "ball" }, { size: [0.22, 0.14, 0.23], at: [0.01, 1.03, 0], colour: "#17120f", shape: "ball" },
   ]),
   // Train cars take the line colour on their white band.
   coach: () => build([
