@@ -19,7 +19,7 @@ export function play(day: DayKind, lazy = false, home = HOME, work = WORK, tale?
   const sim = new Simulation(city, 8000); if (tale && tale.start > 12) sim.skipTo((tale.start - 2.2) * 3600); while (sim.time < (tale ? tale.start * 3600 : START_TIME)) sim.step();
   const n = sim.state.length, xz = new Float32Array(n * 2), angle = new Float32Array(n), kind = new Uint8Array(n), trains = new Float32Array(sim.trainLine.length * 3), spot = [0, 0, 0], log: string[] = [];
   let seed = 5; const game = tale ? new Story(town, [...sim.trainLine], tale, () => ((seed = (seed * 16807) % 2147483647) / 2147483647)) : new Journey(town, [...sim.trainLine], home, work, day), DT = 0.05; let owed = 0, told = game.trouble, mode = "", said: string | undefined, stop: Stand | undefined; const shut = (): Closures => ({ stations: [], lines: [], roads: [], ...game.trouble }); sim.close(shut());
-  for (let clock = 0; clock < (tale ? 420 : 1500) && game.mode !== "over"; clock += DT) {
+  for (let clock = 0; clock < (tale ? 640 : 1500) && game.mode !== "over"; clock += DT) {
     if (game.trouble !== told) { told = game.trouble; sim.close(shut()); }
     owed += game.rate * DT; while (owed >= 4) { sim.step(); owed -= 4; } sim.snapshot(xz, angle, kind, trains);
     const roads = Float32Array.from(city.roads, (r, i) => (Math.min(sim.roadSpeed[i * 2], sim.roadSpeed[i * 2 + 1]) * 360) / r[2]);
@@ -28,7 +28,7 @@ export function play(day: DayKind, lazy = false, home = HOME, work = WORK, tale?
     if (!lazy && game.mode === "walk") {
       const h = game.hud(view), here = game.platform(), s = game.steps[game.step];
       if (h.lift) { const to = (game as Story).goal.floor; if (h.lift.at !== to && h.lift.to !== to) game.press(`floor:${to}`, view); }
-      if (h.main?.id === "call" && !h.main.off) game.press("call", view); else if (h.main?.id === "ride") game.press("ride", view); else if (h.main?.id === "throw") { if (Math.round(clock / DT) % 40 === 0) game.press("throw", view); }
+      if (h.main?.id === "cricket" && h.task.startsWith("Play cricket")) game.press("cricket", view); else if (h.main?.id === "leave") game.press("leave", view); else if (h.main?.id === "call" && !h.main.off) game.press("call", view); else if (h.main?.id === "ride") game.press("ride", view); else if (h.main?.id === "throw") { if (Math.round(clock / DT) % 40 === 0) game.press("throw", view); }
       else if (h.task === "Catch Simba!") { const d = game.cast[1], dir = Math.atan2(d.z - game.z, d.x - game.x); input.x = Math.sin(turn(dir - game.yaw)); input.y = Math.cos(turn(dir - game.yaw)); input.run = true; }
       else if (h.task.startsWith("Play with")) { /* the dogs are bringing the ball back */ }
       else if (h.main?.id === "board" && s.kind === "train" && here?.side === s.side && h.main.text.includes(game.destination(s.line, s.side))) { if (Math.round(clock / DT) % 4 === 0) game.press("board", view); }
@@ -41,6 +41,7 @@ export function play(day: DayKind, lazy = false, home = HOME, work = WORK, tale?
       }
     } else if (game.mode === "scooty") {
       const p = game.path; let i = 2; while (i < p.length - 2 && Math.hypot(p[i] - game.x, p[i + 1] - game.z) < 0.2) i += 2; const off = turn(Math.atan2(p[i + 1] - game.z, p[i] - game.x) - game.heading); input.x = Math.max(-1, Math.min(1, off * 2)); input.y = Math.abs(off) > 0.7 || game.far() < 0.6 ? 0.4 : 1;
+    } else if (game.mode === "cricket") { const k = (game as Story).life!.cricket; if (k.batting ? k.left < 0.03 : k.phase === "ready" && k.meter > 0.76 && k.meter < 0.85) game.press(k.batting ? "shot" : k.balls % 2 ? "slow" : "bowl", view);
     } else if (game.mode === "act") {
       const [a, b] = game.options(view); if (a && b && Math.round(clock / DT) % 10 === 0) { const q = QUESTIONS.find((x) => x.ask === game.talk?.text); game.press(q && b.text === q.right ? b.id : a.id, view); }
     } else if (!lazy) { const [a] = game.options(view), s = game.steps[game.step]; if (a?.id === "down" || a?.id === "around" || (a?.id === "off" && s.kind === "train" && a.text.endsWith(s.to.hub))) game.press(a.id, view); }
