@@ -12,9 +12,9 @@ export class Buildings {
   readonly group = new THREE.Group();
   readonly night = { value: 0 };
 
-  constructor(data: Int16Array, share: number) {
+  constructor(data: Int16Array, share: number, clear: (readonly [number, number, number])[] = []) {
     const tile = 34, tiles = new Map<string, number[]>(), count = data.length / 7;
-    for (let i = 0; i < count; i++) { if (share < 1 && (i * 0.618) % 1 > share) continue; const k = `${Math.floor(data[i * 7] / 100 / tile)},${Math.floor(data[i * 7 + 1] / 100 / tile)}`; const list = tiles.get(k); if (list) list.push(i); else tiles.set(k, [i]); }
+    for (let i = 0; i < count; i++) { if (share < 1 && (i * 0.618) % 1 > share) continue; if (clear.some(([x, z, r]) => Math.hypot(data[i * 7] / 100 - x, data[i * 7 + 1] / 100 - z) < r + Math.max(data[i * 7 + 2], data[i * 7 + 3]) / 200)) continue; const k = `${Math.floor(data[i * 7] / 100 / tile)},${Math.floor(data[i * 7 + 1] / 100 / tile)}`; const list = tiles.get(k); if (list) list.push(i); else tiles.set(k, [i]); }
     const box = new THREE.BoxGeometry(1, 1, 1); box.translate(0, 0.5, 0);
     box.setIndex([...(box.index!.array as Uint16Array)].filter((_, i) => Math.floor(i / 6) !== 3)); // nobody sees the floor
     const material = new THREE.MeshLambertMaterial();
