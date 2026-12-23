@@ -5,7 +5,11 @@ import { MARATHI } from "../data/station-names";
 import type { Frame, Person } from "../sim/messages";
 import { place } from "../sim/scenarios";
 import type { Closures, IncidentKind, Leg, Scene } from "../sim/simulation";
+import { Journey, type DayKind, type Input, type View } from "../game/journey";
+import { Town, type Spot } from "../game/town";
 import { Buildings } from "./buildings";
+import { Player } from "./player";
+import { Street, CAR, TRAIN } from "./street";
 import { Crowd } from "./crowd";
 import { Ground } from "./ground";
 import { clearings, makeSights } from "./sights";
@@ -30,6 +34,7 @@ export class World {
   private readonly renderer: THREE.WebGLRenderer; private readonly scene = new THREE.Scene(); private readonly camera = new THREE.PerspectiveCamera(38, 1, 1, 3000);
   private readonly controls: MapControls; private readonly weather = new Weather(); private readonly ground: Ground; private readonly buildings: Buildings;
   private readonly incidents = new Incidents(); private places: Place[] = []; private readonly locals: (Label & { place: Place | null })[] = []; private here: Label | null = null; private readonly eventLabels = new Map<number, Label>();
+  private readonly town: Town; private game: { journey: Journey; street: Street; player: Player; view: View; input: Input } | null = null; private roadFlow: Float32Array | null = null; private sceneList: Scene[] = []; private queues: number[] = []; private readonly small: boolean;
   private readonly planes: Planes; private crowd: Crowd | null = null; private trains: Trains | null = null;
   private last: Frame | null = null; private now: Frame | null = null; private arrived = 0; private gap = 0.1; private time = 8.5 * 3600;
   private readonly labels: Label[] = []; private readonly areaLabels: Label[] = []; private readonly boards: HTMLButtonElement[] = []; private sorted = 0;
@@ -40,16 +45,16 @@ export class World {
 
   constructor(private readonly host: HTMLElement, private readonly overlay: HTMLElement, private readonly city: City, blocks: Int16Array, trees: Int16Array, private readonly sights: Seat[], private readonly on: Events) {
     const small = Math.min(window.innerWidth, window.innerHeight) < 600;
-    this.still = window.matchMedia("(prefers-reduced-motion: reduce)").matches; this.shadowsOk = !small;
+    this.still = window.matchMedia("(prefers-reduced-motion: reduce)").matches; this.shadowsOk = !small; this.small = small; this.town = new Town(city, blocks, []);
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, small ? 1.75 : 2)); this.renderer.toneMapping = THREE.NeutralToneMapping; this.renderer.toneMappingExposure = 1.32;
     this.renderer.shadowMap.enabled = this.shadowsOk; this.renderer.shadowMap.type = THREE.PCFShadowMap; this.renderer.shadowMap.autoUpdate = false;
     host.append(this.renderer.domElement);
 
-    this.ground = new Ground(city); this.buildings = new Buildings(blocks, small ? 0.6 : 1, clearings(sights)); this.planes = new Planes(city.runways[0]);
+    this.ground = new Ground(city); this.buildings = new Buildings(blocks, small ? 0.6 : 1, clearings(sights), (x, z, r) => this.town.onLane(x, z, r)); this.town.build(this.buildings.shown); this.planes = new Planes(city.runways[0]);
     const { sun, ambient, rain } = this.weather;
     this.scene.background = this.weather.sky; this.scene.fog = new THREE.Fog(this.weather.sky, 100, 1000);
-    this.scene.add(this.ground.group, this.buildings.group, makeLandmarks(city), makeSights(sights), makeTrees(trees, small ? 0.5 : 1, clearings(sights)), this.planes.group, sun, sun.target, ambient, rain, this.incidents.group);
+    this.scene.add(this.ground.group, this.buildings.group, makeLandmarks(city), makeSights(sights), makeTrees(trees, small ? 0.5 : 1, clearings(sights), (x, z, r) => this.town.onLane(x, z, r)), this.planes.group, sun, sun.target, ambient, rain, this.incidents.group);
     sun.castShadow = this.shadowsOk; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02;
 
     const yellow = new THREE.MeshBasicMaterial({ color: "#ffc917", depthTest: false, transparent: true }), black = new THREE.MeshBasicMaterial({ color: "#17181a", depthTest: false, transparent: true });
@@ -74,14 +79,15 @@ export class World {
 
   /** Takes the newest moment and gives back the one that is no longer needed. */
   frame(f: Frame): Frame | null {
-    const old = this.last, now = performance.now(); if (this.now) this.gap += (Math.min(0.6, (now - this.arrived) / 1000) - this.gap) * 0.2;
+    const old = this.last, now = performance.now(); if (this.now) this.gap += (Math.min(this.game ? 1.2 : 0.6, (now - this.arrived) / 1000) - this.gap) * 0.2;
     this.arrived = now; this.last = this.now ?? f; this.now = f;
     this.crowd?.show(this.last, f); this.trains?.show(f.trains);
     return old && old !== this.last ? old : null;
   }
   /** After a jump through time there is nothing sensible to slide from. */
   setTime(t: number) { this.time = t; }
-  setRoads(speeds: Float32Array) { this.ground.setRoads(speeds); }
+  setRoads(speeds: Float32Array) { this.roadFlow = speeds; this.ground.setRoads(speeds); }
+  setQueues(queues: number[]) { this.queues = queues; }
   setClosures(c: Closures) {
     this.weather.setFloods(c.floods); this.shadowAge = 9;
     const passed = new Set(c.lines.flatMap((l) => this.city.lines[l].stops.map((s) => s.hub))), served = new Set(this.city.lines.flatMap((l, i) => (c.lines.includes(i) ? [] : l.stops.map((s) => s.hub))));
@@ -98,7 +104,7 @@ export class World {
     if (fly) this.flyTo(p[1], p[2], 13, 2.2);
   }
   setScenes(scenes: Scene[], words: (s: Scene) => [string, string]) {
-    this.incidents.show(scenes);
+    this.sceneList = scenes; this.incidents.show(scenes);
     if (this.here) { const h = this.here; h.far = scenes.some((s) => s.phase !== "over" && Math.hypot(s.x - h.x, s.z - h.z) < 1.5) ? 0 : 900; } // the name must not hide what is going on
     for (const [id, l] of this.eventLabels) if (!scenes.some((s) => s.id === id && s.phase !== "over")) { l.el.remove(); this.labels.splice(this.labels.indexOf(l), 1); this.eventLabels.delete(id); }
     for (const s of scenes) {
@@ -107,6 +113,38 @@ export class World {
       l.x = s.x; l.z = s.z; const [a, b] = words(s); if (l.el.children[1].textContent !== b || l.el.children[0].textContent !== a) { l.el.children[0].textContent = a; l.el.children[1].textContent = b; l.w = 0; }
     }
   }
+  // ---- The game: one person on the street -----------------------------------------------------------------------
+
+  makeJourney(home: Spot, work: Spot, day: DayKind) { return new Journey(this.town, this.trains!.lines, home, work, day); }
+  play(journey: Journey | null) {
+    if (this.game) { this.scene.remove(this.game.street.group, this.game.player.group); this.game.street.dispose(); this.game.player.dispose(); this.game = null; }
+    const on = !!journey, sun = this.weather.sun; this.overlay.style.display = on ? "none" : ""; this.controls.enabled = !on; this.flight = null; this.ground.plain = on; if (this.roadFlow) this.ground.setRoads(this.roadFlow);
+    if (this.crowd) { this.crowd.plain = on; this.crowd.lift.value = on ? 0.002 : 0.02; if (this.last && this.now) this.crowd.show(this.last, this.now); }
+    sun.shadow.normalBias = on ? 0.0015 : 0.02; sun.shadow.bias = on ? -0.00004 : -0.0006; this.weather.close = on;
+    if (!journey) { this.camera.near = 1; this.resize(); this.camera.position.set(-330, 330, 420); this.controls.target.set(-20, 0, 0); this.overview(2.4); return; }
+    const street = new Street(this.town, journey, this.small), player = new Player(this.town, journey); this.scene.add(street.group, player.group);
+    this.game = { journey, street, player, input: { x: 0, y: 0, run: false, look: 0 }, view: { time: this.time, trains: this.now!.trains, roads: this.roadFlow, scenes: this.sceneList, place: (t) => this.trains!.place(t, this.mix) } }; this.resize();
+  }
+  /** What the person playing is holding down. look adds up until the next picture. */
+  steer(x: number, y: number, run: boolean) { if (this.game) Object.assign(this.game.input, { x, y, run }); }
+  turnHead(dx: number, dy: number) { const g = this.game; if (!g) return; g.input.look += dx * 0.005; g.player.pitch = Math.max(-0.1, Math.min(1.1, g.player.pitch + dy * 0.004)); }
+  changeEyes() { if (this.game) this.game.player.eyes = !this.game.player.eyes; }
+  gameHud() { return this.game?.journey.hud(this.game.view) ?? null; }
+  press(id: string) { return this.game?.journey.press(id, this.game.view) ?? false; }
+  /** Roads, tracks and stations around the player for the small map. */
+  mapData() { return { city: this.city, town: this.town }; }
+  private mix = 1;
+  private drawGame(dt: number, t: number) {
+    const g = this.game!, j = g.journey, v = g.view; if (!this.now) return; v.time = this.time; v.trains = this.now.trains; v.roads = this.roadFlow; v.scenes = this.sceneList; j.update(dt, g.input, v); g.input.look = 0;
+    const w = this.weather, hour = (this.time / 3600) % 24; w.update(hour, dt); this.buildings.night.value = w.night; widen.value = 1;
+    this.crowd!.scale.value = CAR; this.crowd!.mix.value = this.mix; this.crowd!.setNight(w.night); this.trains!.update(this.mix, TRAIN); this.ground.update(dt, w.night, 6); this.incidents.update(this.still ? 1 : t, dt, 0.075);
+    g.street.update(dt, t, this.queues, this.roadFlow, this.sceneList.filter((s) => s.phase !== "over" && s.kind !== "breakdown")); g.player.update(dt, this.camera, this.camera.aspect < 0.8 ? 1.15 : 1);
+    this.camera.near = 0.006; this.camera.far = 120; this.camera.updateProjectionMatrix(); const fog = this.scene.fog as THREE.Fog; fog.near = 5; fog.far = 70;
+    this.v.set(j.x, 0, j.z); w.sun.position.copy(this.v).addScaledVector(w.direction, 60); w.sun.target.position.copy(this.v);
+    if (this.shadowsOk) { const cam = w.sun.shadow.camera; w.sun.castShadow = true; cam.left = cam.bottom = -2.2; cam.right = cam.top = 2.2; cam.near = 40; cam.far = 75; cam.updateProjectionMatrix(); this.renderer.shadowMap.needsUpdate = true; }
+    this.easeOff(dt); this.renderer.render(this.scene, this.camera);
+  }
+
   setReach(minutes: Float32Array | null) { this.ground.setReach(minutes); }
   /** Turns slowly around the place in view, for the tour. */
   setSpin(on: boolean) { this.controls.autoRotate = on && !this.still; this.controls.autoRotateSpeed = 0.9; }
@@ -249,9 +287,9 @@ export class World {
   // ---- Drawing --------------------------------------------------------------------------------------------------
 
   private resize() {
-    const w = this.host.clientWidth || 1, h = this.host.clientHeight || 1; this.renderer.setSize(w, h); this.camera.aspect = w / h; this.camera.fov = w / h < 0.9 ? 46 : 36;
+    const w = this.host.clientWidth || 1, h = this.host.clientHeight || 1; this.renderer.setSize(w, h); this.camera.aspect = w / h; this.camera.fov = this.game ? (w / h < 0.9 ? 68 : 54) : w / h < 0.9 ? 46 : 36;
     // Panels cover part of the picture, so the middle of the view moves to the middle of what is left.
-    const { left, right, top, bottom } = this.inset; this.camera.setViewOffset(w, h, (right - left) / 2, (bottom - top) / 2, w, h); this.camera.updateProjectionMatrix(); for (const l of this.labels) l.w = 0;
+    const { left, right, top, bottom } = this.game ? { left: 0, right: 0, top: 0, bottom: 0 } : this.inset; this.camera.setViewOffset(w, h, (right - left) / 2, (bottom - top) / 2, w, h); this.camera.updateProjectionMatrix(); for (const l of this.labels) l.w = 0;
   }
 
   /** On a slow computer: fewer pixels first, then no shadows. */
@@ -267,6 +305,7 @@ export class World {
   private draw() {
     if (!this.alive) return;
     this.timer.update(); const dt = Math.min(0.1, this.timer.getDelta()), t = this.timer.getElapsed(), mix = Math.min(1, (performance.now() - this.arrived) / 1000 / Math.max(0.04, this.gap));
+    if (this.game) { this.mix = mix; this.drawGame(dt, t); return; }
     if (this.flight) {
       const f = this.flight; f.t = Math.min(1, f.t + dt / f.time); const k = f.t < 0.5 ? 4 * f.t ** 3 : 1 - (-2 * f.t + 2) ** 3 / 2;
       this.controls.target.lerpVectors(f.from, f.to, k); this.camera.position.lerpVectors(f.eye, f.eyeTo, k); if (f.t >= 1) this.flight = null;
