@@ -6,7 +6,7 @@ import { MODELS } from "./models";
 /** Trains bend along their track one coach at a time. */
 export class Trains {
   readonly group = new THREE.Group();
-  private readonly tracks: Track[]; private readonly height: number[]; private readonly lines: number[]; private readonly coaches: number[];
+  private readonly tracks: Track[]; private readonly height: number[]; readonly lines: number[]; private readonly coaches: number[];
   private readonly coach: THREE.InstancedMesh; private readonly cab: THREE.InstancedMesh;
   private last: Float32Array; private now: Float32Array;
   private readonly at = [0, 0, 0]; private readonly m = new THREE.Matrix4(); private readonly q = new THREE.Quaternion(); private readonly p = new THREE.Vector3(); private readonly s = new THREE.Vector3();

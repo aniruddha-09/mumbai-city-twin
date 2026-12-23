@@ -20,7 +20,9 @@ type Pool = { mesh: THREE.Mesh<THREE.InstancedBufferGeometry>; from: THREE.Insta
  */
 export class Crowd {
   readonly group = new THREE.Group();
-  readonly scale = { value: 1 }; readonly mix = { value: 1 }; readonly pulse = { value: 0 };
+  readonly scale = { value: 1 }; readonly mix = { value: 1 }; readonly pulse = { value: 0 }; readonly lift = { value: 0.02 };
+  /** On the street nobody is painted red, and the platforms show the people who wait for trains. */
+  plain = false;
   private readonly pools: Record<(typeof TYPES)[number], Pool>;
   private readonly picked = new Int32Array(1).fill(-1);
 
@@ -33,13 +35,13 @@ export class Crowd {
       g.instanceCount = 0;
       const m = new THREE.MeshLambertMaterial({ vertexColors: true });
       m.onBeforeCompile = (s) => {
-        Object.assign(s.uniforms, { uScale: this.scale, uMix: this.mix, uPulse: this.pulse });
-        s.vertexShader = `attribute vec2 aFrom; attribute vec2 aTo; attribute vec2 aTurn; attribute vec4 aTint; uniform float uScale; uniform float uMix; uniform float uPulse; varying float vStuck;
+        Object.assign(s.uniforms, { uScale: this.scale, uMix: this.mix, uPulse: this.pulse, uLift: this.lift });
+        s.vertexShader = `attribute vec2 aFrom; attribute vec2 aTo; attribute vec2 aTurn; attribute vec4 aTint; uniform float uScale; uniform float uMix; uniform float uPulse; uniform float uLift; varying float vStuck;
           mat2 spin() { float d = mod(aTurn.y - aTurn.x + 9.42477796, 6.28318531) - 3.14159265; float a = aTurn.x + d * min(1.0, uMix * 2.5); return mat2(cos(a), sin(a), -sin(a), cos(a)); }\n${s.vertexShader}`
           .replace("#include <beginnormal_vertex>", "vec3 objectNormal = normal; objectNormal.xz = spin() * objectNormal.xz;")
           .replace("#include <color_vertex>", "#include <color_vertex>\nvColor.rgb *= aTint.rgb; vStuck = aTint.a;")
           .replace("#include <begin_vertex>", `vec3 transformed = position * uScale * ${SIZE[type].toFixed(2)} * (1.0 + step(0.5, aTint.a) * 0.4 + step(0.5, 1.0 - abs(aTint.a - 1.0)) * 0.35 * uPulse);
-            transformed.xz = spin() * transformed.xz + mix(aFrom, aTo, uMix); transformed.y += 0.02;`);
+            transformed.xz = spin() * transformed.xz + mix(aFrom, aTo, uMix); transformed.y += uLift;`);
         s.fragmentShader = `varying float vStuck;\n${s.fragmentShader}`.replace("#include <opaque_fragment>", "outgoingLight = mix(outgoingLight, vStuck > 1.5 ? vec3(0.36, 0.10, 0.86) : vec3(0.93, 0.07, 0.10), step(0.5, vStuck) * 0.8);\n#include <opaque_fragment>");
       };
       m.customProgramCacheKey = () => type;
@@ -54,7 +56,7 @@ export class Crowd {
     for (const t of TYPES) this.pools[t].count = 0;
     const { xz, angle, kind } = now;
     for (let i = 0; i < kind.length; i++) {
-      const k = kind[i] & 15; if (!k || i === this.picked[0]) continue;
+      const k = kind[i] & 15; if (!k || i === this.picked[0] || (this.plain && k === 4)) continue;
       const x = xz[i * 2], z = xz[i * 2 + 1];
       const type = k === 3 ? (i % 10 < 3 ? "taxi" : "car") : k === 2 ? (i % 8 === 0 ? "bus" : z > NO_AUTOS ? "taxi" : "auto") : "person", p = this.pools[type], n = p.count++;
       let px = last.xz[i * 2], pz = last.xz[i * 2 + 1], pa = last.angle[i];
@@ -62,7 +64,7 @@ export class Crowd {
       if (!(last.kind[i] & 15) || Math.abs(px - x) + Math.abs(pz - z) > 9) { px = x; pz = z; pa = angle[i]; }
       p.from.array[n * 2] = px; p.from.array[n * 2 + 1] = pz; p.to.array[n * 2] = x; p.to.array[n * 2 + 1] = z; p.turn.array[n * 2] = pa; p.turn.array[n * 2 + 1] = angle[i];
       const c = type === "person" ? SHIRTS[i % SHIRTS.length] : type === "car" ? PAINT[i % PAINT.length] : WHITE;
-      p.tint.array[n * 4] = c.r; p.tint.array[n * 4 + 1] = c.g; p.tint.array[n * 4 + 2] = c.b; p.tint.array[n * 4 + 3] = kind[i] & 16 ? 1 : kind[i] & 32 ? 2 : 0;
+      p.tint.array[n * 4] = c.r; p.tint.array[n * 4 + 1] = c.g; p.tint.array[n * 4 + 2] = c.b; p.tint.array[n * 4 + 3] = this.plain ? 0 : kind[i] & 16 ? 1 : kind[i] & 32 ? 2 : 0;
     }
     for (const t of TYPES) {
       const p = this.pools[t]; p.mesh.geometry.instanceCount = p.count;

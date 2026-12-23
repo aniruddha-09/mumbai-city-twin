@@ -14,6 +14,10 @@ export class Weather {
   night = 0; private grey = 0; private readonly fall = { value: 0 };
   private readonly a = new THREE.Color(); private readonly storm = new THREE.Color("#8d9ba1");
   private floods: Flood[] = [];
+  private near = false;
+  /** Down on the street the water is ankle deep, and the clouds are only a grey sky. */
+  set close(on: boolean) { this.near = on; this.settle(); }
+  private settle() { this.rain.children.forEach((c, i) => { if (i % 3 === 0) c.position.y = this.near ? 0.0075 : 0.05; else c.visible = !this.near; }); }
 
   update(hour: number, dt: number) {
     let i = 0; while (DAY[i + 1][0] < hour) i++;
@@ -46,6 +50,7 @@ export class Weather {
       const rain = new THREE.LineSegments(g, m); rain.position.set(f.x, 0, f.z); rain.frustumCulled = false; rain.renderOrder = 9;
       this.rain.add(water, puffs, rain);
     }
+    this.settle();
   }
 
   private water() {

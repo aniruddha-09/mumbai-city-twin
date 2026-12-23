@@ -14,6 +14,11 @@ export class Ground {
   readonly sea: THREE.Mesh;
   private readonly wards: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[] = [];
   private readonly glow: number[]; private readonly goal: number[];
+  /** On the street a road is grey, however full it is, and areas do not glow. */
+  private street = false; private tracks: THREE.Mesh | null = null;
+  get plain() { return this.street; }
+  /** The coloured line on the tracks goes under the rails that are laid on the street. */
+  set plain(on: boolean) { this.street = on; const m = this.tracks?.material as THREE.Material | undefined; if (m) { m.polygonOffset = !on; m.needsUpdate = true; } }
   private reach = false; private readonly dashes: THREE.LineSegments; private readonly roads: THREE.Mesh; private readonly city: City;
 
   constructor(city: City) {
@@ -56,7 +61,7 @@ export class Ground {
       if (line.kind === "local") { rails.add(line.path, 0.3, bed, y); }
       rails.add(line.path, line.kind === "local" ? 0.07 : 0.1, line.underground ? colour.clone().lerp(pale, 0.45) : colour, y + 0.004);
     }
-    layer(rails.mesh({ polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6, limit: 4.5 }), 6);
+    this.tracks = layer(rails.mesh({ polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6, limit: 4.5 }), 6);
   }
 
   private sheet(g: THREE.BufferGeometry) {
@@ -80,7 +85,7 @@ export class Ground {
     const colour = this.roads.geometry.getAttribute("color") as THREE.BufferAttribute, c = new THREE.Color();
     for (let r = 0; r < speeds.length; r++) {
       const s = speeds[r], own = this.city.roads[r][5] >= 0 ? BIG_ROAD : ROAD;
-      if (s < 0) c.copy(s < -1.5 ? CLOSED : WATER); else if (s > 0.6) c.copy(own); else if (s > 0.3) c.copy(SLOW).lerp(own, (s - 0.3) / 0.3); else c.copy(JAMMED).lerp(SLOW, Math.max(0, (s - 0.1) / 0.2));
+      if (this.plain) c.set("#77777a"); else if (s < 0) c.copy(s < -1.5 ? CLOSED : WATER); else if (s > 0.6) c.copy(own); else if (s > 0.3) c.copy(SLOW).lerp(own, (s - 0.3) / 0.3); else c.copy(JAMMED).lerp(SLOW, Math.max(0, (s - 0.1) / 0.2));
       for (let v = 0; v < 4; v++) colour.setXYZ(r * 4 + v, c.r, c.g, c.b);
     }
     colour.needsUpdate = true;
@@ -90,7 +95,7 @@ export class Ground {
   update(dt: number, night: number, distance: number) {
     this.dashes.visible = distance < 24;
     (this.roads.material as THREE.MeshLambertMaterial).emissive.set("#c98a3c").multiplyScalar(night * 0.55);
-    this.wards.forEach((w, i) => { this.glow[i] += (this.goal[i] - this.glow[i]) * Math.min(1, dt * 2.5); w.material.opacity = this.glow[i]; w.visible = this.glow[i] > 0.01; });
+    this.wards.forEach((w, i) => { this.glow[i] += (this.goal[i] - this.glow[i]) * Math.min(1, dt * 2.5); w.material.opacity = this.glow[i]; w.visible = this.glow[i] > 0.01 && !this.plain; });
   }
 }
 
