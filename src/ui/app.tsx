@@ -1,0 +1,158 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { City } from "../sim/city";
+import type { FromWorker, Person, ToWorker } from "../sim/messages";
+import { SCENARIOS } from "../sim/scenarios";
+import type { Closures, Totals } from "../sim/simulation";
+import type { Tool, World } from "../scene/world";
+import { clock, count, normalAt, SLOTS, slotOf } from "./normal";
+import { Cross, PersonCard } from "./person-card";
+import { Timeline } from "./timeline";
+
+const OPEN_CITY: Closures = { stations: [], lines: [], floods: [], roads: [] };
+const SPEEDS = [{ label: "Slow", rate: 12 }, { label: "Normal", rate: 45 }, { label: "Fast", rate: 200 }];
+const START_AT = 8.6 * 3600;
+type Wind = { done: number; time: number; to: number };
+
+export function App() {
+  const stage = useRef<HTMLDivElement>(null), overlay = useRef<HTMLDivElement>(null), world = useRef<World | null>(null), worker = useRef<Worker | null>(null);
+  const [city, setCity] = useState<City | null>(null), [areas, setAreas] = useState<string[]>([]), [trainLines, setTrainLines] = useState<number[]>([]);
+  const [totals, setTotals] = useState<Totals | null>(null), [today, setToday] = useState<(number | null)[]>(() => Array(SLOTS).fill(null)), [queues, setQueues] = useState<number[]>([]);
+  const [closures, setClosures] = useState<Closures>(OPEN_CITY), [tool, setTool] = useState<Tool>("look"), [station, setStation] = useState<number | null>(null), [person, setPerson] = useState<Person | null>(null);
+  const [speed, setSpeed] = useState(1), [playing, setPlaying] = useState(true), [wind, setWind] = useState<Wind | null>({ done: 0, time: 5 * 3600, to: START_AT }), [failed, setFailed] = useState(""), [tab, setTab] = useState<"change" | "stuck">("change");
+  const side = useRef<HTMLElement>(null), followed = person?.id;
+  useEffect(() => { if (followed !== undefined) side.current?.scrollTo({ top: 0 }); }, [followed]);
+  const floodId = useRef(100), begun = useRef(false), run = useRef(0);
+
+  const tell = useCallback((m: ToWorker, transfer: Transferable[] = []) => worker.current?.postMessage(m, transfer), []);
+  const change = useCallback((edit: (c: Closures) => Closures) => setClosures(edit), []);
+
+  // Start: load the map, draw it, then let the simulation run from 5 am to the morning rush.
+  useEffect(() => {
+    let gone = false; const w = new Worker(new URL("../sim/worker.ts", import.meta.url), { type: "module" }); worker.current = w;
+    const mark = (t: Totals) => setToday((old) => { const next = old.slice(), i = slotOf(t.time); for (let k = i + 1; k < next.length; k++) next[k] = null; next[i] = t.stuck; return next; });
+    w.onmessage = ({ data: m }: MessageEvent<FromWorker>) => {
+      if (gone) return;
+      switch (m.type) {
+        case "ready": setAreas(m.areas); setTrainLines(m.trainLines); world.current?.start(m.people, m.trainLines); break;
+        case "progress": setWind((old) => (old ? { ...old, done: m.done, time: m.time } : old)); break;
+        case "mark": mark(m.totals); break;
+        case "person": setPerson(m.person); world.current?.setPerson(m.person); break;
+        case "frame": {
+          const give = (f: typeof m.frame) => w.postMessage({ type: "frame", frame: f } satisfies ToWorker, [f.xz.buffer, f.angle.buffer, f.kind.buffer, f.trains.buffer]);
+          if (m.run !== run.current) { give(m.frame); break; }
+          const used = world.current?.frame(m.frame); world.current?.setTime(m.frame.time);
+          if (m.totals) { setTotals(m.totals); mark(m.totals); setWind(null); if (!begun.current) { begun.current = true; world.current?.overview(3.2); } }
+          if (m.queues) setQueues(m.queues);
+          if (m.roads) world.current?.setRoads(m.roads);
+          if (used) give(used);
+        }
+      }
+    };
+    w.onerror = () => setFailed("The simulation stopped working. Reload the page to start again.");
+    (async () => {
+      try {
+        const get = async (url: string) => { const r = await fetch(url); if (!r.ok) throw new Error(url); return r; };
+        const [map, blocks, trees, scene] = await Promise.all([get("/city.json").then((r) => r.json() as Promise<City>), get("/buildings.bin").then((r) => r.arrayBuffer()), get("/trees.bin").then((r) => r.arrayBuffer()), import("../scene/world")]);
+        if (gone) return;
+        try {
+          world.current = new scene.World(stage.current!, overlay.current!, map, new Int16Array(blocks), new Int16Array(trees), {
+            person: (id) => tell({ type: "follow", id }), train: (t) => tell({ type: "follow", id: 0, train: t }), station: (i) => setStation(i),
+            flood: (x, z) => { change((c) => ({ ...c, floods: [...c.floods, { id: ++floodId.current, x, z, r: 5 }] })); setTool("look"); },
+          });
+        } catch { setFailed("This page needs 3D graphics (WebGL), and this browser could not start them."); return; }
+        setCity(map); tell({ type: "start", city: map, at: START_AT });
+      } catch { if (!gone) setFailed("The map did not load. Check your connection and reload the page."); }
+    })();
+    return () => { gone = true; w.terminate(); world.current?.dispose(); world.current = null; begun.current = false; };
+  }, [tell, change]);
+
+  useEffect(() => { if (city) { tell({ type: "close", closures }); world.current?.setClosures(closures); } }, [closures, city, tell]);
+  useEffect(() => { if (city) tell({ type: "speed", speed: playing ? SPEEDS[speed].rate : 0 }); }, [speed, playing, city, tell]);
+  useEffect(() => { world.current?.setTool(tool); }, [tool, city]);
+  useEffect(() => { world.current?.select(station); }, [station, city]);
+  useEffect(() => {
+    const fit = () => world.current?.setInset(window.innerWidth >= 900 ? { left: 300, right: 300, top: 0, bottom: 100 } : { left: 0, right: 0, top: 50, bottom: 0 });
+    fit(); window.addEventListener("resize", fit); return () => window.removeEventListener("resize", fit);
+  }, [city]);
+  useEffect(() => { const key = (e: KeyboardEvent) => { if (e.key === "Escape") { setTool("look"); setStation(null); } }; window.addEventListener("keydown", key); return () => window.removeEventListener("keydown", key); }, []);
+
+  const anyShut = closures.stations.length + closures.lines.length + closures.floods.length + closures.roads.length > 0;
+  const time = totals?.time ?? START_AT, usual = useMemo(() => normalAt(time), [time]);
+  const list = useMemo(() => (totals ? areas.map((name, index) => ({ name, index, count: totals.areas[index], extra: Math.round(totals.areas[index] - usual.areas[index]) })).sort((a, b) => b.count - a.count) : []), [totals, areas, usual]);
+  useEffect(() => { if (totals) world.current?.setStuck(list.filter((a) => a.count >= 25).slice(0, 5), totals.areas.map((n) => Math.max(0, (n - 20) / 190))); }, [list, totals]);
+
+  const jump = (to: number) => { setWind({ done: 0, time: 5 * 3600, to }); setPerson(null); tell({ type: "jump", run: ++run.current, to, closures }); };
+  const toggle = (kind: "stations" | "lines", i: number) => change((c) => ({ ...c, [kind]: c[kind].includes(i) ? c[kind].filter((x) => x !== i) : [...c[kind], i] }));
+  const run = (id: string) => {
+    if (!city) return; const s = SCENARIOS.find((x) => x.id === id)!; setClosures(s.make(city)); setStation(null); setTool("look");
+    if (id === "sea-link") world.current?.flyTo(-83, 90, 120, 2.2, [-0.75, 0.55, 0.5]); else if (id === "dadar") world.current?.flyTo(-49, 91, 60, 2.2, [-0.6, 0.7, 0.6]); else world.current?.overview();
+  };
+  const areaAt = (i: number) => { if (!city) return; const zones = city.zones.filter((z) => (i < city.wards.length ? z[1] === i : z[4] === areas[i])), n = city.roadNodes; world.current?.flyTo(zones.reduce((s, z) => s + n[z[0] * 2], 0) / zones.length, zones.reduce((s, z) => s + n[z[0] * 2 + 1], 0) / zones.length, 75); };
+  const active = city ? [
+    ...closures.lines.map((i) => ({ key: `l${i}`, text: `${city.lines[i].name} stopped`, undo: () => toggle("lines", i) })),
+    ...closures.stations.map((i) => ({ key: `s${i}`, text: `${city.stations[i].name} shut`, undo: () => toggle("stations", i) })),
+    ...(closures.roads.length ? [{ key: "r", text: "Sea Link shut", undo: () => change((c) => ({ ...c, roads: [] })) }] : []),
+    ...(closures.floods.length ? [{ key: "f", text: closures.floods.length === 1 ? "1 flooded place" : `${closures.floods.length} flooded places`, undo: () => change((c) => ({ ...c, floods: [] })) }] : []),
+  ] : [];
+  const stop = station !== null && city ? city.stations[station] : null, more = totals ? Math.round(totals.stuck - usual.stuck) : 0, slower = totals ? Math.round(totals.trip - usual.trip) : 0, most = Math.max(60, ...list.map((a) => a.count));
+
+  return (
+    <div className="app">
+      <div className="stage" ref={stage} /><div className="labels" ref={overlay} />
+      <header className="sign"><div><span lang="mr">मुंबई</span><h1>Mumbai City Twin</h1></div><time>{clock(wind ? wind.time : time)}</time></header>
+
+      {city && <>
+        <nav className="tabs" aria-label="Panels"><button type="button" aria-pressed={tab === "change"} onClick={() => setTab("change")}>Shut something</button><button type="button" aria-pressed={tab === "stuck"} onClick={() => setTab("stuck")}>Where people are stuck</button></nav>
+        <aside className={`left ${tab === "change" ? "" : "away"}`}>
+          <section className="card">
+            <h2>What goes wrong?</h2>
+            <div className="tools">
+              <button type="button" aria-pressed={tool === "station"} onClick={() => setTool(tool === "station" ? "look" : "station")}><StationIcon />Shut a station</button>
+              <button type="button" aria-pressed={tool === "flood"} onClick={() => setTool(tool === "flood" ? "look" : "flood")}><FloodIcon />Flood a road</button>
+            </div>
+            <ul className="ready">{SCENARIOS.map((s) => <li key={s.id}><button type="button" onClick={() => run(s.id)}><b>{s.name}</b><span>{s.note}</span></button></li>)}</ul>
+          </section>
+          {anyShut && <section className="card shut-now" aria-live="polite"><h2>Shut right now</h2><ul>{active.map((a) => <li key={a.key}><span>{a.text}</span><button type="button" onClick={a.undo}>Open again</button></li>)}</ul>{!!totals?.detours && <p><b>{count(totals.detours)}</b> people on their way had to change route. They are violet on the map; stuck people are red.</p>}</section>}
+        </aside>
+
+        <aside ref={side} className={`right ${tab === "stuck" || person ? "" : "away"}`}>
+          {person && <PersonCard person={person} time={time} city={city} trainLines={trainLines} onClose={() => tell({ type: "follow", id: -1 })} onAnother={() => tell({ type: "follow", id: -2 })} />}
+          <section className="card stuck">
+            <h2>Where people are stuck</h2>
+            <p className="big"><b>{count(totals?.stuck ?? 0)}</b> of {count(totals?.travelling ?? 0)} travelling</p>
+            <p className="compare">{more > Math.max(110, usual.stuck * 0.2) ? <strong>{count(more)} more than a normal day</strong> : more < -Math.max(110, usual.stuck * 0.2) ? `${count(-more)} fewer than a normal day` : "About the same as a normal day"}{totals && totals.trip > 0 && <>. Trips take {Math.round(totals.trip)} min{slower >= 2 ? `, ${slower} longer` : ""}.</>}</p>
+            <ol>{list.filter((a) => a.count > 0).slice(0, 6).map((a) => <li key={a.name}><button type="button" onClick={() => areaAt(a.index)}><span>{a.name}</span><b>{count(a.count)}{a.extra > 30 && <em>+{count(a.extra)}</em>}</b><i style={{ width: `${(a.count / most) * 100}%` }} /></button></li>)}</ol>
+            {list.every((a) => a.count === 0) && <p className="compare">Everyone is moving.</p>}
+            <p className="fine">Stuck means over 12 minutes on a platform, on a halted train, or in traffic slower than 5 km/h. + is extra compared with a normal day.</p>
+            {!person && <button type="button" className="follow" onClick={() => { setTab("stuck"); tell({ type: "follow", id: -2 }); }}>Follow someone</button>}
+          </section>
+        </aside>
+
+        {tool !== "look" && <p className="hint" role="status">{tool === "station" ? "Pick a station to shut" : "Pick a road to flood"}<button type="button" onClick={() => setTool("look")}>Cancel</button></p>}
+
+        {stop && station !== null && <section className="card stop" aria-label={`${stop.name} station`}>
+          <header><h2>{stop.name}</h2><button type="button" className="x" aria-label="Close" onClick={() => setStation(null)}><Cross /></button></header>
+          <p>{closures.stations.includes(station) ? "Trains pass without stopping." : `${count(queues[station] ?? 0)} waiting on the platforms`}</p>
+          <ul>{city.lines.map((l, i) => l.stops.some((s) => s.hub === stop.name) && <li key={l.id}><i style={{ background: l.colour }} /><span>{l.name}</span><button type="button" onClick={() => toggle("lines", i)}>{closures.lines.includes(i) ? "Start line" : "Stop line"}</button></li>)}</ul>
+          <button type="button" className={closures.stations.includes(station) ? "open" : "close"} onClick={() => { toggle("stations", station); setTool("look"); }}>{closures.stations.includes(station) ? "Open station again" : "Shut this station"}</button>
+        </section>}
+
+        <div className="zoom"><button type="button" aria-label="Zoom in" onClick={() => world.current?.zoom(0.55)}>+</button><button type="button" aria-label="Zoom out" onClick={() => world.current?.zoom(1.8)}>−</button><button type="button" aria-label="See the whole city" onClick={() => { tell({ type: "follow", id: -1 }); world.current?.overview(1.6); }}><Whole /></button></div>
+
+        <footer className="card time">
+          <button type="button" className="play" aria-label={playing ? "Pause" : "Play"} onClick={() => setPlaying(!playing)}>{playing ? <svg viewBox="0 0 20 20" width="20" height="20"><path d="M5 3h3.5v14H5zM11.500 3H15v14h-3.500z" fill="currentColor" /></svg> : <svg viewBox="0 0 20 20" width="20" height="20"><path d="M5 2.500v15L17 10z" fill="currentColor" /></svg>}</button>
+          <Timeline time={time} today={today} onJump={jump} busy={!!wind} />
+          <div className="speeds" role="group" aria-label="Speed">{SPEEDS.map((s, i) => <button key={s.label} type="button" aria-pressed={speed === i} onClick={() => { setSpeed(i); setPlaying(true); }}>{s.label}</button>)}</div>
+          <p className="key"><span className="a">People stuck on a normal day</span><span className="b">Today</span></p>
+        </footer>
+      </>}
+
+      {(wind || failed) && <div className="wait" role="status">{failed ? <p>{failed}</p> : <><p>{totals ? `Running the city to ${clock(wind!.to)}` : city ? "30,000 people are leaving home" : "Laying out the city"}</p><progress value={wind!.done} max={1} /></>}</div>}
+      <p className="credit">Map: <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, <a href="https://github.com/datameet">DataMeet</a>. Simulated people, not live data.</p>
+    </div>
+  );
+}
+
+const StationIcon = () => <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M3 5h18v9H3z" fill="#ffc917" stroke="currentColor" strokeWidth="1.8" /><path d="M7 14v6M17 14v6M7 9.500h10" stroke="currentColor" strokeWidth="1.800" /></svg>;
+const FloodIcon = () => <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M8 3h8l1.500 9h-11z" fill="#c9c3b6" stroke="currentColor" strokeWidth="1.800" /><path d="M2 15q2.500-2.500 5 0t5 0 5 0 5 0M2 20q2.500-2.500 5 0t5 0 5 0 5 0" fill="none" stroke="#1f7fa3" strokeWidth="2.200" /></svg>;
+const Whole = () => <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M3 8V3h5M12 3h5v5M17 12v5h-5M8 17H3v-5" fill="none" stroke="currentColor" strokeWidth="2" /></svg>;
