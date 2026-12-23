@@ -15,7 +15,7 @@ export const DAYS: { id: DayKind; name: string; note: string }[] = [
   { id: "rain", name: "Rainy day", note: "Flooded roads. You wade, and autos crawl." },
 ];
 export type Option = { id: string; text: string; off?: string };
-export type Hud = { mode: Mode; time: number; deadline: number; money: number; energy: number; task: string; far: string; main: Option | null; other: Option | null; push: number; news: string; riding: string; stars: number; late: boolean; /** Someone is talking. */ talk: { who: string; text: string } | null };
+export type Hud = { mode: Mode; time: number; deadline: number; money: number; energy: number; task: string; far: string; main: Option | null; other: Option | null; push: number; news: string; riding: string; stars: number; late: boolean; /** Someone is talking. */ talk: { who: string; text: string } | null; /** The buttons in a lift, and the floor it is at. */ lift: { names: string[]; at: number; to: number } | null };
 
 export const START_TIME = 8.5 * 3600, PURSE = 200;
 const RATE = { street: 15, train: 45, halt: 4 };
@@ -27,8 +27,8 @@ export const metres = (d: number) => (d < 9.5 ? `${Math.max(10, Math.round(d * 1
 /** Things to find on the footpath: the auto stand, the bus stop and the vada pav stall at home and at every station. */
 export type Stand = Point & { kind: "auto" | "bus" | "food"; angle: number; name: string };
 
-/** A friend or a dog. pose is 0 standing, 1 sitting on a scooty, 2 sitting on the ground. */
-export type Actor = Point & { name: string; dog: boolean; heading: number; pace: number; stride: number; pose: 0 | 1 | 2; ball: boolean };
+/** A friend or a dog. pose is 0 standing, 1 sitting on a scooty, 2 sitting on the ground, 3 sitting on a bench. */
+export type Actor = Point & { name: string; dog: boolean; heading: number; pace: number; stride: number; pose: 0 | 1 | 2 | 3; ball: boolean; /** Inside the college: how high the floor is, and which floor. */ y?: number; floor?: number };
 export type Scooter = Point & { heading: number; /** Names of who sits on it, the driver first. An empty name is the player. */ on: string[] };
 export type Start = { time: number; money: number; deadline: number; /** Nothing blocks the way. */ quiet: boolean };
 
@@ -37,6 +37,7 @@ export class Journey {
   x: number; z: number; heading: number; yaw: number; /** Steps taken, for the legs. */ stride = 0; pace = 0; height = 0;
   mode: Mode = "walk"; energy = 100; money = PURSE; time = START_TIME; deadline: number; stars = 0; late = false; arrivedAt = 0;
   readonly steps: Step[]; step = 0; train = -1; push = 0; news = ""; private newsLeft = 0; rate = RATE.street;
+  /** On a chair or bench. */ sitting = false;
   readonly cast: Actor[] = []; readonly scooters: Scooter[] = []; ball: (Point & { y: number }) | null = null; talk: Hud["talk"] = null; /** Places with a name board. */ gates: Spot[];
   path: number[] = []; readonly stands: Stand[] = []; trouble: Trouble = { floods: [], incidents: [] };
   /** The ride by auto or bus: how far along its path, and what is in the way. */
@@ -90,6 +91,16 @@ export class Journey {
   // What a story does differently.
   protected more(dt: number, input: Input) { void dt; void input; }
   protected arrive() { this.finish(true); }
+  /** One step on foot, as far as walls allow. */
+  protected move(to: Point): Point { return this.town.slide(this, to, BODY); }
+  /** How high the floor is, for someone inside a building. */
+  protected level(): number | null { return null; }
+  /** Inside a building that is drawn room by room. */
+  get indoors() { return false; }
+  /** How far behind the player the first inner wall is. */
+  wallBehind(angle: number, most: number) { void angle; return most; }
+  /** Whether the camera would end up inside a building that is not one of the houses. */
+  solid(x: number, z: number) { void x; void z; return false; }
   /** Already there, so nothing needs to point the way. */
   get quietGoal() { return false; }
   protected tooLate() { this.finish(false); }
@@ -113,7 +124,7 @@ export class Journey {
       const want = this.yaw + Math.atan2(input.x, input.y); this.heading += turn(want - this.heading) * Math.min(1, dt * 12); this.yaw += turn(this.heading - this.yaw) * Math.min(1, dt * 1.6) * Math.min(1, Math.abs(input.x) + 0.3);
       const running = input.run && this.energy > 1 && !wet; this.pace = (running ? RUN : WALK) * size * (wet ? 0.55 : this.energy < 1 ? 0.8 : 1);
       this.energy = Math.max(0, Math.min(100, this.energy + dt * (running ? -5.5 : 2))); const step = this.pace * dt; this.stride += step;
-      const p = { ...this.town.slide(this, { x: this.x + Math.cos(this.heading) * step, z: this.z + Math.sin(this.heading) * step }, BODY) };
+      const p = { ...this.move({ x: this.x + Math.cos(this.heading) * step, z: this.z + Math.sin(this.heading) * step }) };
       for (const o of this.things) { const d = Math.hypot(p.x - o.x, p.z - o.z); if (d < o.r && d > 0) { p.x = o.x + ((p.x - o.x) / d) * o.r; p.z = o.z + ((p.z - o.z) / d) * o.r; } }
       for (const s of view.scenes) if ((s.kind === "fight" || s.kind === "fire") && s.phase !== "over") { const d = Math.hypot(p.x - s.x, p.z - s.z); if (d < 0.42) { const k = 0.42 / (d || 1); p.x = s.x + (p.x - s.x) * k; p.z = s.z + (p.z - s.z) * k; if (!this.news) this.say(s.kind === "fight" ? "You cannot get through the fight. Follow the dots along another road, or wait for the police." : "The fire is too hot. Take another road."); } }
       this.x = p.x; this.z = p.z;
@@ -126,6 +137,7 @@ export class Journey {
       if (Math.abs(along) < PLATFORM.long && Math.abs(Math.abs(side) - PLATFORM.off) < PLATFORM.half) up = Math.max(up, PLATFORM.height);
       if (Math.abs(along - BRIDGE.along) < BRIDGE.half) up = Math.max(up, Math.max(0, Math.min(1, (BRIDGE.foot - Math.abs(side)) / (BRIDGE.foot - BRIDGE.top))) * BRIDGE.height);
     }
+    const own = this.level(); if (own !== null) { this.height = own; return; }
     this.height += (up - this.height) * Math.min(1, dt * 14);
     if (!this.hurt && !up && !this.town.onRoad(this.x, this.z)) for (let t = 0; t < this.trainLines.length; t++) {
       if (view.trains[t * 3] < 0 || !this.town.tracks[this.trainLines[t]] || this.halted[t]) continue; const at = view.place(t); if (Math.abs(at[0] - this.x) > 1.2 || Math.abs(at[1] - this.z) > 1.2) continue;
@@ -245,7 +257,7 @@ export class Journey {
     else if (this.mode === "wait") { task = "Wait for the bus"; riding = `Bus in ${Math.max(1, Math.ceil((this.bus - this.time) / 60))} min`; }
     else if (this.ride) { task = `On the way to ${this.ride.to}`; riding = this.ride.blocked ? `Stopped by ${this.ride.blocked}` : this.wet() ? "Crawling through water" : ""; }
     else if (s.kind === "train") { const right = !!here && together(here.stop, s.from); task = right && here!.side === s.side ? `Wait for the ${this.destination(s.line, s.side)} train` : right ? `Cross to the platform for ${this.destination(s.line, s.side)}` : `Go to ${s.from.hub} station`; } else task = this.far() > 25 ? `Take a bus or auto to ${s.to.name}` : `Walk to ${s.to.name}`;
-    return { mode: this.mode, time: this.time, deadline: this.deadline, money: this.money, energy: Math.round(this.energy), task, far: this.mode === "train" || (here && this.far() < 1.3 && s.kind === "train") ? "" : metres(this.ride ? this.ride.length - this.ride.at : this.far()), main, other, push: main?.id === "board" ? Math.min(1, this.push / this.need) : 0, news: this.news, riding, stars: this.stars, late: this.late, talk: this.talk };
+    return { mode: this.mode, time: this.time, deadline: this.deadline, money: this.money, energy: Math.round(this.energy), task, far: this.mode === "train" || (here && this.far() < 1.3 && s.kind === "train") ? "" : metres(this.ride ? this.ride.length - this.ride.at : this.far()), main, other, push: main?.id === "board" ? Math.min(1, this.push / this.need) : 0, news: this.news, riding, stars: this.stars, late: this.late, talk: this.talk, lift: null };
   }
 }
 export const turn = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));

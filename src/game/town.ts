@@ -1,4 +1,5 @@
 import { PLACES } from "../data/my-life";
+import { SIZE } from "./campus";
 import { Track, type City } from "../sim/city";
 import { place } from "../sim/scenarios";
 
@@ -46,7 +47,7 @@ export class Town {
       if (!found.length) { const side = 0, foot = this.spot(s, BRIDGE.along, BRIDGE.foot), at = this.nearestRoad(foot.x, foot.z); found.push({ hub: s.hub, stop: s, x0: at.x, z0: at.z, x1: foot.x, z1: foot.z, side }); }
       this.lanes.push(...found);
     }
-    for (const [k, p] of Object.entries(PLACES)) if (p.ground) { const [x, z] = place(p.lon, p.lat); if (this.nearestRoad(x, z).road >= 0) this.grounds.set(k, this.ground(x, z)); }
+    for (const [k, p] of Object.entries(PLACES)) if (p.ground) { const [x, z] = place(p.lon, p.lat); if (this.nearestRoad(x, z).road >= 0) this.grounds.set(k, this.ground(x, z, p.ground === "college" ? SIZE : GROUND)); }
     const wall = (i: number) => { const o = i * 7, x = blocks[o] / 100, z = blocks[o + 1] / 100; if (this.onLane(x, z, Math.max(blocks[o + 2], blocks[o + 3]) / 200)) return; const r = Math.hypot(blocks[o + 2], blocks[o + 3]) / 200 + 0.05; for (let a = cell(x - r, 2); a <= cell(x + r, 2); a++) for (let b = cell(z - r, 2); b <= cell(z + r, 2); b++) put(this.wallsAt, key(a, b), i); };
     this.wall = wall; if (solid) this.build(solid); else for (let i = 0; i < blocks.length / 7; i++) wall(i);
   }
@@ -87,14 +88,14 @@ export class Town {
   }
 
   /** The best place for an open piece of ground near a point: beside a road, away from other roads and from the tracks. */
-  private ground(x: number, z: number): Ground {
+  private ground(x: number, z: number, size: number): Ground {
     const near = this.nearestRoad(x, z), [a, b] = this.city.roads[near.road], n = this.city.roadNodes, dx = n[b * 2] - n[a * 2], dz = n[b * 2 + 1] - n[a * 2 + 1], l = Math.hypot(dx, dz), ux = dx / l, uz = dz / l, half = this.half(near.road); let best: Ground | null = null, most = -Infinity;
     for (let along = -3; along <= 3; along += 0.25) for (const side of [1, -1]) {
-      const t = near.t * l + along; if (t < 0.3 || t > l - 0.3) continue; const at = (off: number) => ({ x: n[a * 2] + ux * t - uz * (half + off) * side, z: n[a * 2 + 1] + uz * t + ux * (half + off) * side }), c = at(GROUND + 0.09), gate = at(0.04);
-      const roads = this.roadsNear(c.x, c.z, 2).filter((r) => r !== near.road).map((r) => { const [p, q] = this.city.roads[r]; return toLine(c.x, c.z, n[p * 2], n[p * 2 + 1], n[q * 2], n[q * 2 + 1]).d - this.half(r); }), rails = this.city.lines.flatMap((line) => (line.kind === "local" ? line.path.flatMap((_, i, p) => (i % 2 || i + 3 >= p.length || Math.abs(p[i] - c.x) > 12 ? [] : [toLine(c.x, c.z, p[i], p[i + 1], p[i + 2], p[i + 3]).d - 0.25])) : []));
-      const room = Math.min(GROUND + 0.15, ...roads, ...rails), score = room - Math.abs(along) * 0.04; if (score > most) { most = score; best = { ...c, r: GROUND, gate: { ...gate }, out: Math.atan2(c.z - gate.z, c.x - gate.x) }; }
+      const t = near.t * l + along; if (t < 0.3 || t > l - 0.3) continue; const at = (off: number) => ({ x: n[a * 2] + ux * t - uz * (half + off) * side, z: n[a * 2 + 1] + uz * t + ux * (half + off) * side }), c = at(size + 0.09), gate = at(0.04);
+      const roads = this.roadsNear(c.x, c.z, size + 1.4).filter((r) => r !== near.road).map((r) => { const [p, q] = this.city.roads[r]; return toLine(c.x, c.z, n[p * 2], n[p * 2 + 1], n[q * 2], n[q * 2 + 1]).d - this.half(r); }), rails = this.city.lines.flatMap((line) => (line.kind === "local" ? line.path.flatMap((_, i, p) => (i % 2 || i + 3 >= p.length || Math.abs(p[i] - c.x) > 12 ? [] : [toLine(c.x, c.z, p[i], p[i + 1], p[i + 2], p[i + 3]).d - 0.25])) : []));
+      const room = Math.min(size + 0.15, ...roads, ...rails), score = room - Math.abs(along) * 0.04; if (score > most) { most = score; best = { ...c, r: size, gate: { ...gate }, out: Math.atan2(c.z - gate.z, c.x - gate.x) }; }
     }
-    return best ?? { x, z, r: GROUND, gate: this.kerb(x, z), out: 0 };
+    return best ?? { x, z, r: size, gate: this.kerb(x, z), out: 0 };
   }
 
   /** One step on foot. Walls stop it, or make it slide along them. */
