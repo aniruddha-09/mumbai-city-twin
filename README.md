@@ -61,6 +61,20 @@ Win the matter and Malad is yours. Win the revenge night and the rest of the cit
 
 The war is saved in the browser. All gangs, leaders and nicknames are made up.
 
+## Krish is missing
+
+Krish went out in the evening and did not come back. The game records all of Mumbai from 7 to 11 pm, every person and every train, and hides one kidnapping in it. You have until the first local to find him.
+
+![Krish on a station camera, with a yellow ring around him](docs/missing.jpg)
+
+- **Rewind the city** and watch any of 139 cameras. The crowd and the trains in a video are the ones that were really there.
+- **Follow the trail** by train, auto, tempo and car. Send friends to ask around, let the traffic police look for a number, and bring Nora and Simba once.
+- **Do not trust everybody.** Some people are paid to lie, some cameras are dead and some number plates are full of mud. A video makes a liar talk.
+- **Name the house and the kidnapper.** Krish calls once, and the sounds behind his voice fit only one house. A wrong house warns them.
+- **Get him out** in a fight on their ground.
+
+The route, times, vehicles, liars, house and kidnapper are new every night, and there are five levels. The game plays each night once by itself before showing it, and throws away any that cannot be solved in time.
+
 ## What you can do on the map
 
 - **Find your own area.** Search 3,900 local names and 118 stations, from Oshiwara BEST Colony to Hutatma Chowk, and zoom down to the street.
