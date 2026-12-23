@@ -1,0 +1,83 @@
+import * as THREE from "three";
+import type { City } from "../sim/city";
+import { Ribbons } from "./ribbon";
+
+const shape = (ring: number[], holes: number[][] = []) => {
+  const points = (r: number[]) => { const out: THREE.Vector2[] = []; for (let i = 0; i < r.length; i += 2) out.push(new THREE.Vector2(r[i], -r[i + 1])); return out; };
+  const s = new THREE.Shape(points(ring)); s.holes.push(...holes.map((h) => new THREE.Path(points(h)))); return s;
+};
+const flat = (g: THREE.BufferGeometry) => g.rotateX(-Math.PI / 2);
+const ROAD = new THREE.Color("#b7b4ad"), BIG_ROAD = new THREE.Color("#8b8a89"), SLOW = new THREE.Color("#f0931e"), JAMMED = new THREE.Color("#d3202b"), CLOSED = new THREE.Color("#33363b"), WATER = new THREE.Color("#4b93a8");
+
+export class Ground {
+  readonly group = new THREE.Group();
+  readonly sea: THREE.Mesh;
+  private readonly wards: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[] = [];
+  private readonly glow: number[]; private readonly goal: number[];
+  private readonly roads: THREE.Mesh; private readonly city: City;
+
+  constructor(city: City) {
+    this.city = city;
+    const layer = (mesh: THREE.Mesh, order: number) => { mesh.renderOrder = order; this.group.add(mesh); return mesh; };
+    const painted = (colour: string, order: number) => new THREE.MeshLambertMaterial({ color: colour, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -order, polygonOffsetUnits: -order });
+
+    this.sea = new THREE.Mesh(flat(new THREE.PlaneGeometry(4000, 4000)), new THREE.MeshLambertMaterial({ color: "#8ccfd2" }));
+    this.sea.position.set((city.box.x0 + city.box.x1) / 2, -0.32, (city.box.z0 + city.box.z1) / 2); this.group.add(this.sea);
+
+    // Land is a thick slab, so the coast reads as the edge of a model.
+    const slab = new THREE.ExtrudeGeometry(city.land.map(([outer, ...holes]) => shape(outer, holes)), { depth: 0.55, bevelEnabled: false }); flat(slab); slab.translate(0, -0.55, 0);
+    const land = new THREE.Mesh(slab, [new THREE.MeshLambertMaterial({ color: "#f1ebdc" }), new THREE.MeshLambertMaterial({ color: "#c9b793" })]); land.receiveShadow = true; layer(land, 0);
+
+    // Tidal flats and mangroves in the far corners would look bare, so parks get a second, darker tone.
+    const green = layer(new THREE.Mesh(flat(new THREE.ShapeGeometry(city.green.map((g) => shape(g.ring)))), painted("#b3cf8e", 1)), 1); green.receiveShadow = true;
+    layer(new THREE.Mesh(flat(new THREE.ShapeGeometry(shape(city.airport))), painted("#c9ccc4", 1)), 1);
+    layer(new THREE.Mesh(flat(new THREE.ShapeGeometry(city.lakes.map((l) => shape(l.ring)))), painted("#6fafb9", 2)), 2);
+    const runways = new Ribbons(); for (const r of city.runways) { runways.add(r, 0.5, new THREE.Color("#6f7275"), 0); runways.add(r, 0.03, new THREE.Color("#ffffff"), 0); }
+    layer(runways.mesh({ depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, }), 3);
+
+    // One sheet per area. It turns red as people there get stuck.
+    for (const w of city.wards) this.wards.push(this.sheet(new THREE.ShapeGeometry(w.rings.map((r) => shape(r)))));
+    for (const z of city.zones) if (z[1] < 0) { const c = new THREE.CircleGeometry(10, 40); c.translate(city.roadNodes[z[0] * 2], -city.roadNodes[z[0] * 2 + 1], 0); this.wards.push(this.sheet(c)); }
+    this.glow = this.wards.map(() => 0); this.goal = this.wards.map(() => 0);
+
+    const roads = new Ribbons();
+    city.roads.forEach(([a, b, , lanes, , name]) => roads.add([city.roadNodes[a * 2], city.roadNodes[a * 2 + 1], city.roadNodes[b * 2], city.roadNodes[b * 2 + 1]], 0.05 + lanes * 0.05, name >= 0 ? BIG_ROAD : ROAD, 0.0, 0.05));
+    this.roads = layer(roads.mesh({ depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5, limit: 3 }), 5); this.roads.receiveShadow = true;
+
+    const rails = new Ribbons(), bed = new THREE.Color("#857b70"), pale = new THREE.Color("#ffffff");
+    for (const line of city.lines) {
+      const colour = new THREE.Color(line.colour), y = trackHeight(line);
+      if (line.kind === "local") { rails.add(line.path, 0.3, bed, y); }
+      rails.add(line.path, line.kind === "local" ? 0.07 : 0.1, line.underground ? colour.clone().lerp(pale, 0.45) : colour, y + 0.004);
+    }
+    layer(rails.mesh({ polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6, limit: 4.5 }), 6);
+  }
+
+  private sheet(g: THREE.BufferGeometry) {
+    const m = new THREE.Mesh(flat(g), new THREE.MeshBasicMaterial({ color: "#e0202c", transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    m.renderOrder = 4; m.visible = false; this.group.add(m); return m;
+  }
+
+  /** share: how full of stuck people each area is, from 0 to 1. */
+  setStuck(share: number[]) { share.forEach((s, i) => { this.goal[i] = Math.min(1, s) * 0.62; }); }
+
+  /** 1 is moving freely, 0 is standing still, -1 is flooded and -2 is closed. */
+  setRoads(speeds: Float32Array) {
+    const colour = this.roads.geometry.getAttribute("color") as THREE.BufferAttribute, c = new THREE.Color();
+    for (let r = 0; r < speeds.length; r++) {
+      const s = speeds[r], own = this.city.roads[r][5] >= 0 ? BIG_ROAD : ROAD;
+      if (s < 0) c.copy(s < -1.5 ? CLOSED : WATER); else if (s > 0.6) c.copy(own); else if (s > 0.3) c.copy(SLOW).lerp(own, (s - 0.3) / 0.3); else c.copy(JAMMED).lerp(SLOW, Math.max(0, (s - 0.1) / 0.2));
+      for (let v = 0; v < 4; v++) colour.setXYZ(r * 4 + v, c.r, c.g, c.b);
+    }
+    colour.needsUpdate = true;
+  }
+
+  /** Street lights come on with the dark. */
+  update(dt: number, night: number) {
+    (this.roads.material as THREE.MeshLambertMaterial).emissive.set("#c98a3c").multiplyScalar(night * 0.55);
+    this.wards.forEach((w, i) => { this.glow[i] += (this.goal[i] - this.glow[i]) * Math.min(1, dt * 2.5); w.material.opacity = this.glow[i]; w.visible = this.glow[i] > 0.01; });
+  }
+}
+
+/** The metro runs on a viaduct, except Metro 3, which is underground and drawn flat. */
+export const trackHeight = (line: { kind: string; underground: boolean }) => (line.kind === "metro" && !line.underground ? 0.22 : 0.012);
