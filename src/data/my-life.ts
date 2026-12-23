@@ -1,3 +1,5 @@
+import { GANGS } from "./gangs";
+
 /** One person's own days: the places, the friends, and what they say. Everything that can be edited without knowing the code is here. */
 export type Place = { name: string; lon: number; lat: number };
 export type Friend = { name: string; shirt: string; trousers: string };
@@ -5,11 +7,11 @@ export type Dog = { name: string; coat: string; chest: string; pace: number };
 export type Question = { ask: string; right: string; wrong: string; after: string };
 export type Chat = { who: string; text: string; replies: [string, string]; then: [string, string] };
 /** What happens at a place. There is an open piece of ground next to the road for it. */
-export type Activity = { kind: "study"; friend: string } | { kind: "fetch"; throws: number } | { kind: "chai"; price: number } | { kind: "ganpati" } | { kind: "matter" };
+export type Activity = { kind: "study"; friend: string } | { kind: "fetch"; throws: number } | { kind: "chai"; price: number } | { kind: "ganpati" } | { kind: "matter" } | { kind: "revenge" } | /** For an area, against a gang. */ { kind: "battle"; gang: string; against: string };
 export type Stage = { to: string; /** Hour of the day. */ by: number; task?: string; scooty?: boolean; activity?: Activity };
 export type Tale = { id: string; name: string; note: string; start: number; from: string; money: number; fight?: boolean; stages: Stage[]; done: string; third: string };
 
-export const PLACES: Record<string, Place & { ground?: "college" | "garden" | "chai" | "hall" }> = {
+export const PLACES: Record<string, Place & { ground?: "college" | "garden" | "chai" | "hall" | "turf" }> = {
   virar: { name: "Home, Virar", lon: 72.8062, lat: 19.4568 },
   college: { name: "VCET, Vasai", lon: 72.82663, lat: 19.38563, ground: "college" },
   goregaon: { name: "Siddhivinayak, BEST Nagar", lon: 72.83838, lat: 19.153825, ground: "hall" },
@@ -17,6 +19,8 @@ export const PLACES: Record<string, Place & { ground?: "college" | "garden" | "c
   office: { name: "Lower Parel office", lon: 72.8268, lat: 18.9975 },
   sister: { name: "Sister's home, Ram Mandir", lon: 72.8462, lat: 19.1522, ground: "garden" },
   backroad: { name: "Malad back road", lon: 72.8345, lat: 19.179, ground: "chai" },
+  // Where the gangs are fought.
+  ...Object.fromEntries(GANGS.filter((g) => g.id !== "goregaon").map((g) => [`turf:${g.id}`, { name: g.ground, lon: g.lon, lat: g.lat, ground: "turf" as const }])),
 };
 
 export const FRIENDS: Friend[] = [
@@ -48,6 +52,8 @@ export const TALES: Tale[] = [
     stages: [{ to: "backroad", by: 20.75, scooty: true, activity: { kind: "chai", price: 60 } }, { to: "goregaon", by: 22, scooty: true, task: "Ride home" }] },
   { id: "matter", name: "The matter", note: "A fight at the back road with sticks and fruit. Then the police chase you to Siddhivinayak.", start: 21, from: "goregaon", money: 200, done: "We won!", third: "never go down in the fight",
     stages: [{ to: "backroad", by: 21.75, scooty: true, task: "Ride to the back road", activity: { kind: "matter" } }, { to: "goregaon", by: 23.5, scooty: true }] },
+  { id: "revenge", name: "Revenge night", note: "Raka comes to Siddhivinayak. Water balloons from the terrace, then hold the gate.", start: 21.5, from: "goregaon", money: 200, done: "Siddhivinayak is safe!", third: "keep half of the gate",
+    stages: [{ to: "goregaon", by: 24, activity: { kind: "revenge" } }] },
 ];
 
 export const QUESTIONS: Question[] = [
