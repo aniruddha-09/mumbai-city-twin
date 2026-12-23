@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { DAYS, type DayKind, type Hud, type Journey } from "../game/journey";
 import type { Spot } from "../game/town";
+import { TALES, type Tale } from "../data/my-life";
+import { Story } from "../game/story";
 import type { Seat } from "../data/sights";
 import type { City } from "../sim/city";
 import type { ToWorker } from "../sim/messages";
@@ -11,21 +13,27 @@ import { clock } from "./normal";
 import { Cross } from "./person-card";
 import { Search } from "./places";
 
-export type Choice = { home: Spot; work: Spot; day: DayKind };
+/** With a tale it is one of the player's own days, and the rest does not matter. */
+export type Choice = { home: Spot; work: Spot; day: DayKind; tale?: Tale };
 const at = (name: string, lon: number, lat: number): Spot => { const [x, z] = place(lon, lat); return { name, x, z }; };
 const HOMES = ["Oshiwara BEST Colony"], WORK = [at("Lower Parel office", 72.8268, 18.9975), at("BKC office", 72.8655, 19.0635), at("Nariman Point office", 72.8238, 18.9262), at("Andheri MIDC office", 72.8712, 19.1175)];
 const best = { read: (k: string) => { try { return Number(localStorage.getItem(k)) || 0; } catch { return 0; } }, write: (k: string, v: number) => { try { localStorage.setItem(k, String(v)); } catch { /* private window */ } } };
-const record = (c: Choice) => `stars:${c.home.name}>${c.work.name}:${c.day}`;
+const record = (c: Choice) => c.tale ? `stars:my:${c.tale.id}` : `stars:${c.home.name}>${c.work.name}:${c.day}`;
 const Stars = ({ n }: { n: number }) => <span className="stars" role="img" aria-label={`${n} of 3 stars`}>{[1, 2, 3].map((i) => <i key={i} className={i <= n ? "won" : ""}>★</i>)}</span>;
 
 /** Who you are this morning: where you live, where you work, and what kind of day it is. */
 export function GameSetup({ city, places, areas, seats, first, onStart, onClose }: { city: City; places: Place[]; areas: string[]; seats: Seat[]; first: Choice | null; onStart: (c: Choice) => void; onClose: () => void }) {
   const known = places.find((p) => p[0] === HOMES[0]) ?? places[0];
-  const [home, setHome] = useState<Spot>(first?.home ?? { name: known[0], x: known[1], z: known[2] }), [work, setWork] = useState<Spot>(first?.work ?? WORK[0]), [day, setDay] = useState<DayKind>(first?.day ?? "normal"), [open, setOpen] = useState<"" | "home" | "work">("");
+  const [home, setHome] = useState<Spot>(first?.home ?? { name: known[0], x: known[1], z: known[2] }), [work, setWork] = useState<Spot>(first?.work ?? WORK[0]), [day, setDay] = useState<DayKind>(first?.day ?? "normal"), [open, setOpen] = useState<"" | "home" | "work">(""), [mine, setMine] = useState(!first || !!first.tale), [tale, setTale] = useState<Tale>(first?.tale ?? TALES[0]);
   const pick = (p: Place): Spot => ({ name: p[0], x: p[1], z: p[2] }), near = Math.hypot(home.x - work.x, home.z - work.z) < 12;
   return (
     <div className="over"><section className="card setup" role="dialog" aria-label="Play the game">
-      <header><h2>Reach work on time</h2><button type="button" className="x" aria-label="Close" onClick={onClose}><Cross /></button></header>
+      <header><h2>{mine ? "My life" : "Reach work on time"}</h2><button type="button" className="x" aria-label="Close" onClick={onClose}><Cross /></button></header>
+      <div className="kinds" role="group" aria-label="Which game"><button type="button" aria-pressed={mine} onClick={() => setMine(true)}>My life</button><button type="button" aria-pressed={!mine} onClick={() => setMine(false)}>Any trip</button></div>
+      {mine ? <>
+        <div className="tales" role="group" aria-label="Which day">{TALES.map((t) => <button key={t.id} type="button" aria-pressed={tale === t} onClick={() => setTale(t)}><time>{clock(t.start * 3600)}</time><b>{t.name}</b><small>{t.note}</small>{best.read(`stars:my:${t.id}`) > 0 && <Stars n={best.read(`stars:my:${t.id}`)} />}</button>)}</div>
+        <button type="button" className="follow" onClick={() => onStart({ home, work, day, tale })}>Start the day</button>
+      </> : <>
       <p>It is 8:30 in the morning. Walk, take an auto, push into the train and get there before the clock runs out. You have ₹200.</p>
       <div className="ends">
         <div><span>Home</span><b>{home.name}</b><button type="button" onClick={() => setOpen(open === "home" ? "" : "home")}>Change</button></div>
@@ -35,7 +43,7 @@ export function GameSetup({ city, places, areas, seats, first, onStart, onClose 
       </div>
       <div className="days" role="group" aria-label="Kind of day">{DAYS.map((d) => <button key={d.id} type="button" aria-pressed={day === d.id} onClick={() => setDay(d.id)}><b>{d.name}</b><small>{d.note}</small>{best.read(record({ home, work, day: d.id })) > 0 && <Stars n={best.read(record({ home, work, day: d.id }))} />}</button>)}</div>
       {near && <p className="bad">Home and work are too close together. Pick places further apart.</p>}
-      <button type="button" className="follow" disabled={near} onClick={() => onStart({ home, work, day })}>Start walking</button>
+      <button type="button" className="follow" disabled={near} onClick={() => onStart({ home, work, day })}>Start walking</button></>}
     </section></div>
   );
 }
@@ -76,32 +84,44 @@ export function Game({ world, journey, choice, tell, onTrouble, onAgain, onChang
   }, [world]);
   const over = hud?.mode === "over", won = hud && over && !hud.late;
   useEffect(() => { if (won && hud.stars > best.read(record(choice))) best.write(record(choice), hud.stars); }, [won, hud?.stars, choice]);
-  const left = hud ? Math.max(0, Math.ceil((hud.deadline - hud.time) / 60)) : 0;
+  const story = journey instanceof Story ? journey : null, left = hud ? Math.max(0, Math.ceil((hud.deadline - hud.time) / 60)) : 0;
   return (
     <div className="game">
       <div className="look" ref={look} />
       {hud && !over && <>
         <section className="task" aria-live="polite"><h2>{hud.task}</h2><p>{[hud.far, hud.riding].filter(Boolean).join(" · ")}</p></section>
-        <dl className="stats"><div className={left <= 10 ? "late" : ""}><dt>Time</dt><dd>{clock(hud.time)}</dd><dd className="sub">{left} min left</dd></div><div><dt>Money</dt><dd>₹{hud.money}</dd></div><div className="energy"><dt>Energy</dt><dd><progress value={hud.energy} max={100} aria-label="Energy" /></dd></div></dl>
+        <dl className="stats"><div className={hud.deadline && left <= 10 ? "late" : ""}><dt>Time</dt><dd>{clock(hud.time)}</dd><dd className="sub">{hud.deadline ? (left ? `${left} min left` : "late") : "no hurry"}</dd></div><div><dt>Money</dt><dd>₹{hud.money}</dd></div><div className="energy"><dt>Energy</dt><dd><progress value={hud.energy} max={100} aria-label="Energy" /></dd></div></dl>
         <canvas className="minimap" ref={map} width={320} height={320} aria-label="Small map" role="img" />
         <div className="menu"><button type="button" onClick={() => world.changeEyes()}>Change view</button><button type="button" onClick={() => setPaused(true)}>Pause</button></div>
-        {hud.news && <p className="say" role="status">{hud.news}</p>}
-        <div className="acts">
+        {hud.talk && <p className="talk" role="status"><b>{hud.talk.who}</b>{hud.talk.text}</p>}
+        {hud.news && !hud.talk && <p className="say" role="status">{hud.news}</p>}
+        <div className={`acts ${hud.mode === "act" ? "answers" : ""}`}>
           {hud.main && <button type="button" className="act" disabled={!!hud.main.off} onPointerDown={(e) => { e.preventDefault(); world.press(hud.main!.id); }} onClick={(e) => { if (e.detail === 0) world.press(hud.main!.id); }}>{!touch && <kbd>E</kbd>}<span>{hud.main.text}{hud.main.off && <small>{hud.main.off}</small>}</span>{hud.push > 0 && <i style={{ width: `${hud.push * 100}%` }} />}</button>}
           {hud.other && <button type="button" className="act second" disabled={!!hud.other.off} onClick={() => world.press(hud.other!.id)}>{!touch && <kbd>Q</kbd>}<span>{hud.other.text}{hud.other.off && <small>{hud.other.off}</small>}</span></button>}
         </div>
-        {touch && (hud.mode === "walk" || hud.mode === "wait") && <><Stick onMove={(x, y) => { stick.current = { x, y }; }} /><button type="button" className="run" aria-pressed={run} onClick={() => setRun(!run)}>Run</button></>}
+        {touch && (hud.mode === "walk" || hud.mode === "wait" || hud.mode === "scooty") && <><Stick onMove={(x, y) => { stick.current = { x, y }; }} /><button type="button" className="run" aria-pressed={run} onClick={() => setRun(!run)}>{hud.mode === "scooty" ? "Fast" : "Run"}</button></>}
       </>}
       {help && !over && <div className="over"><section className="card setup short" role="dialog" aria-label="How to play"><h2>Follow the yellow dots</h2>
         <ul className="how">{touch ? <><li><b>Stick</b>Walk</li><li><b>Run</b>Faster, but it uses energy</li><li><b>Drag</b>Look around</li></> : <><li><b>Arrow keys or WASD</b>Walk</li><li><b>Shift</b>Run, but it uses energy</li><li><b>E</b>Take an auto, push into a train, eat</li><li><b>V</b>See through your own eyes</li><li><b>Mouse drag</b>Look around</li></>}</ul>
-        <p>Be at {journey.work.name} by <b>{clock(journey.deadline)}</b>. Stay off the tracks.</p><button type="button" className="follow" autoFocus onClick={() => setHelp(false)}>Go</button></section></div>}
+        {story?.tale.stages[0].scooty && <p>On the scooty, forward is the accelerator, back is the brake, and left and right steer.</p>}<p>Be at {journey.work.name} by <b>{clock(journey.deadline)}</b>. Stay off the tracks.</p><button type="button" className="follow" autoFocus onClick={() => setHelp(false)}>Go</button></section></div>}
       {paused && !over && <div className="over"><section className="card setup short" role="dialog" aria-label="Paused"><h2>Paused</h2><button type="button" className="follow" autoFocus onClick={() => setPaused(false)}>Keep going</button><button type="button" className="follow light" onClick={onAgain}>Start again</button><button type="button" className="follow light" onClick={onLeave}>Back to the city</button></section></div>}
-      {over && hud && <div className="over"><section className="card setup short end" role="dialog" aria-label="Result"><h2>{won ? "You made it!" : "Half day!"}</h2>{won && <Stars n={hud.stars} />}
-        <p>{won ? `You reached ${journey.work.name} at ${clock(journey.arrivedAt)}, ${left} min early, with ₹${hud.money} left.` : `It is ${clock(journey.deadline)} and you are not at ${journey.work.name}. The boss has marked a half day.`}</p>
-        {won && hud.stars < 3 && <p className="fine">Three stars: arrive 10 minutes early with at least ₹120 left.</p>}
-        <button type="button" className="follow" autoFocus onClick={onAgain}>Play again</button><button type="button" className="follow light" onClick={onChange}>Change home, work or day</button><button type="button" className="follow light" onClick={onLeave}>Back to the city</button></section></div>}
+      {over && hud && <div className="over"><section className="card setup short end" role="dialog" aria-label="Result"><h2>{story ? story.tale.done : won ? "You made it!" : "Half day!"}</h2>{won && <Stars n={hud.stars} />}
+        <p>{story ? result(story) : won ? `You reached ${journey.work.name} at ${clock(journey.arrivedAt)}, ${left} min early, with ₹${hud.money} left.` : `It is ${clock(journey.deadline)} and you are not at ${journey.work.name}. The boss has marked a half day.`}</p>
+        {won && hud.stars < 3 && <p className="fine">Three stars: {story ? `be on time everywhere, and ${story.tale.third}.` : "arrive 10 minutes early with at least ₹120 left."}</p>}
+        <button type="button" className="follow" autoFocus onClick={onAgain}>Play again</button><button type="button" className="follow light" onClick={onChange}>{story ? "Pick another day" : "Change home, work or day"}</button><button type="button" className="follow light" onClick={onLeave}>Back to the city</button></section></div>}
     </div>
   );
+}
+
+/** How one of the player's own days went. */
+function result(s: Story) {
+  const time = s.inTime ? "You were on time" : "You were late";
+  switch (s.tale.id) {
+    case "college": return `${time}, and got ${s.right} of 5 answers right with Rishiraj.`;
+    case "dogs": return `${time}. Nora and Simba brought the ball back ${s.fetched} times.`;
+    case "backroad": return `Home at ${clock(s.arrivedAt)} with ${s.bumps ? `${s.bumps} bump${s.bumps > 1 ? "s" : ""}` : "no bumps"} on the way. Krish, Anand and Vedant are home too.`;
+    default: return `${time}. You reached ${s.work.name} at ${clock(s.arrivedAt)} with ₹${s.money} left.`;
+  }
 }
 
 function Stick({ onMove }: { onMove: (x: number, y: number) => void }) {

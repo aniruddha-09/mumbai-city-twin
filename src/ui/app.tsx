@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { City } from "../sim/city";
+import { unpack, type City } from "../sim/city";
 import type { Around, FromWorker, Person, ToWorker } from "../sim/messages";
 import { CROWD, seatSights, type Seat } from "../data/sights";
 import { place as project, SCENARIOS } from "../sim/scenarios";
@@ -93,7 +93,7 @@ export function App() {
         if (gone) return;
         const found = seatSights(map, project);
         try {
-          world.current = new scene.World(stage.current!, overlay.current!, map, new Int16Array(blocks), new Int16Array(trees), found, {
+          world.current = new scene.World(stage.current!, overlay.current!, map, unpack(blocks, 7), unpack(trees, 3), found, {
             person: (id) => tell({ type: "follow", id }), train: (t) => tell({ type: "follow", id: 0, train: t }), station: (i) => setStation(i),
             put, place: (p) => choose(p, false), sight: (s) => visit(s),
           });
@@ -125,10 +125,12 @@ export function App() {
   /** The game always starts at half past eight on a fresh day. */
   const begin = (c: Choice) => {
     const w = world.current; if (!w) return; w.play(null); setGame(null); tidy(); setSpot(null); setAround(null); w.setPlace(null); setStation(null); setTool("look"); setBrowse(""); setTour(-1); w.setSpin(false); setSetup(false); setChoice(c);
-    const j = w.makeJourney(c.home, c.work, c.day), shut = { ...OPEN_CITY, floods: j.trouble.floods, incidents: j.trouble.incidents }; setClosures(shut); setPerson(null); setWind({ done: 0, time: 5 * 3600, to: 8.5 * 3600 });
-    tell({ type: "speed", speed: 0 }); tell({ type: "jump", run: ++run.current, to: 8.5 * 3600, closures: shut }); setGame({ journey: j, world: w, run: run.current });
+    const j = c.tale ? w.makeStory(c.tale) : w.makeJourney(c.home, c.work, c.day), from = j.time, shut = { ...OPEN_CITY, floods: j.trouble.floods, incidents: j.trouble.incidents }; setClosures(shut); setPerson(null); setWind({ done: 0, time: 5 * 3600, to: from });
+    tell({ type: "speed", speed: 0 }); tell({ type: "jump", run: ++run.current, to: from, closures: shut, quick: from > 12 * 3600 }); setGame({ journey: j, world: w, run: run.current });
   };
-  const leave = () => { world.current?.play(null); setGame(null); setChoice(null); setClosures(OPEN_CITY); setPlaying(true); setSpeed(1); };
+  const leave = () => {
+    if (choice?.tale && choice.tale.start > 12) { setWind({ done: 0, time: 5 * 3600, to: 8.7 * 3600 }); tell({ type: "jump", run: ++run.current, to: 8.7 * 3600, closures: OPEN_CITY }); } // most of that day was skipped, so the city starts a new one
+    world.current?.play(null); setGame(null); setChoice(null); setClosures(OPEN_CITY); setPlaying(true); setSpeed(1); };
   const toggle = (kind: "stations" | "lines", i: number) => change((c) => ({ ...c, [kind]: c[kind].includes(i) ? c[kind].filter((x) => x !== i) : [...c[kind], i] }));
   const cause = (id: string) => {
     if (!city) return; const s = SCENARIOS.find((x) => x.id === id)!; tell({ type: "close", closures: OPEN_CITY }); setClosures(s.make(city)); setStation(null); setTool("look");
