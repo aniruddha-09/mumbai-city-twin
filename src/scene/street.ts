@@ -23,7 +23,7 @@ export function board(lines: { text: string; size: number; font?: string }[], pa
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 /** A flat board that can be read from both sides. */
-function twoSided(map: THREE.Texture, w: number, h: number) { const g = new THREE.Group(), m = new THREE.MeshBasicMaterial({ map }), plane = new THREE.PlaneGeometry(w, h); const a = new THREE.Mesh(plane, m), b = new THREE.Mesh(plane, m); a.position.z = 0.0012; b.position.z = -0.0012; b.rotation.y = Math.PI; g.add(a, b); return g; }
+export function twoSided(map: THREE.Texture, w: number, h: number) { const g = new THREE.Group(), m = new THREE.MeshBasicMaterial({ map }), plane = new THREE.PlaneGeometry(w, h); const a = new THREE.Mesh(plane, m), b = new THREE.Mesh(plane, m); a.position.z = 0.0012; b.position.z = -0.0012; b.rotation.y = Math.PI; g.add(a, b); return g; }
 
 class Many {
   readonly mesh: THREE.InstancedMesh; private n = 0; private readonly o = new THREE.Object3D();
@@ -162,7 +162,7 @@ export class Street {
       const goal = stop ? 0 : v.pace * Math.max(0.2, Math.min(1, flow ? Math.abs(flow[v.road]) : 1)); v.speed += (goal - v.speed) * Math.min(1, dt * (stop ? 9 : 2)); v.at += v.speed * dt;
       const face = Math.atan2(uz, ux); v.angle = Number.isNaN(v.angle) ? face : v.angle + Math.atan2(Math.sin(face - v.angle), Math.cos(face - v.angle)) * Math.min(1, dt * 7); const slide = Math.min(1, dt * 9); if (v.x === 0) { v.x = x; v.z = z; } else { v.x += (x - v.x) * slide; v.z += (z - v.z) * slide; }
       if (v.at >= long) { const ways = town.out[to].filter(([, r]) => r !== v.road), next = ways.length ? ways[Math.floor(hash(this.turnNo++, 6) * ways.length)][1] : v.road; v.road = next; v.from = to; v.at = 0; }
-      if (Math.hypot(v.x - game.x, v.z - game.z) > 9) { this.riders.splice(i, 1); continue; }
+      if (Math.hypot(v.x - game.x, v.z - game.z) > 9 || (game.closed && Math.hypot(v.x - game.closed.x, v.z - game.closed.z) < game.closed.r)) { this.riders.splice(i, 1); continue; }
       const kind = v.kind === 0 && v.z > 66 ? 1 : v.kind; if (kind < 2) cabs.push(v); this.fleet[kind].add(v.x, 0.002, v.z, v.angle, CAR * [0.8, 1, 1, 1.25][kind], undefined, undefined, kind === 2 ? PAINT[i % PAINT.length] : WHITE);
     }
     for (const f of this.fleet) f.done(); game.cabs = cabs; game.vehicles = this.riders;
@@ -172,10 +172,10 @@ export class Street {
   update(dt: number, t: number, queues: number[], flow: Float32Array | null, blocks: { x: number; z: number }[]) {
     const { game } = this, fast = game.mode === "train"; if (Math.hypot(game.x - this.cx, game.z - this.cz) > (fast ? 4 : 2.2)) this.layout(game.x, game.z);
     if (this.drops.visible) { const p = this.drops.geometry.getAttribute("position") as THREE.BufferAttribute, a = p.array as Float32Array; for (let i = 0; i < 600; i++) { let y = a[i * 6 + 1] - dt * 1.5; if (y < 0) y += 0.7; a[i * 6 + 1] = y; a[i * 6 + 4] = y + 0.03; } p.needsUpdate = true; this.drops.position.set(game.x, 0, game.z); }
-    this.traffic(dt, flow, blocks); this.people.clear();
+    const shut = game.closed; this.traffic(dt, flow, shut ? [...blocks, shut] : blocks); this.people.clear();
     for (const [i, w] of this.walkers.entries()) {
       w.at += w.way * w.pace * dt; if (w.at < 0 || w.at > w.long) { w.way *= -1; w.at = Math.max(0, Math.min(w.long, w.at)); }
-      const side = (hash(i, 9) - 0.5) * 0.05, x = w.ax + w.dx * w.at - w.dz * side, z = w.az + w.dz * w.at + w.dx * side, step = t * w.pace * 90 + i; if (Math.hypot(x - game.x, z - game.z) < 0.03 && game.mode === "walk") continue;
+      const side = (hash(i, 9) - 0.5) * 0.05, x = w.ax + w.dx * w.at - w.dz * side, z = w.az + w.dz * w.at + w.dx * side, step = t * w.pace * 90 + i; if (Math.hypot(x - game.x, z - game.z) < 0.03 && game.mode === "walk") continue; if (shut && Math.hypot(x - shut.x, z - shut.z) < shut.r) continue;
       this.people.add(x, 0.007 + Math.abs(Math.sin(step)) * 0.0016, z, w.way > 0 ? w.angle : w.angle + Math.PI, PERSON * (0.9 + hash(i, 5) * 0.18), undefined, undefined, SHIRTS[w.shirt], Math.sin(step) * 0.05);
     }
     this.people.done(); this.waiting.clear();

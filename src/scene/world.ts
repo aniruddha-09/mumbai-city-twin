@@ -15,12 +15,12 @@ import { NAME } from "../data/college";
 import { College } from "./college";
 import { Students } from "./students";
 import { CoachView } from "./coach";
-import { MatterView } from "./matter";
+import { BattleView, MatterView } from "./matter";
 import { SocietyView } from "./society";
 import { NEAR, Player } from "./player";
 import { Street, CAR, TRAIN } from "./street";
 import { Crowd } from "./crowd";
-import { Ground } from "./ground";
+import { Ground, OUTSIDE } from "./ground";
 import { clearings, makeSights } from "./sights";
 import { LANDMARKS, makeLandmarks, Planes } from "./landmarks";
 import { Incidents } from "./incidents";
@@ -33,7 +33,11 @@ import { Weather } from "./weather";
 export type Tool = "look" | "station" | "flood" | IncidentKind;
 /** Name, x, z, area, two nearest suburban stations, buses a day. */
 export type Place = [string, number, number, number, number, number, number];
-export type Events = { person: (id: number) => void; train: (t: number) => void; station: (index: number) => void; put: (kind: Exclude<Tool, "look" | "station">, x: number, z: number, road: number) => void; place: (p: Place) => void; sight: (s: Seat) => void };
+export type Events = { person: (id: number) => void; train: (t: number) => void; station: (index: number) => void; put: (kind: Exclude<Tool, "look" | "station">, x: number, z: number, road: number) => void; place: (p: Place) => void; sight: (s: Seat) => void; /** An area of the gang war. */ turf: (id: string) => void };
+/** One area of the gang war on the map. parts are names of wards and towns. */
+export type Turf = { id: string; name: string; note: string; colour: string; parts: string[]; look: string };
+/** How far out the map goes. */
+const FAR = 620;
 type Label = { el: HTMLElement; x: number; z: number; y: number; rank: number; shown: boolean; w: number; h: number; far: number };
 
 const MAJOR = ["CSMT", "Churchgate", "Dadar", "Bandra", "Andheri", "Kurla", "Borivali", "Ghatkopar", "Thane", "Vashi", "Mumbai Central", "Goregaon", "Malad", "Mira Road", "Virar", "Vasai Road", "Chembur", "Vadala Road", "Mulund", "BKC", "Kandivali", "Lower Parel", "Byculla", "Sion", "Vikhroli", "Santacruz"];
@@ -43,7 +47,7 @@ export class World {
   private readonly renderer: THREE.WebGLRenderer; private readonly scene = new THREE.Scene(); private readonly camera = new THREE.PerspectiveCamera(38, 1, 1, 3000);
   private readonly controls: MapControls; private readonly weather = new Weather(); private readonly ground: Ground; private readonly buildings: Buildings;
   private readonly incidents = new Incidents(); private places: Place[] = []; private readonly locals: (Label & { place: Place | null })[] = []; private here: Label | null = null; private readonly eventLabels = new Map<number, Label>();
-  private society: SocietyView | null = null; private readonly town: Town; private game: { journey: Journey; street: Street; player: Player; cast: Cast; college: College | null; students: Students | null; coach: CoachView; matter: MatterView | null; view: View; input: Input } | null = null; private roadFlow: Float32Array | null = null; private sceneList: Scene[] = []; private queues: number[] = []; private readonly small: boolean;
+  private society: SocietyView | null = null; private readonly town: Town; private game: { journey: Journey; street: Street; player: Player; cast: Cast; college: College | null; students: Students | null; coach: CoachView; matter: MatterView | null; battle: BattleView | null; view: View; input: Input } | null = null; private roadFlow: Float32Array | null = null; private sceneList: Scene[] = []; private queues: number[] = []; private readonly small: boolean;
   private readonly planes: Planes; private crowd: Crowd | null = null; private trains: Trains | null = null;
   private last: Frame | null = null; private now: Frame | null = null; private arrived = 0; private gap = 0.1; private time = 8.5 * 3600;
   private readonly labels: Label[] = []; private readonly areaLabels: Label[] = []; private readonly boards: HTMLButtonElement[] = []; private sorted = 0;
@@ -74,7 +78,7 @@ export class World {
     this.scene.add(this.pin, this.ring);
 
     this.controls = new MapControls(this.camera, this.renderer.domElement);
-    Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.09, minDistance: 1.8, zoomSpeed: 1.7, maxDistance: 620, maxPolarAngle: 1.32, zoomToCursor: true, screenSpacePanning: false });
+    Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.09, minDistance: 1.8, zoomSpeed: 1.7, maxDistance: FAR, maxPolarAngle: 1.32, zoomToCursor: true, screenSpacePanning: false });
     this.controls.addEventListener("start", () => { this.flight = null; });
     this.camera.position.set(-330, 330, 420); this.controls.target.set(-20, 0, 0);
     this.makeLabels(); this.listen();
@@ -127,14 +131,14 @@ export class World {
   makeJourney(home: Spot, work: Spot, day: DayKind) { return new Journey(this.town, this.trains!.lines, home, work, day); }
   makeStory(tale: Tale) { return new Story(this.town, this.trains!.lines, tale); }
   play(journey: Journey | null) {
-    if (this.game) { this.scene.remove(this.game.coach.group); this.game.coach.dispose(); this.trains!.hollow = -1; this.trains!.clear = null; if (this.game.matter) { this.scene.remove(this.game.matter.group); this.game.matter.dispose(); } this.scene.remove(this.game.street.group, this.game.player.group, this.game.cast.group); if (this.game.college) { this.scene.remove(this.game.college.group); this.game.college.dispose(); } if (this.game.students) { this.scene.remove(this.game.students.group); this.game.students.dispose(); } this.game.cast.dispose(); this.game.street.dispose(); this.game.player.dispose(); this.game = null; }
+    if (this.game) { this.scene.remove(this.game.coach.group); this.game.coach.dispose(); this.trains!.hollow = -1; this.trains!.clear = null; if (this.game.matter) { this.scene.remove(this.game.matter.group); this.game.matter.dispose(); } if (this.game.battle) { this.scene.remove(this.game.battle.group); this.game.battle.dispose(); } this.scene.remove(this.game.street.group, this.game.player.group, this.game.cast.group); if (this.game.college) { this.scene.remove(this.game.college.group); this.game.college.dispose(); } if (this.game.students) { this.scene.remove(this.game.students.group); this.game.students.dispose(); } this.game.cast.dispose(); this.game.street.dispose(); this.game.player.dispose(); this.game = null; }
     const on = !!journey, sun = this.weather.sun; this.overlay.style.display = on ? "none" : ""; this.controls.enabled = !on; this.flight = null; this.ground.plain = on; if (this.roadFlow) this.ground.setRoads(this.roadFlow);
     if (this.crowd) { this.crowd.plain = on; this.crowd.lift.value = on ? 0.002 : 0.02; if (this.last && this.now) this.crowd.show(this.last, this.now); }
     sun.shadow.normalBias = on ? 0.0015 : 0.02; sun.shadow.bias = on ? -0.00004 : -0.0006; this.weather.close = on;
     const marker = this.scene.getObjectByName(NAME.short); if (marker) marker.visible = !(journey instanceof Story && journey.college); // the real building is drawn instead
     if (!journey) { this.camera.near = 1; this.resize(); this.camera.position.set(-330, 330, 420); this.controls.target.set(-20, 0, 0); this.overview(2.4); return; }
     const street = new Street(this.town, journey, this.small), player = new Player(this.town, journey), cast = new Cast(this.town, journey), college = journey instanceof Story && journey.college ? new College(journey.college, journey) : null, students = journey instanceof Story && journey.life ? new Students(journey.life, journey) : null; if (students) this.scene.add(students.group); if (college) this.scene.add(college.group); this.scene.add(street.group, player.group, cast.group);
-    const coach = new CoachView(); this.scene.add(coach.group); const matter = journey instanceof Story && journey.tale.id === "matter" ? new MatterView() : null; if (matter) this.scene.add(matter.group); this.game = { journey, coach, matter, street, player, cast, college, students, input: { x: 0, y: 0, run: false, look: 0 }, view: { time: this.time, trains: this.now!.trains, roads: this.roadFlow, scenes: this.sceneList, place: (t) => this.trains!.place(t, this.mix) } }; this.resize();
+    const coach = new CoachView(); this.scene.add(coach.group); const matter = journey instanceof Story && journey.tale.id === "matter" ? new MatterView() : null; if (matter) this.scene.add(matter.group); const battle = journey instanceof Story && journey.battle ? new BattleView(journey.battle) : null; if (battle) this.scene.add(battle.group); this.game = { journey, coach, matter, battle, street, player, cast, college, students, input: { x: 0, y: 0, run: false, look: 0 }, view: { time: this.time, trains: this.now!.trains, roads: this.roadFlow, scenes: this.sceneList, place: (t) => this.trains!.place(t, this.mix) } }; this.resize();
   }
   /** What the person playing is holding down. look adds up until the next picture. */
   steer(x: number, y: number, run: boolean) { if (this.game) Object.assign(this.game.input, { x, y, run }); }
@@ -148,13 +152,31 @@ export class World {
   private drawGame(dt: number, t: number) {
     const g = this.game!, j = g.journey, v = g.view; if (!this.now) return; v.time = this.time; v.trains = this.now.trains; v.roads = this.roadFlow; v.scenes = this.sceneList; j.update(dt, g.input, v); g.input.look = 0;
     const w = this.weather, hour = (this.time / 3600) % 24; w.update(hour, dt); this.buildings.night.value = w.night; widen.value = 1;
-    this.crowd!.scale.value = CAR; this.crowd!.mix.value = this.mix; this.crowd!.setNight(w.night); this.trains!.hollow = j.mode === "train" ? j.train : -1; this.trains!.clear = j.mode === "train" && !g.player.eyes ? j.coachAt : null; this.trains!.update(this.mix, TRAIN); g.coach.update(j, v, g.player.eyes); if (g.matter && j instanceof Story) g.matter.update(j.matter, t); this.society?.update(t, dt, j, w.night, g.player.eyes); this.ground.update(dt, w.night, 6); this.incidents.update(this.still ? 1 : t, dt, 0.075);
+    this.crowd!.scale.value = CAR; this.crowd!.mix.value = this.mix; this.crowd!.setNight(w.night); this.trains!.hollow = j.mode === "train" ? j.train : -1; this.trains!.clear = j.mode === "train" && !g.player.eyes ? j.coachAt : null; this.trains!.update(this.mix, TRAIN); g.coach.update(j, v, g.player.eyes); if (g.matter && j instanceof Story) g.matter.update(j.matter, t); g.battle?.update(t); this.society?.update(t, dt, j, w.night, g.player.eyes); this.ground.update(dt, w.night, 6); this.incidents.update(this.still ? 1 : t, dt, 0.075);
     g.street.update(dt, t, this.queues, this.roadFlow, this.sceneList.filter((s) => s.phase !== "over" && s.kind !== "breakdown")); g.college?.update(t, g.player.eyes); if (g.students && g.college) { g.students.group.visible = g.college.group.visible; if (g.students.group.visible) g.students.update(dt, t, this.camera.position); } g.cast.hideFirst = g.player.eyes; g.cast.update(dt, t, this.camera.position); g.player.update(dt, this.camera, this.camera.aspect < 0.8 ? 1.15 : 1);
     this.camera.near = NEAR; this.camera.far = 120; this.camera.updateProjectionMatrix(); const fog = this.scene.fog as THREE.Fog; fog.near = 5; fog.far = 70;
     this.v.set(j.x, 0, j.z); w.sun.position.copy(this.v).addScaledVector(w.direction, 60); w.sun.target.position.copy(this.v);
     if (this.shadowsOk) { const cam = w.sun.shadow.camera; w.sun.castShadow = true; cam.left = cam.bottom = -2.2; cam.right = cam.top = 2.2; cam.near = 40; cam.far = 75; cam.updateProjectionMatrix(); this.renderer.shadowMap.needsUpdate = true; }
     this.easeOff(dt); this.renderer.render(this.scene, this.camera);
   }
+
+  /** The whole city in the colours of the gangs, until it is given null. */
+  setWar(turfs: Turf[] | null) {
+    if (!turfs) { if (!this.war) return; this.war.forEach((l) => l.el.remove()); this.war = null; this.controls.maxDistance = FAR; this.ground.setOwners(null); this.sorted = 0; return; }
+    if (!this.war) { this.labels.forEach((l) => { l.shown = false; l.el.style.display = "none"; }); this.war = []; this.controls.maxDistance = FAR * 1.3; }
+    const at = (name: string) => this.areaNames.indexOf(name), colours: (string | null)[] = this.areaNames.map(() => null);
+    for (const t of turfs) {
+      for (const p of t.parts) colours[at(p)] = t.colour; let l = this.war.find((x) => x.id === t.id);
+      if (!l) { const el = document.createElement("button"); el.type = "button"; el.append(document.createElement("b"), document.createElement("span")); el.addEventListener("click", () => this.on.turf(t.id)); this.overlay.append(el); const c = t.parts.map((p) => this.areaLabels[at(p)]); l = { id: t.id, parts: t.parts.map(at), el, x: c.reduce((n, p) => n + p.x, 0) / c.length, z: c.reduce((n, p) => n + p.z, 0) / c.length, y: 0, rank: 0, shown: false, w: 0, h: 0, far: 1200 }; this.war.push(l); }
+      l.el.className = `turf ${t.look}`; l.el.style.setProperty("--gang", t.colour); l.el.children[0].textContent = t.name; l.el.children[1].textContent = t.note; l.rank = ["picked", "attacked", "open", "own", "locked"].findIndex((k) => t.look.includes(k)); l.w = 0;
+    }
+    this.ground.setOwners(colours); this.sorted = 0;
+  }
+  private war: (Label & { id: string; parts: number[] })[] | null = null; private areaNames: string[] = [];
+  /** Flies to an area of the war, or back up to see all of them. */
+  showTurf(id: string | null, seconds = 2.2) { const l = this.war?.find((x) => x.id === id), tall = this.camera.aspect < 0.9; if (l) this.flyTo(l.x, l.z, tall ? 330 : 270, seconds, [-0.3, 0.9, 0.55]); else this.flyTo(tall ? -10 : -8, tall ? -60 : -76, tall ? 700 : 760, seconds, [-0.2, 1.1, 0.5]); }
+  /** The area of the war at a point of the map. */
+  private turfAt(p: { x: number; z: number }) { const ward = this.city.wards.findIndex((w) => w.rings.some((r) => inside(r, p.x, p.z))), town = OUTSIDE.find((o) => p.x > o.x0 && p.x < o.x1 && p.z > o.z0 && p.z < o.z1), i = ward >= 0 ? ward : town ? this.areaNames.indexOf(town.name) : -1; return this.war?.find((l) => l.parts.includes(i))?.id; }
 
   setReach(minutes: Float32Array | null) { this.ground.setReach(minutes); }
   /** Turns slowly around the place in view, for the tour. */
@@ -221,7 +243,7 @@ export class World {
     }
     const centres = [...this.city.wards.map((w) => centre(w.rings[0])), ...this.city.zones.filter((z) => z[1] < 0).map((z) => [this.city.roadNodes[z[0] * 2], this.city.roadNodes[z[0] * 2 + 1]])];
     const names = [...this.city.wards.map((w) => w.name), ...this.city.zones.filter((z) => z[1] < 0).map((z) => z[4]!)];
-    centres.forEach(([x, z], i) => { const el = document.createElement("div"); el.className = "area"; const n = document.createElement("span"), c = document.createElement("b"); n.textContent = names[i]; el.append(n, c); this.overlay.append(el); const l = { el, x, z, y: 0, rank: 1e9, shown: false, w: 0, h: 0, far: 900 }; this.areaLabels.push(l); this.labels.push(l); });
+    this.areaNames = names; centres.forEach(([x, z], i) => { const el = document.createElement("div"); el.className = "area"; const n = document.createElement("span"), c = document.createElement("b"); n.textContent = names[i]; el.append(n, c); this.overlay.append(el); const l = { el, x, z, y: 0, rank: 1e9, shown: false, w: 0, h: 0, far: 900 }; this.areaLabels.push(l); this.labels.push(l); });
   }
 
   /** Picks the best-known local names around the middle of the view, once the camera is low enough to tell them apart. */
@@ -239,10 +261,10 @@ export class World {
   private readonly v = new THREE.Vector3();
   private placeLabels(dt: number) {
     const W = this.host.clientWidth, H = this.host.clientHeight, d = this.distance(), measure = (this.sorted -= dt) <= 0, taken: [number, number, number, number][] = [];
-    if (measure) { this.sorted = 0.16; this.pickLocals(d); }
+    if (measure) { this.sorted = 0.16; if (!this.war) this.pickLocals(d); } const labels: Label[] = this.war ?? this.labels;
     const spot = (l: Label) => { this.v.set(l.x, l.y, l.z).project(this.camera); return [(this.v.x * 0.5 + 0.5) * W, (-this.v.y * 0.5 + 0.5) * H]; };
     if (measure) {
-      for (const l of [...this.labels].sort((a, b) => a.rank - b.rank)) {
+      for (const l of [...labels].sort((a, b) => a.rank - b.rank)) {
         const picked = l.el.classList.contains("shut") || l.el.classList.contains("on");
         let show = l.rank < 1e8 && (d < l.far || picked || (this.tool === "station" && d < l.far * 2.2));
         if (show) {
@@ -254,7 +276,7 @@ export class World {
         if (show !== l.shown || (!show && l.el.style.display !== "none")) { l.shown = show; l.el.style.display = show ? "block" : "none"; }
       }
     }
-    for (const l of this.labels) if (l.shown) { const [x, y] = spot(l); l.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`; }
+    for (const l of labels) if (l.shown) { const [x, y] = spot(l); l.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`; }
   }
   select(station: number | null) { this.boards.forEach((b, i) => b.classList.toggle("on", i === station)); this.sorted = 0; }
 
@@ -284,7 +306,7 @@ export class World {
     el.addEventListener("pointerleave", () => { this.ring.visible = false; });
     el.addEventListener("pointerup", (e) => {
       if (!down || Math.hypot(e.clientX - x, e.clientY - y) > 7) { down = false; return; } down = false;
-      const p = this.pointAt(e); if (!p) return;
+      const p = this.pointAt(e); if (!p) return; if (this.war) { const id = this.turfAt(p); if (id) this.on.turf(id); return; }
       if (this.tool !== "look" && this.tool !== "station") { const at = this.tool === "breakdown" ? ([p.x, p.z, -1] as const) : this.nearestRoad(p); if (at) this.on.put(this.tool, at[0], at[1], at[2]); return; }
       if (this.tool === "station") { let best = Math.max(12, this.distance() * 0.05), found = -1; this.city.stations.forEach((s, i) => { const d = Math.hypot(s.x - p.x, s.z - p.z) * (this.labels[i].shown ? 1 : 2.5); if (d < best) { best = d; found = i; } }); if (found >= 0) this.on.station(found); return; }
       if (!this.now || !this.trains) return;
@@ -353,4 +375,6 @@ export class World {
   }
 }
 
+/** Whether a point is inside a ring of [x, z, …]. */
+const inside = (r: number[], x: number, z: number) => { let on = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if (r[i + 1] > z !== r[j + 1] > z && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) on = !on; return on; };
 function centre(ring: number[]) { let x = 0, z = 0, a = 0; for (let i = 0; i < ring.length; i += 2) { const j = (i + 2) % ring.length, c = ring[i] * ring[j + 1] - ring[j] * ring[i + 1]; a += c; x += (ring[i] + ring[j]) * c; z += (ring[i + 1] + ring[j + 1]) * c; } return [x / (3 * a), z / (3 * a)]; }

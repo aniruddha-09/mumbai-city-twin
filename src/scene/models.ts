@@ -1,15 +1,15 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
-export type Part = { size: [number, number, number]; at: [number, number, number]; colour: string; taper?: [number, number]; shape?: "ball" | "wheel" };
+export type Part = { size: [number, number, number]; at: [number, number, number]; colour: string; taper?: [number, number]; shape?: "ball" | "wheel"; /** Turned around its own middle, seen from above. */ turn?: number };
 
 /** Builds a small model out of tapered blocks. x points forward and the longest side is about 1. White parts take the instance colour. */
 export function build(parts: Part[]) {
-  return mergeGeometries(parts.map(({ size, at, colour, taper, shape }) => {
+  return mergeGeometries(parts.map(({ size, at, colour, taper, shape, turn }) => {
     let g: THREE.BufferGeometry = shape === "ball" ? new THREE.IcosahedronGeometry(0.5, 1) : shape === "wheel" ? new THREE.CylinderGeometry(0.5, 0.5, 1, 10).rotateX(Math.PI / 2) : new THREE.BoxGeometry(1, 1, 1);
     if (g.index) g = g.toNonIndexed();
     if (taper) { const p = g.getAttribute("position"); for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) p.setXYZ(i, p.getX(i) * taper[0], p.getY(i), p.getZ(i) * taper[1]); }
-    g.scale(...size); g.translate(...at); g.computeVertexNormals(); g.deleteAttribute("uv");
+    g.scale(...size); if (turn) g.rotateY(turn); g.translate(...at); g.computeVertexNormals(); g.deleteAttribute("uv");
     const c = new THREE.Color(colour), n = g.getAttribute("position").count, colours = new Float32Array(n * 3); for (let i = 0; i < n; i++) colours.set([c.r, c.g, c.b], i * 3);
     g.setAttribute("color", new THREE.BufferAttribute(colours, 3)); return g;
   }));

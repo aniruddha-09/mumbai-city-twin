@@ -43,6 +43,8 @@ export class Ground {
     // One sheet per area. It turns red as people there get stuck.
     for (const w of city.wards) this.wards.push(this.sheet(new THREE.ShapeGeometry(w.rings.map((r) => shape(r)))));
     for (const z of city.zones) if (z[1] < 0) { const c = new THREE.CircleGeometry(10, 40); c.translate(city.roadNodes[z[0] * 2], -city.roadNodes[z[0] * 2 + 1], 0); this.wards.push(this.sheet(c)); }
+    // Towns outside the city have no border of their own here, so in the gang war they get the land around them.
+    for (const o of OUTSIDE) for (const [ring] of city.land) { const r = clip(ring, o); if (r.length > 6) { const m = this.sheet(new THREE.ShapeGeometry(shape(r))); this.outside.push({ m, i: city.wards.length + city.zones.filter((z) => z[1] < 0).findIndex((z) => z[4] === o.name) }); } }
     this.glow = this.wards.map(() => 0); this.goal = this.wards.map(() => 0);
 
     const roads = new Ribbons();
@@ -72,6 +74,11 @@ export class Ground {
   /** share: how full of stuck people each area is, from 0 to 1. */
   setStuck(share: number[]) { share.forEach((s, i) => { this.goal[i] = Math.min(1, s) * 0.62; }); }
 
+  /** The areas in the colours of whoever holds them, until it is given null. One colour per area, or null for none. */
+  setOwners(colours: (string | null)[] | null) { this.owners = colours?.map((c) => (c ? new THREE.Color(c) : null)) ?? null; if (!colours) this.wards.forEach((w) => w.material.color.copy(STUCK)); }
+  private readonly outside: { m: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; i: number }[] = [];
+  private owners: (THREE.Color | null)[] | null = null;
+
   /** 1 is moving freely, 0 is standing still, -1 is flooded and -2 is closed. */
   /** Colours the roads by minutes of travel instead of by traffic, until it is given null. */
   setReach(minutes: Float32Array | null) {
@@ -95,10 +102,18 @@ export class Ground {
   update(dt: number, night: number, distance: number) {
     this.dashes.visible = distance < 24;
     (this.roads.material as THREE.MeshLambertMaterial).emissive.set("#c98a3c").multiplyScalar(night * 0.55);
-    this.wards.forEach((w, i) => { this.glow[i] += (this.goal[i] - this.glow[i]) * Math.min(1, dt * 2.5); w.material.opacity = this.glow[i]; w.visible = this.glow[i] > 0.01 && !this.plain; });
+    this.wards.forEach((w, i) => { const held = i < this.city.wards.length ? this.owners?.[i] : null; if (held) { if (this.glow[i] < 0.02) w.material.color.copy(held); else w.material.color.lerp(held, Math.min(1, dt * 2.2)); } const goal = this.owners ? (held ? 0.66 : 0) : this.goal[i]; this.glow[i] += (goal - this.glow[i]) * Math.min(1, dt * 2.5); w.material.opacity = this.glow[i]; w.visible = this.glow[i] > 0.01 && !this.plain; });
+    for (const { m, i } of this.outside) { const c = this.owners?.[i], k = m.material; if (c) { if (k.opacity < 0.02) k.color.copy(c); else k.color.lerp(c, Math.min(1, dt * 2.2)); } k.opacity += ((c ? 0.66 : 0) - k.opacity) * Math.min(1, dt * 2.5); m.visible = k.opacity > 0.01 && !this.plain; }
   }
 }
 
+/** The land around the towns outside the city, for the gang war. */
+export const OUTSIDE = [{ name: "Virar", x0: -200, x1: -4, z0: -420, z1: -191 }, { name: "Thane", x0: 88, x1: 128, z0: -138, z1: -58 }, { name: "Vashi", x0: 98, x1: 140, z0: 5, z1: 82 }];
+/** The part of a ring of [x, z, …] that is inside a box. */
+function clip(ring: number[], b: { x0: number; x1: number; z0: number; z1: number }) {
+  let r = ring; for (const [k, at, sign] of [[0, b.x0, 1], [0, b.x1, -1], [1, b.z0, 1], [1, b.z1, -1]]) { const out: number[] = [], n = r.length; for (let i = 0; i < n; i += 2) { const p = [r[i], r[i + 1]], q = [r[(i + 2) % n], r[(i + 3) % n]], a = (p[k] - at) * sign, c = (q[k] - at) * sign; if (a >= 0) out.push(...p); if (a >= 0 !== c >= 0) { const t = a / (a - c); out.push(p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t); } } r = out; } return r;
+}
+const STUCK = new THREE.Color("#e0202c");
 /** The metro runs on a viaduct, except Metro 3, which is underground and drawn flat. */
 export const trackHeight = (line: { kind: string; underground: boolean }) => (line.kind === "metro" && !line.underground ? 0.22 : 0.012);
 /** Under 30 minutes, under an hour, under an hour and a half, longer. The same colours are in the legend. */

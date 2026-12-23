@@ -3,7 +3,7 @@ import { DOGS, FRIENDS, PLACES } from "../data/my-life";
 import { LOOKS } from "../data/college";
 import { NEIGHBOURS } from "../data/home";
 import { INSPECTOR, RIVALS } from "../data/matter";
-import { CART } from "../game/matter";
+import { CART } from "../game/brawl";
 import type { Actor, Journey, Scooter } from "../game/journey";
 import { Story } from "../game/story";
 import type { Ground, Town } from "../game/town";
@@ -56,11 +56,11 @@ export class Cast {
   readonly group = new THREE.Group(); private readonly people = new Map<Actor, { body: THREE.Group; limbs: THREE.Group[]; tail?: THREE.Group; mouth?: THREE.Group; tag: THREE.Sprite; swing: number; stick?: THREE.Object3D; rival: boolean }>(); private readonly bikes = new Map<Scooter, { mesh: THREE.Mesh; on: string }>(); private readonly ball: THREE.Mesh;
   constructor(town: Town, private readonly game: Journey) {
     for (const a of game.cast) {
-      const d = DOGS.find((x) => x.name === a.name), look = a.floor === undefined ? undefined : LOOKS[a.name], rival = RIVALS.some((r) => r.name === a.name), f = look ? { shirt: look[0], trousers: look[1] } : [...FRIENDS, ...NEIGHBOURS, ...RIVALS, INSPECTOR].find((x) => x.name === a.name), made = d ? dog(d.coat, d.chest) : figure(f?.shirt ?? "#ffffff", f?.trousers ?? "#2f3540", null);
-      const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: board([{ text: a.name, size: a.name.length > 9 ? 70 : 88 }], rival ? "#a3131c" : "#17181a", "#ffffff", 360, 120), depthTest: true })); if (a.floor === undefined) tag.scale.set(0.05, 0.0167, 1); else tag.scale.set(0.036, 0.012, 1); this.group.add(made.body, tag); const stick = game instanceof Story && game.tale.id === "matter" ? hold(made.limbs[3]) : undefined; this.people.set(a, { ...made, tag, swing: 0, stick, rival });
+      const d = DOGS.find((x) => x.name === a.name), look = a.floor === undefined ? undefined : LOOKS[a.name], rival = !!a.rival || RIVALS.some((r) => r.name === a.name), f = a.look ?? (look ? { shirt: look[0], trousers: look[1] } : [...FRIENDS, ...NEIGHBOURS, ...RIVALS, INSPECTOR].find((x) => x.name === a.name)), made = d ? dog(d.coat, d.chest) : figure(f?.shirt ?? "#ffffff", f?.trousers ?? "#2f3540", null);
+      const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: board([{ text: a.name, size: a.name.length > 9 ? 70 : 88 }], rival || a.chief ? "#a3131c" : "#17181a", "#ffffff", 360, 120), depthTest: true })); if (a.floor === undefined) tag.scale.set(0.05, 0.0167, 1); else tag.scale.set(0.036, 0.012, 1); this.group.add(made.body, tag); const stick = game instanceof Story && (game.tale.id === "matter" || game.battle) ? hold(made.limbs[3]) : undefined; if (a.chief) made.body.scale.multiplyScalar(1.22); this.people.set(a, { ...made, tag, swing: 0, stick, rival });
     }
     this.ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.0045, 1), new THREE.MeshLambertMaterial({ color: "#c8e03a" })); this.ball.castShadow = true; this.group.add(this.ball);
-    for (const [k, g] of town.grounds) { const kind = PLACES[k].ground!; if (kind !== "college" && kind !== "hall") this.place(g, kind); }
+    for (const [k, g] of town.grounds) { const kind = PLACES[k].ground!; if (kind !== "college" && kind !== "hall" && kind !== "turf") this.place(g, kind); }
   }
 
   /** The open ground: a garden, or a tapri with benches. */
@@ -89,7 +89,7 @@ export class Cast {
         const sit = a.pose === 2; p.limbs[0].rotation.z = step * s; p.limbs[1].rotation.z = -step * s; p.limbs[2].rotation.z = sit ? 1.1 : -step * s; p.limbs[3].rotation.z = sit ? 1.1 : step * s; p.body.rotation.z = sit ? 0.42 : 0; p.body.position.y = y + (sit ? 0.001 : Math.abs(step) * 0.003 * s);
         p.tail!.rotation.set(Math.sin(t * 13 + a.x) * 0.55, 0, 0.7); p.mouth!.visible = a.ball;
       } else move(p, a, t, dt, game.talk?.who === a.name);
-      const high = a.pose === 1 ? 0.088 : a.dog ? 0.052 : 0.077; p.tag.position.set(a.x, high + (a.y ?? 0), a.z);
+      const high = a.pose === 1 ? 0.088 : a.dog ? 0.052 : a.chief ? 0.092 : 0.077; p.tag.position.set(a.x, high + (a.y ?? 0), a.z);
     }
     for (const c of game.scooters) {
       const on = `${c.on.length}:${c.on.join()}`; let b = this.bikes.get(c); if (!b || b.on !== on) { if (b) { this.group.remove(b.mesh); b.mesh.geometry.dispose(); (b.mesh.material as THREE.Material).dispose(); } const m = mesh(scooty(this.bikes.size && game.scooters[1] === c ? "#1b6fa8" : "#e8e4da", c.on)); m.scale.setScalar(PERSON * 1.05); b = { mesh: m, on }; this.bikes.set(c, b); this.group.add(m); }
