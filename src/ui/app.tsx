@@ -1,16 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { City } from "../sim/city";
-import type { FromWorker, Person, ToWorker } from "../sim/messages";
+import type { Around, FromWorker, Person, ToWorker } from "../sim/messages";
 import { SCENARIOS } from "../sim/scenarios";
-import type { Closures, Totals } from "../sim/simulation";
-import type { Tool, World } from "../scene/world";
+import type { Closures, IncidentKind, Scene, Totals } from "../sim/simulation";
+import type { Place, Tool, World } from "../scene/world";
 import { clock, count, normalAt, SLOTS, slotOf } from "./normal";
 import { Cross, PersonCard } from "./person-card";
+import { PlaceCard, Search } from "./places";
 import { Timeline } from "./timeline";
+import { ICONS, KINDS, progress, title, TROUBLE } from "./trouble";
 
 const OPEN_CITY: Closures = { incidents: [], stations: [], lines: [], floods: [], roads: [] };
 const SPEEDS = [{ label: "Slow", rate: 12 }, { label: "Normal", rate: 45 }, { label: "Fast", rate: 200 }];
 const START_AT = 8.6 * 3600;
+const NEAR = 8; // how far "here" reaches around a chosen place: 800 m
+/** The best-known local name close to a point. */
+const nameOf = (places: Place[], x: number, z: number) => { let best = "", least = Infinity; for (const p of places) { const d = Math.hypot(p[1] - x, p[2] - z); if (d < least) { least = d; best = p[0]; } } return least < 15 ? best : undefined; };
 type Wind = { done: number; time: number; to: number };
 
 export function App() {
@@ -19,12 +24,24 @@ export function App() {
   const [totals, setTotals] = useState<Totals | null>(null), [today, setToday] = useState<(number | null)[]>(() => Array(SLOTS).fill(null)), [queues, setQueues] = useState<number[]>([]);
   const [closures, setClosures] = useState<Closures>(OPEN_CITY), [tool, setTool] = useState<Tool>("look"), [station, setStation] = useState<number | null>(null), [person, setPerson] = useState<Person | null>(null);
   const [speed, setSpeed] = useState(1), [playing, setPlaying] = useState(true), [wind, setWind] = useState<Wind | null>({ done: 0, time: 5 * 3600, to: START_AT }), [failed, setFailed] = useState(""), [tab, setTab] = useState<"change" | "stuck">("change");
-  const side = useRef<HTMLElement>(null), followed = person?.id;
-  useEffect(() => { if (followed !== undefined) side.current?.scrollTo({ top: 0 }); }, [followed]);
+  const [places, setPlaces] = useState<Place[]>([]), [spot, setSpot] = useState<Place | null>(null), [around, setAround] = useState<Around | null>(null), [scenes, setScenes] = useState<Scene[]>([]), [news, setNews] = useState("");
+  const side = useRef<HTMLElement>(null), changes = useRef<HTMLElement>(null), known = useRef<Place[]>([]), goTo = useRef(-1), followed = person?.id;
+  useEffect(() => { if (followed !== undefined || spot) side.current?.scrollTo({ top: 0 }); }, [followed, spot]);
+  useEffect(() => { changes.current?.scrollTo({ top: 0 }); }, [closures]);
+  useEffect(() => { if (!news) return; const t = setTimeout(() => setNews(""), 8000); return () => clearTimeout(t); }, [news]);
   const floodId = useRef(100), begun = useRef(false), run = useRef(0);
 
   const tell = useCallback((m: ToWorker, transfer: Transferable[] = []) => worker.current?.postMessage(m, transfer), []);
   const change = useCallback((edit: (c: Closures) => Closures) => setClosures(edit), []);
+
+  const put = useCallback((kind: IncidentKind | "flood", x: number, z: number, road: number) => {
+    const id = ++floodId.current;
+    if (kind === "flood") change((c) => ({ ...c, floods: [...c.floods, { id, x, z, r: 5 }] }));
+    else change((c) => ({ ...c, incidents: [...c.incidents.filter((i) => road < 0 || i.road !== road), { id, kind, x, z, road, name: nameOf(known.current, x, z) }] }));
+    if (kind === "breakdown" || kind === "march") goTo.current = id; else world.current?.closer(x, z);
+    setTool("look"); setPlaying(true); if (kind !== "flood" && kind !== "roadworks") setSpeed(0); // slow enough to watch
+  }, [change]);
+  const choose = useCallback((p: Place, fly: boolean) => { tell({ type: "follow", id: -1 }); setSpot(p); setAround(null); setTab("stuck"); world.current?.setPlace(p, fly); if (!fly) world.current?.closer(p[1], p[2]); }, [tell]);
 
   // Start: load the map, draw it, then let the simulation run from 5 am to the morning rush.
   useEffect(() => {
@@ -35,12 +52,18 @@ export function App() {
       switch (m.type) {
         case "ready": setAreas(m.areas); setTrainLines(m.trainLines); world.current?.start(m.people, m.trainLines); break;
         case "progress": setWind((old) => (old ? { ...old, done: m.done, time: m.time } : old)); break;
+        case "around": setAround(m.around); break;
         case "mark": mark(m.totals); break;
         case "person": setPerson(m.person); world.current?.setPerson(m.person); break;
         case "frame": {
           const give = (f: typeof m.frame) => w.postMessage({ type: "frame", frame: f } satisfies ToWorker, [f.xz.buffer, f.angle.buffer, f.kind.buffer, f.trains.buffer]);
           if (m.run !== run.current) { give(m.frame); break; }
           const used = world.current?.frame(m.frame); world.current?.setTime(m.frame.time);
+          world.current?.setScenes(m.scenes, (s) => [TROUBLE[s.kind].name, progress(s)]);
+          const target = m.scenes.find((s) => s.id === goTo.current); if (target) { goTo.current = -1; world.current?.closer(target.x, target.z); }
+          if (m.totals) setScenes(m.scenes);
+          const over = m.scenes.filter((s) => s.phase === "over");
+          if (over.length) { setNews(over.map((s) => `${TROUBLE[s.kind].name} over after ${Math.max(1, Math.round(s.age))} min`).join(". ")); change((c) => (c.incidents.some((i) => over.some((s) => s.id === i.id)) ? { ...c, incidents: c.incidents.filter((i) => !over.some((s) => s.id === i.id)) } : c)); }
           if (m.totals) { setTotals(m.totals); mark(m.totals); setWind(null); if (!begun.current) { begun.current = true; world.current?.overview(3.2); } }
           if (m.queues) setQueues(m.queues);
           if (m.roads) world.current?.setRoads(m.roads);
@@ -52,23 +75,25 @@ export function App() {
     (async () => {
       try {
         const get = async (url: string) => { const r = await fetch(url); if (!r.ok) throw new Error(url); return r; };
-        const [map, blocks, trees, scene] = await Promise.all([get("/city.json").then((r) => r.json() as Promise<City>), get("/buildings.bin").then((r) => r.arrayBuffer()), get("/trees.bin").then((r) => r.arrayBuffer()), import("../scene/world")]);
+        const [map, blocks, trees, local, scene] = await Promise.all([get("/city.json").then((r) => r.json() as Promise<City>), get("/buildings.bin").then((r) => r.arrayBuffer()), get("/trees.bin").then((r) => r.arrayBuffer()), get("/places.json").then((r) => r.json() as Promise<Place[]>), import("../scene/world")]);
         if (gone) return;
         try {
           world.current = new scene.World(stage.current!, overlay.current!, map, new Int16Array(blocks), new Int16Array(trees), {
             person: (id) => tell({ type: "follow", id }), train: (t) => tell({ type: "follow", id: 0, train: t }), station: (i) => setStation(i),
-            flood: (x, z) => { change((c) => ({ ...c, floods: [...c.floods, { id: ++floodId.current, x, z, r: 5 }] })); setTool("look"); },
+            put, place: (p) => choose(p, false),
           });
+          known.current = local; world.current.setPlaces(local);
         } catch { setFailed("This page needs 3D graphics (WebGL), and this browser could not start them."); return; }
-        setCity(map); tell({ type: "start", city: map, at: START_AT });
+        setPlaces(local); setCity(map); tell({ type: "start", city: map, at: START_AT });
       } catch { if (!gone) setFailed("The map did not load. Check your connection and reload the page."); }
     })();
     return () => { gone = true; w.terminate(); world.current?.dispose(); world.current = null; begun.current = false; };
-  }, [tell, change]);
+  }, [tell, change, put, choose]);
 
   useEffect(() => { if (city) { tell({ type: "close", closures }); world.current?.setClosures(closures); } }, [closures, city, tell]);
   useEffect(() => { if (city) tell({ type: "speed", speed: playing ? SPEEDS[speed].rate : 0 }); }, [speed, playing, city, tell]);
   useEffect(() => { world.current?.setTool(tool); }, [tool, city]);
+  useEffect(() => { if (city) tell({ type: "watch", spot: spot && { x: spot[1], z: spot[2], r: NEAR } }); }, [spot, city, tell]);
   useEffect(() => { world.current?.select(station); }, [station, city]);
   useEffect(() => {
     const fit = () => world.current?.setInset(window.innerWidth >= 900 ? { left: 300, right: 300, top: 0, bottom: 100 } : { left: 0, right: 0, top: 50, bottom: 0 });
@@ -76,7 +101,7 @@ export function App() {
   }, [city]);
   useEffect(() => { const key = (e: KeyboardEvent) => { if (e.key === "Escape") { setTool("look"); setStation(null); } }; window.addEventListener("keydown", key); return () => window.removeEventListener("keydown", key); }, []);
 
-  const anyShut = closures.stations.length + closures.lines.length + closures.floods.length + closures.roads.length > 0;
+  const anyShut = closures.stations.length + closures.lines.length + closures.floods.length + closures.roads.length + closures.incidents.length > 0;
   const time = totals?.time ?? START_AT, usual = useMemo(() => normalAt(time), [time]);
   const list = useMemo(() => (totals ? areas.map((name, index) => ({ name, index, count: totals.areas[index], extra: Math.round(totals.areas[index] - usual.areas[index]) })).sort((a, b) => b.count - a.count) : []), [totals, areas, usual]);
   useEffect(() => { if (totals) world.current?.setStuck(list.filter((a) => a.count >= 25).slice(0, 5), totals.areas.map((n) => Math.max(0, (n - 20) / 190))); }, [list, totals]);
@@ -85,10 +110,13 @@ export function App() {
   const toggle = (kind: "stations" | "lines", i: number) => change((c) => ({ ...c, [kind]: c[kind].includes(i) ? c[kind].filter((x) => x !== i) : [...c[kind], i] }));
   const cause = (id: string) => {
     if (!city) return; const s = SCENARIOS.find((x) => x.id === id)!; tell({ type: "close", closures: OPEN_CITY }); setClosures(s.make(city)); setStation(null); setTool("look");
-    if (id === "sea-link") world.current?.flyTo(-83, 90, 120, 2.2, [-0.75, 0.55, 0.5]); else if (id === "dadar") world.current?.flyTo(-49, 91, 60, 2.2, [-0.6, 0.7, 0.6]); else world.current?.overview();
+    if (id === "bad-day") world.current?.flyTo(-46, -67, 32, 2.2); else if (id === "sea-link") world.current?.flyTo(-83, 90, 120, 2.2, [-0.75, 0.55, 0.5]); else if (id === "dadar") world.current?.flyTo(-49, 91, 60, 2.2, [-0.6, 0.7, 0.6]); else world.current?.overview();
   };
   const areaAt = (i: number) => { if (!city) return; const zones = city.zones.filter((z) => (i < city.wards.length ? z[1] === i : z[4] === areas[i])), n = city.roadNodes; world.current?.flyTo(zones.reduce((s, z) => s + n[z[0] * 2], 0) / zones.length, zones.reduce((s, z) => s + n[z[0] * 2 + 1], 0) / zones.length, 75); };
-  const active = city ? [
+  const unplace = () => { setSpot(null); setAround(null); world.current?.setPlace(null); };
+  const trouble = (kind: IncidentKind | "flood") => { const at = spot && world.current?.nearestRoad({ x: spot[1], z: spot[2] }); if (at) put(kind, at[0], at[1], at[2]); };
+  const active: { key: string; text: string; undo: () => void; word?: string; note?: string }[] = city ? [
+    ...closures.incidents.map((i) => { const s = scenes.find((x) => x.id === i.id); return { key: `i${i.id}`, text: title(i.kind, i.name, city, s?.line), note: s && s.phase !== "over" ? progress(s) : "", word: "Clear", undo: () => change((c) => ({ ...c, incidents: c.incidents.filter((x) => x.id !== i.id) })) }; }),
     ...closures.lines.map((i) => ({ key: `l${i}`, text: `${city.lines[i].name} stopped`, undo: () => toggle("lines", i) })),
     ...closures.stations.map((i) => ({ key: `s${i}`, text: `${city.stations[i].name} shut`, undo: () => toggle("stations", i) })),
     ...(closures.roads.length ? [{ key: "r", text: "Sea Link shut", undo: () => change((c) => ({ ...c, roads: [] })) }] : []),
@@ -102,20 +130,23 @@ export function App() {
       <header className="sign"><div><span lang="mr">मुंबई</span><h1>Mumbai City Twin</h1></div><time>{clock(wind ? wind.time : time)}</time></header>
 
       {city && <>
-        <nav className="tabs" aria-label="Panels"><button type="button" aria-pressed={tab === "change"} onClick={() => setTab("change")}>Shut something</button><button type="button" aria-pressed={tab === "stuck"} onClick={() => setTab("stuck")}>Where people are stuck</button></nav>
-        <aside className={`left ${tab === "change" ? "" : "away"}`}>
+        <nav className="tabs" aria-label="Panels"><button type="button" aria-pressed={tab === "change"} onClick={() => setTab("change")}>What goes wrong</button><button type="button" aria-pressed={tab === "stuck"} onClick={() => setTab("stuck")}>Where people are stuck</button></nav>
+        <aside ref={changes} className={`left ${tab === "change" ? "" : "away"}`}>
+          <Search city={city} places={places} areas={areas} onPick={(p) => choose(p, true)} />
           <section className="card">
             <h2>What goes wrong?</h2>
             <div className="tools">
-              <button type="button" aria-pressed={tool === "station"} onClick={() => setTool(tool === "station" ? "look" : "station")}><StationIcon />Shut a station</button>
-              <button type="button" aria-pressed={tool === "flood"} onClick={() => setTool(tool === "flood" ? "look" : "flood")}><FloodIcon />Flood a road</button>
+              <button type="button" aria-pressed={tool === "station"} onClick={() => setTool(tool === "station" ? "look" : "station")}>{ICONS.station}Shut a station</button>
+              <button type="button" aria-pressed={tool === "flood"} onClick={() => setTool(tool === "flood" ? "look" : "flood")}>{ICONS.flood}Flood a road</button>
+              {KINDS.map((k) => <button key={k} type="button" aria-pressed={tool === k} onClick={() => setTool(tool === k ? "look" : k)}>{ICONS[k]}{TROUBLE[k].button}</button>)}
             </div>
-            <ul className="ready">{SCENARIOS.map((s) => <li key={s.id}><button type="button" onClick={() => cause(s.id)}><b>{s.name}</b><span>{s.note}</span></button></li>)}</ul>
+            <ul className="ready">{SCENARIOS.map((s) => <li key={s.id}><button type="button" title={s.note} onClick={() => cause(s.id)}>{s.name}</button></li>)}</ul>
           </section>
-          {anyShut && <section className="card shut-now" aria-live="polite"><h2>Shut right now</h2><ul>{active.map((a) => <li key={a.key}><span>{a.text}</span><button type="button" onClick={a.undo}>Open again</button></li>)}</ul>{!!totals?.detours && <p><b>{count(totals.detours)}</b> people on their way had to change route. They are violet on the map; stuck people are red.</p>}</section>}
+          {anyShut && <section className="card shut-now" aria-live="polite"><h2>Happening now</h2><ul>{active.map((a) => <li key={a.key}><span>{a.text}{a.note && <small>{a.note}</small>}</span><button type="button" onClick={a.undo}>{a.word ?? "Open again"}</button></li>)}</ul>{!!totals?.detours && <p><b>{count(totals.detours)}</b> people on their way had to change route. They are violet on the map; stuck people are red.</p>}</section>}
         </aside>
 
-        <aside ref={side} className={`right ${tab === "stuck" || person ? "" : "away"}`}>
+        <aside ref={side} className={`right ${tab === "stuck" ? "" : "away"}`}>
+          {spot && !person && <PlaceCard place={spot} around={around} city={city} areas={areas} onTrouble={trouble} onClose={unplace} onFollow={() => tell({ type: "follow", id: -2, near: { x: spot[1], z: spot[2], r: NEAR } })} />}
           {person && <PersonCard person={person} time={time} city={city} trainLines={trainLines} onClose={() => tell({ type: "follow", id: -1 })} onAnother={() => tell({ type: "follow", id: -2 })} />}
           <section className="card stuck">
             <h2>Where people are stuck</h2>
@@ -128,7 +159,9 @@ export function App() {
           </section>
         </aside>
 
-        {tool !== "look" && <p className="hint" role="status">{tool === "station" ? "Pick a station to shut" : "Pick a road to flood"}<button type="button" onClick={() => setTool("look")}>Cancel</button></p>}
+        {tool !== "look" && <p className="hint" role="status">{tool === "station" ? "Pick a station to shut" : tool === "flood" ? "Pick a road to flood" : TROUBLE[tool].pick}<button type="button" onClick={() => setTool("look")}>Cancel</button></p>}
+
+        {tool === "look" && news && <p className="hint" role="status">{news}</p>}
 
         {stop && station !== null && <section className="card stop" aria-label={`${stop.name} station`}>
           <header><h2>{stop.name}</h2><button type="button" className="x" aria-label="Close" onClick={() => setStation(null)}><Cross /></button></header>
@@ -153,6 +186,4 @@ export function App() {
   );
 }
 
-const StationIcon = () => <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M3 5h18v9H3z" fill="#ffc917" stroke="currentColor" strokeWidth="1.8" /><path d="M7 14v6M17 14v6M7 9.500h10" stroke="currentColor" strokeWidth="1.800" /></svg>;
-const FloodIcon = () => <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M8 3h8l1.500 9h-11z" fill="#c9c3b6" stroke="currentColor" strokeWidth="1.800" /><path d="M2 15q2.500-2.500 5 0t5 0 5 0 5 0M2 20q2.500-2.500 5 0t5 0 5 0 5 0" fill="none" stroke="#1f7fa3" strokeWidth="2.200" /></svg>;
 const Whole = () => <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M3 8V3h5M12 3h5v5M17 12v5h-5M8 17H3v-5" fill="none" stroke="currentColor" strokeWidth="2" /></svg>;
