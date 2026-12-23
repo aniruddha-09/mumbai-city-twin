@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { DOGS, FRIENDS, PLACES } from "../data/my-life";
 import { LOOKS } from "../data/college";
+import { NEIGHBOURS } from "../data/home";
 import type { Actor, Journey, Scooter } from "../game/journey";
 import { Story } from "../game/story";
 import type { Ground, Town } from "../game/town";
@@ -51,11 +52,11 @@ export class Cast {
   readonly group = new THREE.Group(); private readonly people = new Map<Actor, { body: THREE.Group; limbs: THREE.Group[]; tail?: THREE.Group; mouth?: THREE.Group; tag: THREE.Sprite; swing: number }>(); private readonly bikes = new Map<Scooter, { mesh: THREE.Mesh; on: string }>(); private readonly ball: THREE.Mesh;
   constructor(town: Town, private readonly game: Journey) {
     for (const a of game.cast) {
-      const d = DOGS.find((x) => x.name === a.name), look = LOOKS[a.name], f = look ? { shirt: look[0], trousers: look[1] } : FRIENDS.find((x) => x.name === a.name), made = d ? dog(d.coat, d.chest) : figure(f?.shirt ?? "#ffffff", f?.trousers ?? "#2f3540", null);
+      const d = DOGS.find((x) => x.name === a.name), look = LOOKS[a.name], f = look ? { shirt: look[0], trousers: look[1] } : [...FRIENDS, ...NEIGHBOURS].find((x) => x.name === a.name), made = d ? dog(d.coat, d.chest) : figure(f?.shirt ?? "#ffffff", f?.trousers ?? "#2f3540", null);
       const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: board([{ text: a.name, size: 88 }], "#17181a", "#ffffff", 360, 120), depthTest: true })); if (a.floor === undefined) tag.scale.set(0.05, 0.0167, 1); else tag.scale.set(0.036, 0.012, 1); this.group.add(made.body, tag); this.people.set(a, { ...made, tag, swing: 0 });
     }
     this.ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.0045, 1), new THREE.MeshLambertMaterial({ color: "#c8e03a" })); this.ball.castShadow = true; this.group.add(this.ball);
-    for (const [k, g] of town.grounds) { const kind = PLACES[k].ground!; if (kind !== "college") this.place(g, kind); }
+    for (const [k, g] of town.grounds) { const kind = PLACES[k].ground!; if (kind !== "college" && kind !== "hall") this.place(g, kind); }
   }
 
   /** The open ground: a garden, or a tapri with benches. */

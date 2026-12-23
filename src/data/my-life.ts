@@ -5,14 +5,15 @@ export type Dog = { name: string; coat: string; chest: string; pace: number };
 export type Question = { ask: string; right: string; wrong: string; after: string };
 export type Chat = { who: string; text: string; replies: [string, string]; then: [string, string] };
 /** What happens at a place. There is an open piece of ground next to the road for it. */
-export type Activity = { kind: "study"; friend: string } | { kind: "fetch"; throws: number } | { kind: "chai"; price: number };
+export type Activity = { kind: "study"; friend: string } | { kind: "fetch"; throws: number } | { kind: "chai"; price: number } | { kind: "ganpati" };
 export type Stage = { to: string; /** Hour of the day. */ by: number; task?: string; scooty?: boolean; activity?: Activity };
 export type Tale = { id: string; name: string; note: string; start: number; from: string; money: number; fight?: boolean; stages: Stage[]; done: string; third: string };
 
-export const PLACES: Record<string, Place & { ground?: "college" | "garden" | "chai" }> = {
+export const PLACES: Record<string, Place & { ground?: "college" | "garden" | "chai" | "hall" }> = {
   virar: { name: "Home, Virar", lon: 72.8062, lat: 19.4568 },
   college: { name: "VCET, Vasai", lon: 72.82663, lat: 19.38563, ground: "college" },
-  goregaon: { name: "Oshiwara BEST Colony", lon: 72.83897, lat: 19.15381 },
+  goregaon: { name: "Siddhivinayak, BEST Nagar", lon: 72.83838, lat: 19.153825, ground: "hall" },
+  imperial: { name: "Imperial Heights", lon: 72.83726, lat: 19.154703 },
   office: { name: "Lower Parel office", lon: 72.8268, lat: 18.9975 },
   sister: { name: "Sister's home, Ram Mandir", lon: 72.8462, lat: 19.1522, ground: "garden" },
   backroad: { name: "Malad back road", lon: 72.8345, lat: 19.179, ground: "chai" },
@@ -36,6 +37,8 @@ export const TALES: Tale[] = [
     stages: [{ to: "office", by: 9.75 }] },
   { id: "dogs", name: "Nora and Simba", note: "After work, to your sister's home at Ram Mandir. Two dogs are waiting.", start: 18, from: "office", money: 100, done: "Two tired, happy dogs.", third: "catch Simba every time",
     stages: [{ to: "sister", by: 19.25, activity: { kind: "fetch", throws: 5 } }] },
+  { id: "ganpati", name: "Ganpati at home", note: "The packed 6:30 local from Lower Parel, then down BEST Nagar road to the hall of Siddhivinayak.", start: 18.5, from: "office", money: 200, done: "Ganpati Bappa Morya!", third: "clap on the beat 10 times in the aarti",
+    stages: [{ to: "imperial", by: 20 }, { to: "goregaon", by: 20.25, task: "Down the road, past Ankur", activity: { kind: "ganpati" } }] },
   { id: "backroad", name: "Malad back road", note: "Two scooties, with Krish, Anand and Vedant. You drive.", start: 20, from: "goregaon", money: 200, done: "Same plan tomorrow?", third: "bump into nothing on the way",
     stages: [{ to: "backroad", by: 20.75, scooty: true, activity: { kind: "chai", price: 60 } }, { to: "goregaon", by: 22, scooty: true, task: "Ride home" }] },
 ];
