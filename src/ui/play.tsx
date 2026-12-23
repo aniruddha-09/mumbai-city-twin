@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { DAYS, type DayKind, type Hud, type Journey } from "../game/journey";
 import type { Spot } from "../game/town";
 import { TALES, type Tale } from "../data/my-life";
+import { STOREYS } from "../data/college";
+import { box } from "../game/campus";
 import { Story } from "../game/story";
 import type { Seat } from "../data/sights";
 import type { City } from "../sim/city";
@@ -69,7 +71,7 @@ export function Game({ world, journey, choice, tell, onTrouble, onAgain, onChang
     const a = setInterval(tick, 30), b = setInterval(show, 100); show();
     const key = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).matches("input")) return; if (KEYS[e.code] || e.code === "Space") e.preventDefault(); down.add(e.code); if (e.repeat || stop.current) return;
-      const h = latest.current; if ((e.code === "KeyE" || e.code === "Space") && h?.main) world.press(h.main.id); if (e.code === "KeyQ" && h?.other) world.press(h.other.id); if (e.code === "KeyV") world.changeEyes();
+      const h = latest.current; if (h?.lift && /^(Digit|Numpad)[0-9]$/.test(e.code)) world.press(`floor:${e.code.slice(-1)}`); if (h?.lift && e.code === "KeyG") world.press("floor:0"); if ((e.code === "KeyE" || e.code === "Space") && h?.main) world.press(h.main.id); if (e.code === "KeyQ" && h?.other) world.press(h.other.id); if (e.code === "KeyV") world.changeEyes();
     };
     const up = (e: KeyboardEvent) => { down.delete(e.code); }, away = () => down.clear();
     window.addEventListener("keydown", key); window.addEventListener("keyup", up); window.addEventListener("blur", away);
@@ -95,6 +97,7 @@ export function Game({ world, journey, choice, tell, onTrouble, onAgain, onChang
         <div className="menu"><button type="button" onClick={() => world.changeEyes()}>Change view</button><button type="button" onClick={() => setPaused(true)}>Pause</button></div>
         {hud.talk && <p className="talk" role="status"><b>{hud.talk.who}</b>{hud.talk.text}</p>}
         {hud.news && !hud.talk && <p className="say" role="status">{hud.news}</p>}
+        {hud.lift && <div className="lift" role="group" aria-label="Lift buttons">{hud.lift.names.map((n, i) => <button key={n} type="button" className={i === hud.lift!.to && hud.lift!.to !== hud.lift!.at ? "lit" : ""} aria-pressed={i === hud.lift!.at} aria-label={i ? `Floor ${n}` : "Ground floor"} onClick={() => world.press(`floor:${i}`)}>{n}</button>)}</div>}
         <div className={`acts ${hud.mode === "act" ? "answers" : ""}`}>
           {hud.main && <button type="button" className="act" disabled={!!hud.main.off} onPointerDown={(e) => { e.preventDefault(); world.press(hud.main!.id); }} onClick={(e) => { if (e.detail === 0) world.press(hud.main!.id); }}>{!touch && <kbd>E</kbd>}<span>{hud.main.text}{hud.main.off && <small>{hud.main.off}</small>}</span>{hud.push > 0 && <i style={{ width: `${hud.push * 100}%` }} />}</button>}
           {hud.other && <button type="button" className="act second" disabled={!!hud.other.off} onClick={() => world.press(hud.other!.id)}>{!touch && <kbd>Q</kbd>}<span>{hud.other.text}{hud.other.off && <small>{hud.other.off}</small>}</span></button>}
@@ -117,7 +120,7 @@ export function Game({ world, journey, choice, tell, onTrouble, onAgain, onChang
 function result(s: Story) {
   const time = s.inTime ? "You were on time" : "You were late";
   switch (s.tale.id) {
-    case "college": return `${time}, and got ${s.right} of 5 answers right with Rishiraj.`;
+    case "college": return `${time}, and got ${s.right} of 5 answers right with Rishiraj. Then the physics lab with Keshav, the chemistry lab with Ashish, and the council with Santosh.`;
     case "dogs": return `${time}. Nora and Simba brought the ball back ${s.fetched} times.`;
     case "backroad": return `Home at ${clock(s.arrivedAt)} with ${s.bumps ? `${s.bumps} bump${s.bumps > 1 ? "s" : ""}` : "no bumps"} on the way. Krish, Anand and Vedant are home too.`;
     default: return `${time}. You reached ${s.work.name} at ${clock(s.arrivedAt)} with ₹${s.money} left.`;
@@ -132,8 +135,20 @@ function Stick({ onMove }: { onMove: (x: number, y: number) => void }) {
   return <div className="stick" aria-label="Walk" onPointerDown={(e) => { id.current = e.pointerId; e.currentTarget.setPointerCapture(e.pointerId); move(e); }} onPointerMove={move} onPointerUp={end} onPointerCancel={end}><i style={{ transform: `translate(${pos[0] * 36}px, ${pos[1] * 36}px)` }} /></div>;
 }
 
+/** The floor of the college that the player is on, with the way to go. The front is at the bottom. */
+function drawPlan(c: HTMLCanvasElement, j: Story) {
+  const g = c.getContext("2d")!, campus = j.campus!, S = c.width, k = S / 1.24, me = campus.local(j), X = (v: number) => S / 2 + (v - Math.max(-0.6, Math.min(0.6, me.v))) * k, Y = (u: number) => S / 2 + 14 - (u - 0.11) * k, goal = j.goal;
+  g.fillStyle = "#f1ebdc"; g.fillRect(0, 0, S, S); g.lineWidth = 5; g.lineJoin = "round"; g.textAlign = "center"; g.textBaseline = "middle"; g.strokeStyle = "#17181a";
+  STOREYS[campus.floor].rooms.forEach((r, i) => { const b = box(i), x = X(b.v0), y = Y(b.u1), w = (b.v1 - b.v0) * k, h = (b.u1 - b.u0) * k; g.fillStyle = goal.floor === campus.floor && goal.room === i ? "#ffe08a" : "#ffffff"; g.fillRect(x, y, w, h); g.strokeRect(x, y, w, h); g.fillStyle = g.strokeStyle; let size = 21; do g.font = `700 ${size--}px Mukta, sans-serif`; while (g.measureText(r.name).width > w - 8 && size > 11); g.fillText(r.name, x + w / 2, y + h / 2); });
+  g.fillStyle = "#17708f"; campus.lifts.forEach((l) => g.fillRect(X(l.v - 0.055), Y(0.35), 0.11 * k, 0.13 * k)); g.fillStyle = "#fff"; g.font = "700 15px Mukta, sans-serif"; campus.lifts.forEach((l) => g.fillText("Lift", X(l.v), Y(0.285)));
+  g.strokeStyle = "#cf9a00"; g.lineWidth = 6; g.beginPath(); for (let i = 0; i < j.path.length; i += 2) { const p = campus.local({ x: j.path[i], z: j.path[i + 1] }); if (i) g.lineTo(X(p.v), Y(p.u)); else g.moveTo(X(p.v), Y(p.u)); } g.stroke();
+  g.fillStyle = "#17181a"; g.fillRect(0, S - 40, S, 40); g.fillStyle = "#ffc917"; g.font = "700 24px Mukta, sans-serif"; g.fillText(STOREYS[campus.floor].name, S / 2, S - 18); g.textBaseline = "alphabetic";
+  const a = Math.PI / 2 + campus.ground.out - j.heading; g.save(); g.translate(X(me.v), Y(me.u)); g.rotate(-a); g.fillStyle = "#cf1f2b"; g.strokeStyle = "#fff"; g.lineWidth = 4; g.beginPath(); g.moveTo(17, 0); g.lineTo(-11, 10); g.lineTo(-6, 0); g.lineTo(-11, -10); g.closePath(); g.stroke(); g.fill(); g.restore();
+}
+
 /** Roads, tracks and stations around the player. North is up. */
 function drawMap(c: HTMLCanvasElement, world: World, j: Journey) {
+  if (j instanceof Story && j.indoors) { drawPlan(c, j); return; }
   const g = c.getContext("2d")!, { city, town } = world.mapData(), S = c.width, k = S / (j.mode === "train" ? 60 : 16), X = (x: number) => (x - j.x) * k + S / 2, Z = (z: number) => (z - j.z) * k + S / 2, n = city.roadNodes, reach = S / k / 2 + 2;
   g.fillStyle = "#f1ebdc"; g.fillRect(0, 0, S, S); g.lineCap = "round"; g.strokeStyle = "#a9a59b";
   for (const r of town.roadsNear(j.x, j.z, reach)) { const [a, b, , lanes] = city.roads[r]; g.lineWidth = 2 + lanes * 2; g.beginPath(); g.moveTo(X(n[a * 2]), Z(n[a * 2 + 1])); g.lineTo(X(n[b * 2]), Z(n[b * 2 + 1])); g.stroke(); }
