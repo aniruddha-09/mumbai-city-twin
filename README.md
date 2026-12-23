@@ -19,11 +19,24 @@ Press **Play the game** and you are one person on the street. It is 8:30 am, you
 
 Walk with the arrow keys or WASD, or with the stick on a phone. The view can be from behind or through the person's eyes.
 
+### My life
+
+The game opens on four days from my own life:
+
+![Cutting chai on the Malad back road with Krish, Anand and Vedant](docs/chai.jpg)
+
+- **College day.** From home in Virar to VCET in Vasai by train, then five exam questions with Rishiraj.
+- **Office day.** From Goregaon to Lower Parel, with a fight on the road.
+- **Nora and Simba.** After work to Ram Mandir, to play fetch with two dogs. Simba does not always give the ball back.
+- **Malad back road.** You drive one scooty with Krish on the back, Anand and Vedant follow on the other, and there is chai at the end.
+
+Names, places, questions and what everyone says are in [`src/data/my-life.ts`](src/data/my-life.ts).
+
 ## What you can do on the map
 
-- **Find your own area.** Search 3,900 local names and 113 stations, from Oshiwara BEST Colony to Hutatma Chowk, and zoom down to the street.
+- **Find your own area.** Search 3,900 local names and 118 stations, from Oshiwara BEST Colony to Hutatma Chowk, and zoom down to the street.
 - **Make trouble there.** Start a street fight, an accident, a fire or a morcha, dig up the road, or break down a train. The road is blocked or slowed. The police van, ambulance or fire engine has to drive there through the same traffic before it clears.
-- **Visit famous places and colleges.** 24 sights and 31 colleges have their own model, from Wankhede and Siddhivinayak to IIT Bombay and Patkar College. A short tour flies you round the best known ones.
+- **Visit famous places and colleges.** 24 sights and 32 colleges have their own model, from Wankhede and Siddhivinayak to IIT Bombay and Patkar College. A short tour flies you round the best known ones.
 - **Call a crowd.** Start or end a match, let a college out or fill a temple. Hundreds of extra people travel there and back on the same trains and roads as everyone else.
 - **Ask for directions.** Compare train and car between any two places. The answer changes while you watch if something shuts on the way.
 - **See travel times.** Every road is coloured by how long it takes to reach a place from there.
@@ -44,18 +57,18 @@ Walk with the arrow keys or WASD, or with the stick on a phone. The view can be 
 Nothing is scripted. Jams come out of simple rules that every person and train follows.
 
 - **People.** Homes follow ward populations from the 2011 census. Jobs are weighted by hand towards known business areas such as BKC, Fort, Lower Parel and Andheri East. Everyone has their own leaving time.
-- **Routes.** Roads, buses, platforms and trains form one graph of 6,640 nodes and 24,048 edges. Each of the 145 destinations has its own shortest-path tree, so a person only needs to look up their next step. After a closure all the trees are rebuilt within about three minutes of city time, and that is how news of it spreads.
+- **Routes.** Roads, buses, platforms and trains form one graph of 7,744 nodes and 28,102 edges. Each of the 149 destinations has its own shortest-path tree, so a person only needs to look up their next step. After a closure all the trees are rebuilt within about three minutes of city time, and that is how news of it spreads.
 - **Trains** are real objects with limited space. They keep their distance from each other, turn round at the end of the line, and leave people behind when full. If a train stands still for ten minutes, people climb down and walk.
 - **Roads** slow down as they fill up. A fight, fire or morcha shuts the road it is on, and an accident leaves room to squeeze past.
 - **Fair comparison.** The same seed gives the same people every time. A full day with nothing shut is recorded in advance and used as the normal day.
 
-The simulation runs in a Web Worker and takes about 1 ms per step. The page only receives positions, and the graphics card moves everyone smoothly between them.
+The simulation runs in a Web Worker and takes about 2 ms per step. The page only receives positions, and the graphics card moves everyone smoothly between them.
 
 | At 10 am | People stuck |
 | --- | --- |
-| Normal day | 608 |
-| Western line stopped at 8:42 | 1,201 |
-| Cloudburst at 8:42 | 1,636 |
+| Normal day | 531 |
+| Western line stopped at 8:42 | 725 |
+| Cloudburst at 8:42 | 1,409 |
 
 ### The game
 
@@ -65,6 +78,7 @@ The game runs inside the same simulation. The trains you ride, how full they are
 
 - **Real:** the coast, ward boundaries, suburban rail tracks, local names, bus stops and the hops that buses make between them.
 - **Approximate:** metro lines, big roads such as the Sea Link and the expressways, parks and lakes. These were placed by hand. Smaller roads are straight lines between bus stops.
+- **North of Mira Road:** the tracks, stations and coast up to Virar are real. The streets there are laid out by hand in a grid along the railway, because the bus timetable does not reach them.
 - **Made up:** buildings are generated along the roads, taller where the real skyline is taller. People, timings and crowd sizes are simulated.
 
 It is not live data and should not be used to plan a trip.
@@ -76,7 +90,7 @@ npm install
 npm run dev
 ```
 
-`npm test` checks the routing against a second algorithm, that everybody gets home at the end of the day, that no train carries more than it can hold, that every kind of trouble plays out and clears, that closures really move people, that a crowd gets there and home again, and that the game can be won. For that, a simple player that follows the dots has to reach work on time on all three kinds of day and on seven other trips across the city.
+`npm test` checks the routing against a second algorithm, that everybody gets home at the end of the day, that no train carries more than it can hold, that every kind of trouble plays out and clears, that closures really move people, that a crowd gets there and home again, and that the game can be won. For that, a simple player that follows the dots has to reach work on time on all three kinds of day on seven other trips across the city, and on the four days of My life.
 
 Built with TypeScript, React, Three.js and Vite. There is no server.
 
