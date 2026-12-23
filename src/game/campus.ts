@@ -103,6 +103,13 @@ export class Campus {
   roomAt(p: Local) { if (p.u > HALL[0] && p.u < HALL[1]) return -1; for (let i = 0; i < 8; i++) { const b = box(i); if (p.v > b.v0 && p.v < b.v1 && p.u > b.u0 && p.u < b.u1) return i; } return -1; }
   /** The open floor in front of the board, just inside the door. */
   spot(room: number): Local { const b = box(room); return { v: b.door, u: b.u }; }
+  /** From anywhere in the college to a place in the garden, as far as this floor goes. */
+  out(from: Point, to: Local): Point[] {
+    if (this.climb) return [from]; const p = this.local(from), car = this.riding(p); if (this.floor || (car && car.y)) return this.way(from, 0, 0); const list: Local[] = [];
+    if (this.inside(p)) { const r = car ? -1 : this.roomAt(p); if (car) list.push({ u: MID, v: car.v }); if (r >= 0) { const b = box(r); if (Math.abs(p.v - b.door) > 0.022) list.push({ u: b.u, v: b.door }); list.push({ u: MID, v: b.door }); } if (Math.abs(p.v) > 0.03) list.push({ u: MID, v: 0 }); list.push({ u: FRONT - 0.05, v: 0 }); }
+    const a = list.at(-1) ?? p, du = to.u - a.u, dv = to.v - a.v, k = Math.max(0, Math.min(1, ((STATUE.u - a.u) * du - a.v * dv) / (du * du + dv * dv || 1))); if (Math.hypot(a.u + du * k - STATUE.u, a.v + dv * k) < STATUE.r + 0.025) list.push({ u: STATUE.u, v: a.v + to.v < 0 ? -0.23 : 0.23 });
+    while (list.length && Math.hypot(list[0].u - p.u, list[0].v - p.v) < 0.045) list.shift(); return [from, ...list.map((q) => this.world(q)), this.world(to)];
+  }
   /** From where someone is to a room on some floor, as far as this floor goes: to the room itself or into a lift. */
   way(from: Point, floor: number, room: number): Point[] {
     const p = this.local(from), out: Local[] = [p], hall = (v: number): Local[] => (out.length === 1 && Math.abs(p.v - v) < 0.022 ? [] : [{ u: MID, v }]); if (this.climb) return [from];
