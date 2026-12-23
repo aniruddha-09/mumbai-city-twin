@@ -1,6 +1,6 @@
 import type { City } from "./city";
-import type { Frame, FromWorker, Person, ToWorker } from "./messages";
-import { IDLE, ON_TRAIN, QUEUEING, Simulation, STEP, type Closures } from "./simulation";
+import type { Frame, FromWorker, Person, Spot, ToWorker } from "./messages";
+import { IDLE, isOpen, ON_TRAIN, QUEUEING, Simulation, STEP, type Closures } from "./simulation";
 
 const send = (m: FromWorker, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(m, transfer);
 const DAY = 24 * 3600, MAX_STEPS = 60;
@@ -9,7 +9,8 @@ let city: City, sim: Simulation, rate = 0, owed = 0, last = 0, task = 0, followe
 let first = 0; // how long the followed person's trip would have taken when they were picked
 const spare: Frame[] = [];
 let wanted: Closures = { incidents: [], stations: [], lines: [], floods: [], roads: [] };
-const anyShut = () => wanted.stations.length + wanted.lines.length + wanted.floods.length + wanted.roads.length > 0;
+let watched: Spot | null = null;
+const anyShut = () => !isOpen(wanted);
 
 const makeFrame = (): Frame => ({ time: 0, xz: new Float32Array(sim.state.length * 2), angle: new Float32Array(sim.state.length), kind: new Uint8Array(sim.state.length), trains: new Float32Array(sim.trainLine.length * 3) });
 
@@ -21,12 +22,15 @@ function post(withTotals: boolean) {
     queues = new Array(city.stations.length).fill(0);
     sim.queueCount.forEach((n, q) => { queues![sim.graph.platformHub[q >> 1]] += n; });
     // Speed of each road as a share of its free speed, the slower direction.
-    roads = Float32Array.from(city.roads, (r, i) => (sim.roadShut[i] ? -sim.roadShut[i] : (Math.min(sim.roadSpeed[i * 2], sim.roadSpeed[i * 2 + 1]) * 360) / r[2]));
+    roads = Float32Array.from(city.roads, (r, i) => (sim.roadShut[i] === 1 || sim.roadShut[i] === 2 ? -sim.roadShut[i] : (Math.min(sim.roadSpeed[i * 2], sim.roadSpeed[i * 2 + 1]) * 360) / r[2]));
   }
-  send({ type: "frame", run, frame, totals: withTotals ? sim.totals() : null, queues, roads }, [frame.xz.buffer, frame.angle.buffer, frame.kind.buffer, frame.trains.buffer]);
+  send({ type: "frame", run, frame, scenes: sim.scenes(), totals: withTotals ? sim.totals() : null, queues, roads }, [frame.xz.buffer, frame.angle.buffer, frame.kind.buffer, frame.trains.buffer]);
   if (withTotals && followed >= 0) person(false);
+  if (withTotals) report();
   return true;
 }
+
+const report = () => { if (watched) send({ type: "around", around: sim.around(watched.x, watched.z, watched.r) }); };
 
 function person(fresh: boolean) {
   const i = followed, s = sim.state[i], p = sim.people;
@@ -48,6 +52,16 @@ function someone() {
     const i = Math.floor(Math.random() * sim.state.length); if (sim.state[i] !== QUEUEING && sim.state[i] !== ON_TRAIN) continue;
     const goal = city.zones[sim.goal[i]][0], [x, z] = sim.placeOf(i), d = Math.hypot(city.roadNodes[goal * 2] - x, city.roadNodes[goal * 2 + 1] - z);
     if (d > far) { far = d; best = i; }
+  }
+  return best;
+}
+
+/** Someone who is close to a place right now, or failing that, the next person nearest to it. */
+function someoneNear(spot: Spot) {
+  let best = -1, least = Infinity;
+  for (let i = 0; i < sim.state.length; i++) {
+    if (sim.state[i] === IDLE) continue; const [x, z] = sim.placeOf(i), d = Math.hypot(x - spot.x, z - spot.z), score = d < spot.r ? Math.random() * spot.r : d;
+    if (score < least) { least = score; best = i; }
   }
   return best;
 }
@@ -100,7 +114,8 @@ self.onmessage = async ({ data: m }: MessageEvent<ToWorker>) => {
       if (await wind(m.to)) { if (anyShut()) sim.close(wanted); post(true); begin(going); }
       break;
     }
-    case "follow": followed = m.train !== undefined ? sim.state.findIndex((s, i) => s === ON_TRAIN && sim.at[i] === m.train) : m.id === -2 ? someone() : m.id; if (followed < 0) send({ type: "person", person: null }); else person(true); break;
+    case "follow": followed = m.train !== undefined ? sim.state.findIndex((s, i) => s === ON_TRAIN && sim.at[i] === m.train) : m.near ? someoneNear(m.near) : m.id === -2 ? someone() : m.id; if (followed < 0) send({ type: "person", person: null }); else person(true); break;
+    case "watch": watched = m.spot; if (sim) report(); break;
     case "frame": spare.push(m.frame); break;
   }
 };
