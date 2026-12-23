@@ -2,6 +2,8 @@ export type Line = { id: string; name: string; colour: string; kind: "local" | "
 export type Ward = { id: string; name: string; people: number; jobs: number; rings: number[][] };
 /** Node a, node b, free speed in km/h, lanes each way, buses per hour, index into roadNames or -1. */
 export type Road = [number, number, number, number, number, number];
+/** Reads buildings (7 numbers each) or trees (3 each). z is stored with a shift, see scripts/build-city.mjs. */
+export function unpack(data: ArrayBuffer, each: number) { const out = Int32Array.from(new Int16Array(data)); for (let i = 1; i < out.length; i += each) out[i] -= 10000; return out; }
 /** Road node, ward index or -1, residents in thousands, share of jobs, name for zones outside the city. */
 export type Zone = [number, number, number, number, string?];
 /** All positions are in units of 100 metres. x runs east and z runs south. */

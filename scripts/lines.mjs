@@ -6,7 +6,7 @@ const S = {
   Dadar: [72.8433, 19.0185], "Matunga Road": [72.8471, 19.0286], Mahim: [72.8469, 19.0405], Bandra: [72.8405, 19.0545], "Khar Road": [72.8401, 19.0692],
   Santacruz: [72.8413, 19.082], "Vile Parle": [72.8436, 19.0993], Andheri: [72.8469, 19.1187], Jogeshwari: [72.8491, 19.1366], "Ram Mandir": [72.85, 19.151],
   Goregaon: [72.8494, 19.1644], Malad: [72.8492, 19.1871], Kandivali: [72.8521, 19.2046], Borivali: [72.8564, 19.2287], Dahisar: [72.8596, 19.2502],
-  "Mira Road": [72.8561, 19.2803],
+  "Mira Road": [72.8561, 19.2803], Bhayandar: [72.8525, 19.3111], Naigaon: [72.8461, 19.3521], "Vasai Road": [72.832, 19.3827], "Nalla Sopara": [72.8189, 19.4181], Virar: [72.8118, 19.455],
   CSMT: [72.8358, 18.9445], Masjid: [72.8386, 18.9524], "Sandhurst Road": [72.8397, 18.9623], Byculla: [72.8332, 18.9769], Chinchpokli: [72.8327, 18.9868],
   "Currey Road": [72.8327, 18.9937], Parel: [72.8375, 19.009], Matunga: [72.8498, 19.0273], Sion: [72.8643, 19.0477], Kurla: [72.8794, 19.0652],
   Vidyavihar: [72.8972, 19.0793], Ghatkopar: [72.9086, 19.086], Vikhroli: [72.9283, 19.112], "Kanjur Marg": [72.928, 19.1282], Bhandup: [72.9372, 19.142],
@@ -18,7 +18,7 @@ const S = {
 const pick = (names) => names.split(", ").map((n) => { if (!S[n]) throw new Error(n); return [n, ...S[n]]; });
 
 export const LINES = [
-  { id: "western", name: "Western line", colour: "#c8233a", kind: "local", kmh: 42, headway: [2.6, 5], stops: pick("Churchgate, Marine Lines, Charni Road, Grant Road, Mumbai Central, Mahalaxmi, Lower Parel, Prabhadevi, Dadar, Matunga Road, Mahim, Bandra, Khar Road, Santacruz, Vile Parle, Andheri, Jogeshwari, Ram Mandir, Goregaon, Malad, Kandivali, Borivali, Dahisar, Mira Road") },
+  { id: "western", name: "Western line", colour: "#c8233a", kind: "local", kmh: 42, headway: [2.6, 5], stops: pick("Churchgate, Marine Lines, Charni Road, Grant Road, Mumbai Central, Mahalaxmi, Lower Parel, Prabhadevi, Dadar, Matunga Road, Mahim, Bandra, Khar Road, Santacruz, Vile Parle, Andheri, Jogeshwari, Ram Mandir, Goregaon, Malad, Kandivali, Borivali, Dahisar, Mira Road, Bhayandar, Naigaon, Vasai Road, Nalla Sopara, Virar") },
   { id: "central", name: "Central line", colour: "#1d5fbf", kind: "local", kmh: 42, headway: [2.6, 5], stops: pick("CSMT, Masjid, Sandhurst Road, Byculla, Chinchpokli, Currey Road, Parel, Dadar, Matunga, Sion, Kurla, Vidyavihar, Ghatkopar, Vikhroli, Kanjur Marg, Bhandup, Nahur, Mulund, Thane") },
   { id: "harbour", name: "Harbour line", colour: "#1c8a55", kind: "local", kmh: 38, headway: [4, 8], stops: pick("CSMT, Masjid, Sandhurst Road, Dockyard Road, Reay Road, Cotton Green, Sewri, Vadala Road, GTB Nagar, Chunabhatti, Kurla, Tilak Nagar, Chembur, Govandi, Mankhurd, Vashi") },
   { id: "harbour-west", name: "Harbour line (Goregaon)", colour: "#1c8a55", kind: "local", kmh: 38, headway: [9, 15], stops: pick("CSMT, Masjid, Sandhurst Road, Dockyard Road, Reay Road, Cotton Green, Sewri, Vadala Road, King's Circle, Mahim, Bandra, Khar Road, Santacruz, Vile Parle, Andheri, Jogeshwari, Ram Mandir, Goregaon") },

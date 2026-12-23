@@ -19,7 +19,7 @@ function street(city: City, lon: number, lat: number, big = false) {
 export type Scenario = { id: string; name: string; note: string; make: (city: City) => Closures };
 export const SCENARIOS: Scenario[] = [
   { id: "cloudburst", name: "July cloudburst", note: "Eight low-lying places go under water, from Hindmata to Malad Subway.", make: () => ({ incidents: [], stations: [], lines: [], roads: [], floods: floods.map(([, lon, lat, r], i) => { const [x, z] = place(lon, lat); return { id: i + 1, x, z, r }; }) }) },
-  { id: "western", name: "Western line stops", note: "No trains between Churchgate and Mira Road.", make: (c) => ({ incidents: [], stations: [], lines: [c.lines.findIndex((l) => l.id === "western")], roads: [], floods: [] }) },
+  { id: "western", name: "Western line stops", note: "No trains between Churchgate and Virar.", make: (c) => ({ incidents: [], stations: [], lines: [c.lines.findIndex((l) => l.id === "western")], roads: [], floods: [] }) },
   { id: "dadar", name: "Dadar station shut", note: "Trains pass the busiest interchange without stopping.", make: (c) => ({ incidents: [], stations: [c.stations.findIndex((s) => s.name === "Dadar")], lines: [], roads: [], floods: [] }) },
   { id: "bad-day", name: "Trouble in Goregaon", note: "A fight, a fire and an accident at the same time.", make: (c) => ({ stations: [], lines: [], floods: [], roads: [], incidents: [
     { id: 1, kind: "fight", name: "Goregaon West", ...street(c, 72.846, 19.1645) }, { id: 2, kind: "fire", name: "Oshiwara", ...street(c, 72.839, 19.1535) }, { id: 3, kind: "accident", name: "Goregaon East", ...street(c, 72.8565, 19.163, true) }] }) },

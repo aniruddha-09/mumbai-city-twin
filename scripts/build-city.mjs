@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { LINES } from "./lines.mjs";
+import { layNorth, NAMES, OUTSIDE } from "./north.mjs";
 
 const dir = process.argv[2];
 const load = (name) => JSON.parse(fs.readFileSync(path.join(dir, name), "utf8"));
@@ -10,7 +11,7 @@ const load = (name) => JSON.parse(fs.readFileSync(path.join(dir, name), "utf8"))
 // One unit is 100 metres. x runs east, z runs south, and the origin is near Saki Naka.
 const LON = 72.89, LAT = 19.1, KX = Math.cos((LAT * Math.PI) / 180) * 1113.2, KZ = 1113.2;
 const xz = ([lon, lat]) => [(lon - LON) * KX, (LAT - lat) * KZ];
-const BOX = { x0: xz([72.745, 0])[0], x1: xz([73.03, 0])[0], z0: xz([0, 19.315])[1], z1: xz([0, 18.87])[1] };
+const BOX = { x0: xz([72.745, 0])[0], x1: xz([73.03, 0])[0], z0: xz([0, 19.47])[1], z1: xz([0, 18.87])[1] };
 const inBox = ([x, z]) => x > BOX.x0 && x < BOX.x1 && z > BOX.z0 && z < BOX.z1;
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const r2 = (n) => Math.round(n * 100) / 100;
@@ -211,6 +212,8 @@ for (const [name, kmh, lanes, pts] of BIG) {
     last = i;
   });
 }
+const onLand = (p) => land.some(([outer, ...holes]) => inside(p, outer) && !holes.some((h) => inside(p, h)));
+{ const w = lines.find((l) => l.id === "western"); layNorth({ line: w.path, at: (hub) => w.stops.find((s) => s.hub === hub).at, nodes, adj, connect, dist, xz, onLand }); }
 // Keep only the part of the network that hangs together.
 const comp = new Int32Array(nodes.length).fill(-1); let biggest = [0, 0];
 nodes.forEach((_, s) => { if (comp[s] >= 0) return; const q = [s]; comp[s] = s; let n = 0; while (q.length) { const i = q.pop(); n++; for (const j of adj[i].keys()) if (comp[j] < 0) { comp[j] = s; q.push(j); } } if (n > biggest[0]) biggest = [n, s]; });
@@ -252,7 +255,6 @@ const TOWERS = [[72.8235, 18.927, 5, 1.2], [72.808, 18.956, 9, 1.5], [72.828, 18
 const slums = load("slumClusters.geojson").features.flatMap((f) => (f.geometry ? polys(f.geometry) : [])).map((p) => p[0].map(xz)).filter((r) => area(r) > 0.15)
   .map((r) => ({ r, x0: Math.min(...r.map((p) => p[0])), x1: Math.max(...r.map((p) => p[0])), z0: Math.min(...r.map((p) => p[1])), z1: Math.max(...r.map((p) => p[1])) }));
 const inSlum = (p) => slums.some((s) => p[0] > s.x0 && p[0] < s.x1 && p[1] > s.z0 && p[1] < s.z1 && inside(p, s.r));
-const onLand = (p) => land.some(([outer, ...holes]) => inside(p, outer) && !holes.some((h) => inside(p, h)));
 
 const segs = new Map(), SEG = 4;
 const addSeg = (a, b, gap) => { const n = Math.ceil(dist(a, b) / SEG) + 1; const seen = new Set(); for (let i = 0; i <= n; i++) for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) { const k = key([a[0] + ((b[0] - a[0]) * i) / n + dx * SEG, a[1] + ((b[1] - a[1]) * i) / n + dz * SEG], SEG); if (!seen.has(k)) { seen.add(k); segs.set(k, [...(segs.get(k) ?? []), [a, b, gap]]); } } };
@@ -280,24 +282,26 @@ for (const [a, b] of roads.slice().sort((x, y) => y[4] - x[4])) {
     }
   }
 }
+// The map is longer than 16 bits can hold, so z is shifted. unpack() in src/sim/city.ts puts it back.
+const SHIFT = 10000;
 const bin = new Int16Array(blocks.length * 7);
-blocks.forEach((b, i) => bin.set([b[0] * 100, b[1] * 100, b[2] * 100, b[3] * 100, b[4] * 1000, b[5] * 1000, b[6]], i * 7));
+blocks.forEach((b, i) => bin.set([b[0] * 100, b[1] * 100 + SHIFT, b[2] * 100, b[3] * 100, b[4] * 1000, b[5] * 1000, b[6]], i * 7));
 fs.writeFileSync("public/buildings.bin", Buffer.from(bin.buffer));
 console.log("buildings:", blocks.length, "of which small homes", blocks.filter((b) => b[6]).length, (bin.byteLength / 1024).toFixed(0), "KB");
 
 // ---- Trees: thick in the parks, thin wherever nothing is built -----------------------------------------
 const trees = [], woods = Object.entries(GREEN).filter(([n]) => !/Racecourse|Maidan/.test(n)).map(([, r]) => r);
-for (let tries = 0; tries < 400000 && trees.length < 60000; tries++) {
+for (let tries = 0; tries < 540000 && trees.length < 72000; tries++) {
   const p = [BOX.x0 + random() * (BOX.x1 - BOX.x0), BOX.z0 + random() * (BOX.z1 - BOX.z0)], wood = woods.some((r) => inside(p, r));
   if (!wood && random() < 0.8) continue;
   if (Object.values(LAKES).some((r) => inside(p, r)) || (!wood && open.some((o) => inside(p, o))) || !free(p, 0.1) || (segs.get(key(p, SEG)) ?? []).some(([q, s, gap]) => toSegment(p, q, s) < gap + 0.12) || !onLand(p)) continue;
-  trees.push(p[0] * 100, p[1] * 100, (wood ? 0.75 : 0.35) * 100 * (0.6 + random() * 0.8));
+  trees.push(p[0] * 100, p[1] * 100 + SHIFT, (wood ? 0.75 : 0.35) * 100 * (0.6 + random() * 0.8));
 }
 fs.writeFileSync("public/trees.bin", Buffer.from(new Int16Array(trees).buffer));
 console.log("trees:", trees.length / 3);
 
 // ---- Zones: where trips start and end -----------------------------------------------------------------
-// People who come from beyond the map arrive at its three edge stations.
+// Areas outside the city proper are one zone each, at their station. The ones at the edge also stand for everyone from further away.
 const zones = [];
 wards.forEach((w, k) => {
   const own = roadNodes.map((n, i) => i).filter((i) => wardAt(roadNodes[i].p) === k && !open.some((o) => inside(roadNodes[i].p, o)));
@@ -313,7 +317,8 @@ wards.forEach((w, k) => {
 // ---- Local names, from bus stops -------------------------------------------------------------------------
 const busy = new Map(); for (const [a, , hours] of hops) busy.set(a, (busy.get(a) ?? 0) + hours.reduce((s, h) => s + h, 0));
 const places = new Map(), suburban = stations.filter((s) => lines.some((l) => l.kind === "local" && l.stops.some((t) => t.hub === s.name)));
-const outsideNames = ["Mira Road", "Thane", "Vashi"].map((n) => stations.find((s) => s.name === n));
+const outsideNames = OUTSIDE.map(([n]) => stations.find((s) => s.name === n));
+for (const [label, lon, lat] of NAMES) places.set(label.toLowerCase(), [{ name: label, p: xz([lon, lat]), buses: 40 }]);
 for (const [id, [label, lon, lat]] of stops) {
   const p = xz([lon, lat]); if (!inBox(p)) continue;
   for (const part of label.replace(/\(.*?\)/g, "").split(/\s+Or\s+|\s*\/\s*/i)) {
@@ -333,7 +338,7 @@ fs.writeFileSync("public/places.json", JSON.stringify(local));
 console.log("places:", local.length, (fs.statSync("public/places.json").size / 1024).toFixed(0), "KB");
 
 const nearestNode = (name) => { const s = stations.find((t) => t.name === name); return roadNodes.reduce((b, n, i) => (dist(n.p, [s.x, s.z]) < dist(roadNodes[b].p, [s.x, s.z]) ? i : b), 0); };
-for (const [name, people, jobs] of [["Mira Road", 1500, 1.5], ["Thane", 2200, 4], ["Vashi", 1000, 4]]) zones.push([nearestNode(name), -1, people, jobs, name]);
+for (const [name, people, jobs] of OUTSIDE) zones.push([nearestNode(name), -1, people, jobs, name]);
 console.log("zones:", zones.length);
 
 const city = {

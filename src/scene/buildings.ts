@@ -14,7 +14,7 @@ export class Buildings {
   /** Numbers of the buildings that are drawn. */
   readonly shown: number[] = [];
 
-  constructor(data: Int16Array, share: number, clear: (readonly [number, number, number])[] = [], inTheWay: (x: number, z: number, r: number) => boolean = () => false) {
+  constructor(data: Int32Array, share: number, clear: (readonly [number, number, number])[] = [], inTheWay: (x: number, z: number, r: number) => boolean = () => false) {
     const tile = 34, tiles = new Map<string, number[]>(), count = data.length / 7;
     for (let i = 0; i < count; i++) { if (share < 1 && (i * 0.618) % 1 > share) continue; if (clear.some(([x, z, r]) => Math.hypot(data[i * 7] / 100 - x, data[i * 7 + 1] / 100 - z) < r + Math.max(data[i * 7 + 2], data[i * 7 + 3]) / 200) || inTheWay(data[i * 7] / 100, data[i * 7 + 1] / 100, Math.max(data[i * 7 + 2], data[i * 7 + 3]) / 200)) continue; this.shown.push(i); const k = `${Math.floor(data[i * 7] / 100 / tile)},${Math.floor(data[i * 7 + 1] / 100 / tile)}`; const list = tiles.get(k); if (list) list.push(i); else tiles.set(k, [i]); }
     const box = new THREE.BoxGeometry(1, 1, 1); box.translate(0, 0.5, 0);
