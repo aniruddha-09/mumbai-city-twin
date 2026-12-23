@@ -1,16 +1,22 @@
 # Mumbai City Twin
 
+**Live: [mumbai-city-twin.vercel.app](https://mumbai-city-twin.vercel.app)**
+
 A live 3D Mumbai where 30,000 simulated people commute. Shut a station or flood a road, and watch the crowd find another way and see which areas get stuck.
 
 ![Eight flooded places in the morning rush. Violet vehicles changed route and red ones are stuck.](docs/cloudburst.jpg)
 
 ## What you can do
 
+- **Find your own area.** Search 3,900 local names and 113 stations, from Oshiwara BEST Colony to Hutatma Chowk, and zoom down to the street.
+- **Make trouble there.** Start a street fight, an accident, a fire or a morcha, dig up the road, or break down a train. The road is blocked or slowed. The police van, ambulance or fire engine has to drive there through the same traffic before it clears.
 - **Shut a station, stop a line or flood a road.** Or pick a ready-made situation: a July cloudburst, the Western line stopped, Dadar shut, or the Sea Link shut.
 - **See who has to change route.** They turn violet. People who get stuck turn red.
 - **See where it hurts.** Areas are ranked by stuck people and compared with a normal day.
 - **Follow one person** from their platform to their door, and watch their arrival time slip when you shut something in front of them.
 - **Move through the day** on the timeline, from 5 am to midnight. The lights come on in the evening.
+
+![A street fight in Goregaon, with the police arriving](docs/fight.jpg)
 
 ![Following one person home at night](docs/night.jpg)
 
@@ -21,7 +27,7 @@ Nothing is scripted. Jams come out of simple rules that every person and train f
 - **People.** Homes follow ward populations from the 2011 census. Jobs are weighted by hand towards known business areas such as BKC, Fort, Lower Parel and Andheri East. Everyone has their own leaving time.
 - **Routes.** Roads, buses, platforms and trains form one graph of 6,640 nodes and 24,048 edges. Each of the 145 destinations has its own shortest-path tree, so a person only needs to look up their next step. After a closure all the trees are rebuilt within about three minutes of city time, and that is how news of it spreads.
 - **Trains** are real objects with limited space. They keep their distance from each other, turn round at the end of the line, and leave people behind when full. If a train stands still for ten minutes, people climb down and walk.
-- **Roads** slow down as they fill up.
+- **Roads** slow down as they fill up. A fight, fire or morcha shuts the road it is on, and an accident leaves room to squeeze past.
 - **Fair comparison.** The same seed gives the same people every time. A full day with nothing shut is recorded in advance and used as the normal day.
 
 The simulation runs in a Web Worker and takes about 1 ms per step. The page only receives positions, and the graphics card moves everyone smoothly between them.
@@ -34,7 +40,7 @@ The simulation runs in a Web Worker and takes about 1 ms per step. The page only
 
 ## What is real and what is not
 
-- **Real:** the coast, ward boundaries, suburban rail tracks, bus stops and the hops that buses make between them.
+- **Real:** the coast, ward boundaries, suburban rail tracks, local names, bus stops and the hops that buses make between them.
 - **Approximate:** metro lines, big roads such as the Sea Link and the expressways, parks and lakes. These were placed by hand. Smaller roads are straight lines between bus stops.
 - **Made up:** buildings are generated along the roads, taller where the real skyline is taller. People, timings and crowd sizes are simulated.
 
@@ -47,7 +53,7 @@ npm install
 npm run dev
 ```
 
-`npm test` checks the routing against a second algorithm, that everybody gets home at the end of the day, that no train carries more than it can hold, and that closures really move people.
+`npm test` checks the routing against a second algorithm, that everybody gets home at the end of the day, that no train carries more than it can hold, that every kind of trouble plays out and clears, and that closures really move people.
 
 Built with TypeScript, React, Three.js and Vite. There is no server.
 
