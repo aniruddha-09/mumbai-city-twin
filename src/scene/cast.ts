@@ -2,6 +2,8 @@ import * as THREE from "three";
 import { DOGS, FRIENDS, PLACES } from "../data/my-life";
 import { LOOKS } from "../data/college";
 import { NEIGHBOURS } from "../data/home";
+import { INSPECTOR, RIVALS } from "../data/matter";
+import { CART } from "../game/matter";
 import type { Actor, Journey, Scooter } from "../game/journey";
 import { Story } from "../game/story";
 import type { Ground, Town } from "../game/town";
@@ -20,6 +22,8 @@ export function figure(shirt: string, trousers: string, bag: string | null) {
   const trunk = limb([{ size: [0.23, 0.45, 0.4], at: [0, 0.68, 0], colour: shirt, taper: [0.95, 1.04] }, ...(bag ? [{ size: [0.17, 0.36, 0.32], at: [-0.19, 0.7, 0], colour: bag, taper: [0.8, 0.86] } as Part, strap(0.12), strap(-0.12)] : []), { size: [0.1, 0.08, 0.1], at: [0, 0.93, 0], colour: SKIN }, { size: [0.24, 0.27, 0.24], at: [0.01, 1.07, 0], colour: SKIN, shape: "ball" }, { size: [0.26, 0.17, 0.27], at: [-0.025, 1.155, 0], colour: HAIR, shape: "ball" }], 0, 0, 0);
   const body = new THREE.Group(); body.add(trunk, ...limbs); body.scale.setScalar(PERSON); return { body, limbs };
 }
+/** Puts a stick in a hand. */
+export function hold(arm: THREE.Group) { const m = mesh([{ size: [0.66, 0.05, 0.05], at: [0.22, -0.37, 0], colour: "#b98a4e" }]); m.visible = false; arm.add(m); return m; }
 export type Figure = { body: THREE.Group; limbs: THREE.Group[]; swing?: number; stride?: number };
 /** Moves the arms and legs of a person: walking, talking, sitting, fighting, or lying on the ground. */
 export function move(f: Figure, a: Pick<Actor, "pace" | "stride" | "pose" | "arms" | "lean">, t: number, dt: number, talks: boolean) {
@@ -49,11 +53,11 @@ const scooty = (paint: string, on: string[]): Part[] => [
 
 /** The player's own friends and dogs, their scooties, and the places where they meet. */
 export class Cast {
-  readonly group = new THREE.Group(); private readonly people = new Map<Actor, { body: THREE.Group; limbs: THREE.Group[]; tail?: THREE.Group; mouth?: THREE.Group; tag: THREE.Sprite; swing: number }>(); private readonly bikes = new Map<Scooter, { mesh: THREE.Mesh; on: string }>(); private readonly ball: THREE.Mesh;
+  readonly group = new THREE.Group(); private readonly people = new Map<Actor, { body: THREE.Group; limbs: THREE.Group[]; tail?: THREE.Group; mouth?: THREE.Group; tag: THREE.Sprite; swing: number; stick?: THREE.Object3D; rival: boolean }>(); private readonly bikes = new Map<Scooter, { mesh: THREE.Mesh; on: string }>(); private readonly ball: THREE.Mesh;
   constructor(town: Town, private readonly game: Journey) {
     for (const a of game.cast) {
-      const d = DOGS.find((x) => x.name === a.name), look = LOOKS[a.name], f = look ? { shirt: look[0], trousers: look[1] } : [...FRIENDS, ...NEIGHBOURS].find((x) => x.name === a.name), made = d ? dog(d.coat, d.chest) : figure(f?.shirt ?? "#ffffff", f?.trousers ?? "#2f3540", null);
-      const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: board([{ text: a.name, size: 88 }], "#17181a", "#ffffff", 360, 120), depthTest: true })); if (a.floor === undefined) tag.scale.set(0.05, 0.0167, 1); else tag.scale.set(0.036, 0.012, 1); this.group.add(made.body, tag); this.people.set(a, { ...made, tag, swing: 0 });
+      const d = DOGS.find((x) => x.name === a.name), look = a.floor === undefined ? undefined : LOOKS[a.name], rival = RIVALS.some((r) => r.name === a.name), f = look ? { shirt: look[0], trousers: look[1] } : [...FRIENDS, ...NEIGHBOURS, ...RIVALS, INSPECTOR].find((x) => x.name === a.name), made = d ? dog(d.coat, d.chest) : figure(f?.shirt ?? "#ffffff", f?.trousers ?? "#2f3540", null);
+      const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: board([{ text: a.name, size: a.name.length > 9 ? 70 : 88 }], rival ? "#a3131c" : "#17181a", "#ffffff", 360, 120), depthTest: true })); if (a.floor === undefined) tag.scale.set(0.05, 0.0167, 1); else tag.scale.set(0.036, 0.012, 1); this.group.add(made.body, tag); const stick = game instanceof Story && game.tale.id === "matter" ? hold(made.limbs[3]) : undefined; this.people.set(a, { ...made, tag, swing: 0, stick, rival });
     }
     this.ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.0045, 1), new THREE.MeshLambertMaterial({ color: "#c8e03a" })); this.ball.castShadow = true; this.group.add(this.ball);
     for (const [k, g] of town.grounds) { const kind = PLACES[k].ground!; if (kind !== "college" && kind !== "hall") this.place(g, kind); }
@@ -72,14 +76,15 @@ export class Cast {
       const seller = new THREE.Mesh(MODELS.person(), lit()); seller.position.set(0.26, 0.002, 0.01); seller.scale.setScalar(PERSON); seller.rotation.y = Math.PI; o.add(seller); const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.036), new THREE.MeshBasicMaterial({ map: board([{ text: "कटिंग चाय Cutting Chai", size: 62 }], "#6b3f1d", "#ffe9b8", 560, 126) })); sign.position.set(0.137, 0.137, 0); sign.rotation.y = -Math.PI / 2; o.add(sign);
       const light = new THREE.PointLight("#ffd9a0", 0.12, 1.1, 1.6); light.position.set(0.1, 0.16, 0); o.add(light); bench(0.08, 0.26, 0.4); bench(0.08, -0.26, -0.4);
     }
+    if (kind === "chai") add([{ size: [0.07, 0.006, 0.12], at: [0, 0.03, 0], colour: "#8a5a34" }, { size: [0.066, 0.012, 0.116], at: [0, 0.022, 0], colour: "#2f7d4f" }, ...[[-0.025, 0.045], [0.025, 0.045], [-0.025, -0.045], [0.025, -0.045]].map(([x, z]): Part => ({ size: [0.026, 0.026, 0.004], at: [x, 0.013, z * 1.15], colour: "#1c1c1e", shape: "wheel" })), ...Array.from({ length: 24 }, (_, i): Part => ({ size: [0.0125, 0.0125, 0.0125], at: [-0.024 + (i % 4) * 0.016, 0.039 + (i % 3 === 1 ? 0.004 : 0), -0.05 + Math.floor(i / 4) * 0.02], colour: ["#d8322a", "#f2c52e", "#f08a24"][Math.floor(i / 8)], shape: "ball" })), { size: [0.034, 0.03, 0.03], at: [0.01, 0.046, 0.05], colour: "#2f7d3a", shape: "ball" }, ...[0.055, -0.055].map((z): Part => ({ size: [0.003, 0.1, 0.003], at: [0.032, 0.08, z], colour: "#5b6167" })), { size: [0.09, 0.004, 0.14], at: [0, 0.13, 0], colour: "#d8432f" }], CART.f, CART.side, 1.15, 0.5);
     this.group.add(o);
   }
 
   update(dt: number, t: number, eye: THREE.Vector3) {
     const { game } = this, storey = game instanceof Story && game.indoors ? game.campus!.floor : -1;
     for (const [a, p] of this.people) {
-      const near = Math.hypot(a.x - game.x, a.z - game.z) < 9 && (a.floor === undefined || a.floor === storey || a.floor === -1), y = a.pose === 1 ? -9 : 0.0045 + (a.y ?? 0); p.body.visible = near && a.pose !== 1; p.tag.visible = near && Math.hypot(a.x - game.x, a.z - game.z) < (a.floor === undefined ? 1.6 : 0.42) && game.mode !== "fight"; if (!near) continue;
-      p.body.position.set(a.x, y, a.z); p.body.rotation.y = -a.heading; const step = Math.sin(a.stride * (a.dog ? 85 : 62)); 
+      const near = Math.hypot(a.x - game.x, a.z - game.z) < 9 && (a.floor === undefined || a.floor === storey || a.floor === -1), y = a.pose === 1 ? -9 : 0.0045 + (a.y ?? 0); p.body.visible = near && a.pose !== 1; p.tag.visible = near && Math.hypot(a.x - game.x, a.z - game.z) < (a.floor === undefined ? 1.6 : 0.42) && game.mode !== "fight" && !(p.rival && game.mode === "brawl"); if (a.floor === undefined) { const s = game.mode === "brawl" ? 0.6 : 1; p.tag.scale.set(0.05 * s, 0.0167 * s, 1); } if (!near) continue;
+      if (p.stick) p.stick.visible = !!a.stick; p.body.position.set(a.x, y, a.z); p.body.rotation.y = -a.heading; const step = Math.sin(a.stride * (a.dog ? 85 : 62)); 
       if (a.dog) { p.swing += ((a.pace > 0.02 ? 1 : 0) - p.swing) * Math.min(1, dt * 10); const s = p.swing * 0.8;
         const sit = a.pose === 2; p.limbs[0].rotation.z = step * s; p.limbs[1].rotation.z = -step * s; p.limbs[2].rotation.z = sit ? 1.1 : -step * s; p.limbs[3].rotation.z = sit ? 1.1 : step * s; p.body.rotation.z = sit ? 0.42 : 0; p.body.position.y = y + (sit ? 0.001 : Math.abs(step) * 0.003 * s);
         p.tail!.rotation.set(Math.sin(t * 13 + a.x) * 0.55, 0, 0.7); p.mouth!.visible = a.ball;

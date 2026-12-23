@@ -15,6 +15,7 @@ import { NAME } from "../data/college";
 import { College } from "./college";
 import { Students } from "./students";
 import { CoachView } from "./coach";
+import { MatterView } from "./matter";
 import { SocietyView } from "./society";
 import { NEAR, Player } from "./player";
 import { Street, CAR, TRAIN } from "./street";
@@ -42,7 +43,7 @@ export class World {
   private readonly renderer: THREE.WebGLRenderer; private readonly scene = new THREE.Scene(); private readonly camera = new THREE.PerspectiveCamera(38, 1, 1, 3000);
   private readonly controls: MapControls; private readonly weather = new Weather(); private readonly ground: Ground; private readonly buildings: Buildings;
   private readonly incidents = new Incidents(); private places: Place[] = []; private readonly locals: (Label & { place: Place | null })[] = []; private here: Label | null = null; private readonly eventLabels = new Map<number, Label>();
-  private society: SocietyView | null = null; private readonly town: Town; private game: { journey: Journey; street: Street; player: Player; cast: Cast; college: College | null; students: Students | null; coach: CoachView; view: View; input: Input } | null = null; private roadFlow: Float32Array | null = null; private sceneList: Scene[] = []; private queues: number[] = []; private readonly small: boolean;
+  private society: SocietyView | null = null; private readonly town: Town; private game: { journey: Journey; street: Street; player: Player; cast: Cast; college: College | null; students: Students | null; coach: CoachView; matter: MatterView | null; view: View; input: Input } | null = null; private roadFlow: Float32Array | null = null; private sceneList: Scene[] = []; private queues: number[] = []; private readonly small: boolean;
   private readonly planes: Planes; private crowd: Crowd | null = null; private trains: Trains | null = null;
   private last: Frame | null = null; private now: Frame | null = null; private arrived = 0; private gap = 0.1; private time = 8.5 * 3600;
   private readonly labels: Label[] = []; private readonly areaLabels: Label[] = []; private readonly boards: HTMLButtonElement[] = []; private sorted = 0;
@@ -126,14 +127,14 @@ export class World {
   makeJourney(home: Spot, work: Spot, day: DayKind) { return new Journey(this.town, this.trains!.lines, home, work, day); }
   makeStory(tale: Tale) { return new Story(this.town, this.trains!.lines, tale); }
   play(journey: Journey | null) {
-    if (this.game) { this.scene.remove(this.game.coach.group); this.game.coach.dispose(); this.trains!.hollow = -1; this.trains!.clear = null; this.scene.remove(this.game.street.group, this.game.player.group, this.game.cast.group); if (this.game.college) { this.scene.remove(this.game.college.group); this.game.college.dispose(); } if (this.game.students) { this.scene.remove(this.game.students.group); this.game.students.dispose(); } this.game.cast.dispose(); this.game.street.dispose(); this.game.player.dispose(); this.game = null; }
+    if (this.game) { this.scene.remove(this.game.coach.group); this.game.coach.dispose(); this.trains!.hollow = -1; this.trains!.clear = null; if (this.game.matter) { this.scene.remove(this.game.matter.group); this.game.matter.dispose(); } this.scene.remove(this.game.street.group, this.game.player.group, this.game.cast.group); if (this.game.college) { this.scene.remove(this.game.college.group); this.game.college.dispose(); } if (this.game.students) { this.scene.remove(this.game.students.group); this.game.students.dispose(); } this.game.cast.dispose(); this.game.street.dispose(); this.game.player.dispose(); this.game = null; }
     const on = !!journey, sun = this.weather.sun; this.overlay.style.display = on ? "none" : ""; this.controls.enabled = !on; this.flight = null; this.ground.plain = on; if (this.roadFlow) this.ground.setRoads(this.roadFlow);
     if (this.crowd) { this.crowd.plain = on; this.crowd.lift.value = on ? 0.002 : 0.02; if (this.last && this.now) this.crowd.show(this.last, this.now); }
     sun.shadow.normalBias = on ? 0.0015 : 0.02; sun.shadow.bias = on ? -0.00004 : -0.0006; this.weather.close = on;
     const marker = this.scene.getObjectByName(NAME.short); if (marker) marker.visible = !(journey instanceof Story && journey.college); // the real building is drawn instead
     if (!journey) { this.camera.near = 1; this.resize(); this.camera.position.set(-330, 330, 420); this.controls.target.set(-20, 0, 0); this.overview(2.4); return; }
     const street = new Street(this.town, journey, this.small), player = new Player(this.town, journey), cast = new Cast(this.town, journey), college = journey instanceof Story && journey.college ? new College(journey.college, journey) : null, students = journey instanceof Story && journey.life ? new Students(journey.life, journey) : null; if (students) this.scene.add(students.group); if (college) this.scene.add(college.group); this.scene.add(street.group, player.group, cast.group);
-    const coach = new CoachView(); this.scene.add(coach.group); this.game = { journey, coach, street, player, cast, college, students, input: { x: 0, y: 0, run: false, look: 0 }, view: { time: this.time, trains: this.now!.trains, roads: this.roadFlow, scenes: this.sceneList, place: (t) => this.trains!.place(t, this.mix) } }; this.resize();
+    const coach = new CoachView(); this.scene.add(coach.group); const matter = journey instanceof Story && journey.tale.id === "matter" ? new MatterView() : null; if (matter) this.scene.add(matter.group); this.game = { journey, coach, matter, street, player, cast, college, students, input: { x: 0, y: 0, run: false, look: 0 }, view: { time: this.time, trains: this.now!.trains, roads: this.roadFlow, scenes: this.sceneList, place: (t) => this.trains!.place(t, this.mix) } }; this.resize();
   }
   /** What the person playing is holding down. look adds up until the next picture. */
   steer(x: number, y: number, run: boolean) { if (this.game) Object.assign(this.game.input, { x, y, run }); }
@@ -147,7 +148,7 @@ export class World {
   private drawGame(dt: number, t: number) {
     const g = this.game!, j = g.journey, v = g.view; if (!this.now) return; v.time = this.time; v.trains = this.now.trains; v.roads = this.roadFlow; v.scenes = this.sceneList; j.update(dt, g.input, v); g.input.look = 0;
     const w = this.weather, hour = (this.time / 3600) % 24; w.update(hour, dt); this.buildings.night.value = w.night; widen.value = 1;
-    this.crowd!.scale.value = CAR; this.crowd!.mix.value = this.mix; this.crowd!.setNight(w.night); this.trains!.hollow = j.mode === "train" ? j.train : -1; this.trains!.clear = j.mode === "train" && !g.player.eyes ? j.coachAt : null; this.trains!.update(this.mix, TRAIN); g.coach.update(j, v, g.player.eyes); this.society?.update(t, dt, j, w.night, g.player.eyes); this.ground.update(dt, w.night, 6); this.incidents.update(this.still ? 1 : t, dt, 0.075);
+    this.crowd!.scale.value = CAR; this.crowd!.mix.value = this.mix; this.crowd!.setNight(w.night); this.trains!.hollow = j.mode === "train" ? j.train : -1; this.trains!.clear = j.mode === "train" && !g.player.eyes ? j.coachAt : null; this.trains!.update(this.mix, TRAIN); g.coach.update(j, v, g.player.eyes); if (g.matter && j instanceof Story) g.matter.update(j.matter, t); this.society?.update(t, dt, j, w.night, g.player.eyes); this.ground.update(dt, w.night, 6); this.incidents.update(this.still ? 1 : t, dt, 0.075);
     g.street.update(dt, t, this.queues, this.roadFlow, this.sceneList.filter((s) => s.phase !== "over" && s.kind !== "breakdown")); g.college?.update(t, g.player.eyes); if (g.students && g.college) { g.students.group.visible = g.college.group.visible; if (g.students.group.visible) g.students.update(dt, t, this.camera.position); } g.cast.hideFirst = g.player.eyes; g.cast.update(dt, t, this.camera.position); g.player.update(dt, this.camera, this.camera.aspect < 0.8 ? 1.15 : 1);
     this.camera.near = NEAR; this.camera.far = 120; this.camera.updateProjectionMatrix(); const fog = this.scene.fog as THREE.Fog; fog.near = 5; fog.far = 70;
     this.v.set(j.x, 0, j.z); w.sun.position.copy(this.v).addScaledVector(w.direction, 60); w.sun.target.position.copy(this.v);

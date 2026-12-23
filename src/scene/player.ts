@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { COACH } from "../game/coach";
 import type { Journey } from "../game/journey";
 import { PLATFORM, type Town } from "../game/town";
-import { figure } from "./cast";
+import { figure, hold } from "./cast";
 import { MODELS } from "./models";
 import { CAR } from "./street";
 
@@ -13,11 +13,11 @@ export const NEAR = 0.006;
 
 /** The person being played, the vehicle they sit in, and the camera behind them. */
 export class Player {
-  readonly group = new THREE.Group(); private readonly body: THREE.Group; private readonly limbs: THREE.Group[]; private readonly rides: Record<"auto" | "taxi" | "bus", THREE.Mesh>;
+  readonly group = new THREE.Group(); private readonly body: THREE.Group; private readonly limbs: THREE.Group[]; private readonly stick: THREE.Object3D; private readonly rides: Record<"auto" | "taxi" | "bus", THREE.Mesh>;
   /** Through the person's own eyes. */ eyes = false; pitch = 0.3; private back = 0.3; private readonly from = new THREE.Vector3(); private readonly look = new THREE.Vector3(); private fresh = true; private swing = 0; private steep = 0; private shot = false; private readonly aim = new THREE.Vector3();
 
   constructor(private readonly town: Town, private readonly game: Journey) {
-    const me = figure("#ffc917", "#2c4f7c", "#a3262b"); this.body = me.body; this.limbs = me.limbs; this.group.add(this.body);
+    const me = figure("#ffc917", "#2c4f7c", "#a3262b"); this.body = me.body; this.limbs = me.limbs; this.stick = hold(me.limbs[3]); this.group.add(this.body);
     const ride = (g: THREE.BufferGeometry, size: number) => { const m = new THREE.Mesh(g, lit()); m.castShadow = true; m.scale.setScalar(size); m.visible = false; this.group.add(m); return m; };
     this.rides = { auto: ride(MODELS.auto(), CAR * 0.8), taxi: ride(MODELS.taxi(), CAR), bus: ride(MODELS.bus(), CAR * 1.25) };
   }
@@ -27,7 +27,7 @@ export class Player {
     for (const k of ["auto", "taxi", "bus"] as const) { const m = this.rides[k]; m.visible = riding && k === kind; if (m.visible) { m.position.set(g.x, 0.003, g.z); m.rotation.y = -g.heading; } }
     this.body.visible = !riding && !this.eyes && g.mode !== "scooty"; const step = Math.sin(g.stride * 62), want = g.pace > 0 ? Math.min(1, 0.45 + g.pace * 1.3) : 0; this.swing += (want - this.swing) * Math.min(1, dt * 10); const s = this.swing;
     this.limbs[0].rotation.z = step * 0.8 * s; this.limbs[1].rotation.z = -step * 0.8 * s; this.limbs[2].rotation.z = -step * 0.7 * s; this.limbs[3].rotation.z = train && !g.pace ? 2.6 : step * 0.7 * s; // holding on in the train
-    if (g.sitting) { this.limbs[0].rotation.z = this.limbs[1].rotation.z = 1.45; this.limbs[2].rotation.z = this.limbs[3].rotation.z = 0.95; }
+    this.stick.visible = g.stick; if (g.sitting) { this.limbs[0].rotation.z = this.limbs[1].rotation.z = 1.45; this.limbs[2].rotation.z = this.limbs[3].rotation.z = 0.95; }
     if (g.arms) { this.limbs[2].rotation.z = g.arms[0]; this.limbs[3].rotation.z = g.arms[1]; } this.body.rotation.z += ((g.fallen ? 1.5 : 0) - this.body.rotation.z) * Math.min(1, dt * 12);
     this.body.position.set(g.x, g.height + (train ? 0 : !g.indoors && g.onPath ? 0.007 : 0.003) + Math.abs(step) * 0.0022 * s, g.z); this.body.rotation.y = -g.heading;
 
