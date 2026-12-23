@@ -29,7 +29,7 @@ const REFRESH_EVERY = 900;     // seconds between route updates on a quiet day
 export type Flood = { id: number; x: number; z: number; r: number };
 /** Things that happen on a street or a track and, mostly, end by themselves. */
 export type IncidentKind = "fight" | "accident" | "fire" | "march" | "roadworks" | "breakdown";
-export type Incident = { id: number; kind: IncidentKind; x: number; z: number; road: number };
+export type Incident = { id: number; kind: IncidentKind; x: number; z: number; road: number; name?: string };
 export type Closures = { stations: number[]; lines: number[]; floods: Flood[]; roads: number[]; incidents: Incident[] };
 export const isOpen = (c: Closures) => c.stations.length + c.lines.length + c.floods.length + c.roads.length + c.incidents.length === 0;
 /** How an incident looks right now. help is the police van, ambulance or fire engine. minutes counts down to the next change. */
@@ -218,14 +218,19 @@ export class Simulation {
       this.trainHeld[t] = 1; l.hop = this.boardEdge[q] >= 0 ? q : -1; l.phase = "working"; l.until = this.time + LASTS.breakdown;
     } else if (i.kind === "march") {
       // A march keeps going as straight as the streets allow.
-      let e = i.road * 2, length = 0; const seen = new Set<number>();
-      while (length < MARCH_LENGTH && !seen.has(e >> 1)) {
-        l.path.push(e); seen.add(e >> 1); length += this.roadLength(e >> 1);
-        const at = g.driveTo[e], from = g.driveFrom[e], dx = g.x[at] - g.x[from], dz = g.z[at] - g.z[from]; let straight = -0.2, next = -1;
-        for (let k = g.driveInStart[at]; k < g.driveInStart[at + 1]; k++) { const o = g.driveIncoming[k] ^ 1, n = g.driveTo[o], ex = g.x[n] - g.x[at], ez = g.z[n] - g.z[at], c = (dx * ex + dz * ez) / (Math.hypot(dx, dz) * Math.hypot(ex, ez) || 1); if (!seen.has(o >> 1) && c > straight) { straight = c; next = o; } }
-        if (next < 0) break; e = next;
+      let longest = 0;
+      for (const start of [i.road * 2, i.road * 2 + 1]) {
+        let e = start, length = 0; const seen = new Set<number>(), path: number[] = [];
+        while (length < MARCH_LENGTH && !seen.has(e >> 1)) {
+          path.push(e); seen.add(e >> 1); length += this.roadLength(e >> 1);
+          const at = g.driveTo[e], from = g.driveFrom[e], dx = g.x[at] - g.x[from], dz = g.z[at] - g.z[from]; let straight = -0.2, next = -1;
+          for (let k = g.driveInStart[at]; k < g.driveInStart[at + 1]; k++) { const o = g.driveIncoming[k] ^ 1, n = g.driveTo[o], ex = g.x[n] - g.x[at], ez = g.z[n] - g.z[at], c = (dx * ex + dz * ez) / (Math.hypot(dx, dz) * Math.hypot(ex, ez) || 1); if (!seen.has(o >> 1) && c > straight) { straight = c; next = o; } }
+          if (next < 0) break; e = next;
+        }
+        if (length > longest) { longest = length; l.path = path; }
       }
-      l.phase = "working"; l.roads = l.path.slice(0, 2).map((x) => x >> 1); l.along = 0;
+      l.phase = "working"; l.roads = l.path.slice(0, 2).map((x) => x >> 1);
+      const from = g.driveFrom[l.path[0]]; l.along = Math.min(this.roadLength(i.road), Math.hypot(g.x[from] - i.x, g.z[from] - i.z));
     } else if (HELP[i.kind]) l.until = this.time + HELP[i.kind]![0] * 60;
     else l.phase = "working";
     return l;
