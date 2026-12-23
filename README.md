@@ -10,10 +10,10 @@ A live 3D Mumbai where 30,000 simulated people commute. Shut a station or flood 
 
 Press **Play the game** and you are one person on the street. It is 8:30 am, you have ₹200 and an office to reach.
 
-![Hanging from the door of a local train](docs/game.jpg)
+![Inside a packed Virar local](docs/game.jpg)
 
 - **Get to the station** on foot, by auto or by bus. The yellow dots show the way, and lead round a road once you have seen that it is blocked.
-- **Push into the train.** The fuller it is, the harder it gets. Get off at the right station, or you have to find your way back.
+- **Push into the train.** The fuller it is, the harder it gets. Inside, the coach is packed too: push through to the door before your station, or the train takes you on to the next one.
 - **Pick a day.** On a normal day there is a fight on your road. On a bad day your train also breaks down, and you can wait or climb down and walk. On a rainy day the roads are flooded.
 - **Choose any home and any workplace.** You get one to three stars for time and money left, or a half day if you are late.
 
@@ -21,12 +21,13 @@ Walk with the arrow keys or WASD, or with the stick on a phone. The view can be 
 
 ### My life
 
-The game opens on four days from my own life:
+The game opens on five days from my own life:
 
 ![Cutting chai on the Malad back road with Krish, Anand and Vedant](docs/chai.jpg)
 
 - **College day.** From home in Virar to VCET in Vasai by train, then into the college: past the statue, up one of the two lifts to BE Computer on the second floor, attendance in the NLP lecture of Sridhar Sir, and five exam questions with Rishiraj. After class there is the physics lab with Keshav and the chemistry lab with Ashish, and then a match of cricket outside.
 - **Office day.** From Goregaon to Lower Parel, with a fight on the road.
+- **Ganpati at home.** The packed evening local from Lower Parel, then down the road in BEST Nagar, Goregaon: past Imperial Heights, the tallest, then Ankur, to my building Siddhivinayak. In the hall on the ground floor, take the modaks to Bappa, light the lamps, clap along to the aarti, and dance with Krish, Anand and Vedant.
 - **Nora and Simba.** After work to Ram Mandir, to play fetch with two dogs. Simba does not always give the ball back.
 - **Malad back road.** You drive one scooty with Krish on the back, Anand and Vedant follow on the other, and there is chai at the end.
 
@@ -43,7 +44,7 @@ Around 200 students walk, sit and stand about in the college, each with a name o
 
 The college is a whole building with four floors, eight rooms on each, two lifts and stairs, and every room can be walked into. The front, the brown tower and the cricket ground follow a photo of the campus. Which class sits in which room is made up, apart from my own floor.
 
-Names, places, questions and what everyone says are in [`src/data/my-life.ts`](src/data/my-life.ts), and the rooms and classmates in [`src/data/college.ts`](src/data/college.ts).
+Names, places, questions and what everyone says are in [`src/data/my-life.ts`](src/data/my-life.ts), the rooms and classmates in [`src/data/college.ts`](src/data/college.ts), and my road and neighbours in [`src/data/home.ts`](src/data/home.ts).
 
 ## What you can do on the map
 
