@@ -109,7 +109,8 @@ self.onmessage = async ({ data: m }: MessageEvent<ToWorker>) => {
     case "jump": {
       // Going back in time starts the day again. The closures come back at the end, so the jump lands on a normal city.
       clearInterval(ticking); ticking = 0; followed = -1; wanted = m.closures; run = m.run; send({ type: "person", person: null });
-      if (m.to < sim.time % DAY || sim.time >= DAY) sim = new Simulation(city, PEOPLE, VISITORS);
+      if (m.quick || m.to < sim.time % DAY || sim.time >= DAY) sim = new Simulation(city, PEOPLE, VISITORS);
+      if (m.quick) sim.skipTo(m.to - 2.2 * 3600); // long enough for the trains to fill the lines
       if (await wind(m.to)) { if (anyShut()) sim.close(wanted); post(true); begin(going); }
       break;
     }

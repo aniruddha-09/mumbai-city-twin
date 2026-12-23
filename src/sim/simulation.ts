@@ -179,6 +179,11 @@ export class Simulation {
 
   private routeVenues() { this.venues.forEach((v, s) => { if (v) this.route(this.city.zones.length + s); }); }
 
+  /** Starts a fresh day later on, with everyone who should be at work already there. Whoever would be on the way just then is left at home or at work. */
+  skipTo(time: number) {
+    const p = this.people; this.time = time; this.trainMoved.fill(time);
+    for (let i = 0; i < p.count; i++) if (p.leave[i] <= time) { const there = p.back[i] > time; this.out[i] = there ? 1 : 0; this.due[i] = there ? p.back[i] : p.leave[i] + 24 * HOUR; }
+  }
   headway(line: number) { const [busy, quiet] = this.city.lines[line].headway; return (quiet + (busy - quiet) * rush(this.time)) * 60; }
 
   // ---- Closing and opening ----------------------------------------------------------------------------

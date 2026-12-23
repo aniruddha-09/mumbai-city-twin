@@ -11,7 +11,7 @@ export type ToWorker =
   | { type: "start"; city: City; at: number }
   | { type: "speed"; speed: number }
   | { type: "close"; closures: Closures }
-  | { type: "jump"; run: number; to: number; closures: Closures }
+  | { type: "jump"; run: number; to: number; closures: Closures; /** Skip most of the day instead of playing through it. */ quick?: boolean }
   /** A person's number, or -1 to stop, or -2 for anyone with a long trip ahead. With a train, someone on it. */
   | { type: "follow"; id: number; train?: number; near?: Spot }
   /** Keep reporting on one place, or stop. */
