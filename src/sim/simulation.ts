@@ -7,6 +7,8 @@ export const STEP = 4; // seconds of city time per step
 export const PEOPLE = 30000;
 export const START = 5 * HOUR;
 export const IDLE = 0, WALKING = 1, RIDING = 2, DRIVING = 3, QUEUEING = 4, ON_TRAIN = 5, PAUSED = 6;
+/** A closed road empties at a normal pace. In a flooded one people wade and vehicles crawl. */
+const FLOODED = 1, CLOSED = 2;
 const MOVING = 0, AT_STOP = 1, PARKED = 2;
 
 /** After this many seconds without getting anywhere, a person counts as stuck. */
@@ -14,15 +16,15 @@ export const STUCK_AFTER = 12 * 60;
 const TRAIN_GAP = 4;           // trains keep 400 m apart
 const DWELL = 28;
 const CLIMB_DOWN = 10 * 60;    // after this long at a standstill people climb down and walk along the tracks
-const ROOM = { local: 40, metro: 17 };
+const ROOM = { local: 32, metro: 14 };
 const ROAD_ROOM = 1.5;         // simulated cars per lane per 100 m before traffic stops
 const CAR = 4, SEAT = 1;       // a bus passenger takes a quarter of the road that a driver does
 const BUS_DISLIKE = 1.45;      // a minute in traffic feels longer than a minute on a train
-const REFRESH_EVERY = 1500;    // seconds between route updates on a quiet day
+const REFRESH_EVERY = 900;     // seconds between route updates on a quiet day
 
 export type Flood = { id: number; x: number; z: number; r: number };
 export type Closures = { stations: number[]; lines: number[]; floods: Flood[]; roads: number[] };
-export type Totals = { time: number; travelling: number; stuck: number; trip: number; areas: number[] };
+export type Totals = { time: number; travelling: number; stuck: number; detours: number; trip: number; areas: number[] };
 export type Leg = { mode: "walk" | "ride" | "drive" | "train"; line: number; from: string; to: string; minutes: number; path: number[] };
 
 const peak = (t: number, from: number, to: number) => { const h = (t / HOUR) % 24; return Math.max(0, Math.min(1, (h - from + 0.7) / 0.7, (to + 0.7 - h) / 0.7)); };
@@ -35,12 +37,14 @@ export class Simulation {
 
   // People
   readonly state: Uint8Array; readonly pos: Float32Array; readonly at: Int32Array; readonly goal: Int16Array;
+  /** 1 for people who had to change their route on this trip. */
+  readonly detour: Uint8Array;
   readonly since: Float64Array; readonly started: Float64Array;
   private readonly due: Float64Array; private readonly out: Uint8Array; private readonly link: Int32Array; private readonly pace: Float32Array;
 
   // Platforms: one queue per platform and direction
   readonly queueCount: Int32Array; private readonly queueHead: Int32Array; private readonly queueTail: Int32Array;
-  private readonly served: Float32Array; private readonly boardEdge: Int32Array; private readonly load: Float32Array;
+  private readonly served: Float32Array; private readonly crowding: Float32Array; private readonly boardEdge: Int32Array; private readonly load: Float32Array;
 
   // Trains
   readonly trainLine: Int32Array; readonly trainDir: Uint8Array; readonly trainPos: Float32Array; readonly trainState: Uint8Array; readonly trainLoad: Int32Array;
@@ -64,11 +68,11 @@ export class Simulation {
     this.people = makePeople(city, count);
     this.tracks = city.lines.map((l) => new Track(l.path));
     this.state = new Uint8Array(count); this.pos = new Float32Array(count); this.at = new Int32Array(count); this.goal = new Int16Array(count);
-    this.since = new Float64Array(count); this.started = new Float64Array(count); this.due = Float64Array.from(this.people.leave); this.out = new Uint8Array(count);
+    this.since = new Float64Array(count); this.detour = new Uint8Array(count); this.started = new Float64Array(count); this.due = Float64Array.from(this.people.leave); this.out = new Uint8Array(count);
     this.link = new Int32Array(count).fill(-1); this.pace = Float32Array.from({ length: count }, () => 0.88 + this.random() * 0.24);
 
     this.queueCount = new Int32Array(Q); this.queueHead = new Int32Array(Q).fill(-1); this.queueTail = new Int32Array(Q).fill(-1);
-    this.served = new Float32Array(Q); this.load = new Float32Array(Q); this.boardEdge = new Int32Array(Q).fill(-1);
+    this.served = new Float32Array(Q); this.crowding = new Float32Array(Q); this.load = new Float32Array(Q); this.boardEdge = new Int32Array(Q).fill(-1);
     for (let e = 0; e < g.edges; e++) if (g.kind[e] === BOARD) this.boardEdge[g.ref[e]] = e;
     for (let q = 0; q < Q; q++) this.served[q] = this.room(g.platformLine[q >> 1]) * 0.4;
 
@@ -113,6 +117,8 @@ export class Simulation {
 
   private price() {
     const g = this.graph, { cost, kind, length, ref } = g;
+    // Smoothed, so that one full platform does not send everyone the other way at once.
+    for (let q = 0; q < this.crowding.length; q++) this.crowding[q] += (this.queueCount[q] - this.crowding[q]) * 0.2;
     for (let e = 0; e < g.edges; e++) {
       const r = ref[e];
       switch (kind[e]) {
@@ -126,7 +132,7 @@ export class Simulation {
         case ALIGHT: cost[e] = this.stationShut[g.platformHub[r]] ? Infinity : 5; break;
         case BOARD: {
           const l = g.platformLine[r >> 1];
-          cost[e] = this.stationShut[g.platformHub[r >> 1]] || this.lineShut[l] ? Infinity : this.headway(l) * (0.5 + Math.min(12, this.queueCount[r] / Math.max(2, this.served[r])));
+          cost[e] = this.stationShut[g.platformHub[r >> 1]] || this.lineShut[l] ? Infinity : this.headway(l) * (0.5 + Math.min(12, this.crowding[r] / Math.max(2, this.served[r])));
           break;
         }
         case RAIL: {
@@ -149,14 +155,15 @@ export class Simulation {
   // ---- Closing and opening ----------------------------------------------------------------------------
 
   close(c: Closures) {
-    const g = this.graph, { city } = this;
+    const g = this.graph, { city } = this, wasOpen = this.closures.stations.length + this.closures.lines.length + this.closures.floods.length + this.closures.roads.length === 0;
+    if (wasOpen) this.detour.fill(0);
     this.closures = c;
     this.stationShut.fill(0); this.lineShut.fill(0); this.roadShut.fill(0); this.hopFlooded.fill(0);
     for (const s of c.stations) this.stationShut[s] = 1;
     for (const l of c.lines) this.lineShut[l] = 1;
-    for (const r of c.roads) this.roadShut[r] = 1;
+    for (const r of c.roads) this.roadShut[r] = CLOSED;
     for (const f of c.floods) {
-      city.roads.forEach(([a, b], r) => { if (nearSegment(f.x, f.z, g.x[a], g.z[a], g.x[b], g.z[b]) < f.r) this.roadShut[r] = 1; });
+      city.roads.forEach(([a, b], r) => { if (nearSegment(f.x, f.z, g.x[a], g.z[a], g.x[b], g.z[b]) < f.r) this.roadShut[r] = FLOODED; });
       // Water on the tracks slows local trains. The metro runs above or below it.
       const p = [0, 0, 0];
       for (let q = 0; q < this.hopFlooded.length; q++) {
@@ -165,6 +172,7 @@ export class Simulation {
         for (let i = 0; i <= 12; i++) { this.tracks[l].point(a + ((b - a) * i) / 12, p); if (Math.hypot(p[0] - f.x, p[1] - f.z) < f.r) { this.hopFlooded[q] = 1; break; } }
       }
     }
+    this.countDetours();
     // Vehicles that had only just entered a shut road turn round.
     for (let i = 0; i < this.state.length; i++) {
       if (this.state[i] !== DRIVING && this.state[i] !== RIDING) continue;
@@ -174,6 +182,29 @@ export class Simulation {
       this.roadLoad[r] -= size; this.roadLoad[r ^ 1] += size; this.pos[i] = l - this.pos[i]; this.at[i] = e ^ 1;
     }
     this.news++; this.urgent = city.zones.length; this.price();
+  }
+
+  /** Marks everyone on the move whose planned route uses something that is now shut. */
+  private countDetours() {
+    const g = this.graph;
+    for (let i = 0; i < this.state.length; i++) {
+      if (this.state[i] === IDLE || this.detour[i]) continue;
+      const z = this.goal[i], goal = this.city.zones[z][0], driving = this.state[i] === DRIVING, next = driving ? this.nextDrive[z] : this.next[z];
+      for (let n = this.nodeOf(i), hops = 0; n !== goal && hops < 3000; hops++) {
+        const e = next[n]; if (e < 0) break;
+        if (driving ? this.roadShut[e >> 1] : this.isShut(e)) { this.detour[i] = 1; break; }
+        n = driving ? g.driveTo[e] : g.to[e];
+      }
+    }
+  }
+  private isShut(e: number) {
+    const g = this.graph, r = g.ref[e];
+    switch (g.kind[e]) {
+      case WALK: case RIDE: return this.roadShut[r >> 1] > 0;
+      case ENTER: case ALIGHT: return this.stationShut[g.platformHub[r]] === 1;
+      case BOARD: case RAIL: return this.lineShut[g.platformLine[r >> 1]] === 1;
+      default: return false;
+    }
   }
 
   // ---- One step ------------------------------------------------------------------------------------------
@@ -195,7 +226,7 @@ export class Simulation {
     const roads = this.city.roads, other = 0.06 + 0.3 * rush(this.time) + (this.time % (24 * HOUR) > 11 * HOUR && this.time % (24 * HOUR) < 17.5 * HOUR ? 0.14 : 0);
     for (let r = 0; r < roads.length; r++) for (let d = 0; d < 2; d++) {
       const k = r * 2 + d, full = Math.min(1, other + this.roadLoad[k] / this.roadRoom[r]);
-      const target = speed(roads[r][2]) * (this.roadShut[r] ? 0.05 : Math.max(0.07, 1 - full * full));
+      const target = speed(roads[r][2]) * (this.roadShut[r] === FLOODED ? 0.05 : this.roadShut[r] === CLOSED ? 0.6 : Math.max(0.07, 1 - full * full));
       this.roadSpeed[k] += (target - this.roadSpeed[k]) * 0.35;
     }
   }
@@ -207,7 +238,7 @@ export class Simulation {
         case IDLE: if (time >= due[i]) this.setOff(i); break;
         case WALKING: {
           const e = at[i];
-          pos[i] += WALK_SPEED * pace[i] * STEP * (g.kind[e] === WALK && this.roadShut[g.ref[e] >> 1] ? 0.35 : 1);
+          pos[i] += WALK_SPEED * pace[i] * STEP * (g.kind[e] === WALK && this.roadShut[g.ref[e] >> 1] === FLOODED ? 0.35 : 1);
           if (pos[i] >= g.length[e]) this.advance(i, g.to[e]);
           break;
         }
@@ -238,7 +269,7 @@ export class Simulation {
   private arrive(i: number) {
     const p = this.people, day = Math.floor(this.time / (24 * HOUR)) * 24 * HOUR;
     this.trips.push([this.time, this.time - this.started[i]]);
-    this.state[i] = IDLE;
+    this.state[i] = IDLE; this.detour[i] = 0;
     if (this.out[i] === 0) { this.out[i] = 1; this.due[i] = Math.max(this.time + HOUR, (p.leave[i] > this.time ? 0 : day) + p.back[i]); }
     else { this.out[i] = 0; const morning = day + p.leave[i]; this.due[i] = morning > this.time ? morning : morning + 24 * HOUR; }
   }
@@ -388,7 +419,7 @@ export class Simulation {
     }
   }
 
-  /** Everything the map needs to draw one moment. Kinds match the state numbers, plus 16 for people who are stuck. */
+  /** Everything the map needs to draw one moment. Kinds match the state numbers, plus 16 for people who are stuck and 32 for people who changed route. */
   snapshot(xz: Float32Array, angle: Float32Array, kind: Uint8Array, trains: Float32Array) {
     const g = this.graph, { state, at, pos } = this, seen = new Int32Array(this.queueCount.length);
     for (let q = 0; q < this.queueCount.length; q++) for (let i = this.queueHead[q]; i >= 0; i = this.link[i]) {
@@ -399,7 +430,7 @@ export class Simulation {
     for (let i = 0; i < state.length; i++) {
       const s = state[i];
       if (s === IDLE || s === ON_TRAIN) { kind[i] = 0; continue; }
-      kind[i] = s | (this.isStuck(i) ? 16 : 0);
+      kind[i] = s | (this.isStuck(i) ? 16 : 0) | (this.detour[i] ? 32 : 0);
       if (s === QUEUEING) continue;
       let a: number, b: number, side: number;
       if (s === PAUSED) { const n = at[i], turn = i * 2.39996; xz[i * 2] = g.x[n] + Math.cos(turn) * 0.16; xz[i * 2 + 1] = g.z[n] + Math.sin(turn) * 0.16; angle[i] = turn; continue; }
@@ -464,15 +495,15 @@ export class Simulation {
   nameOf(node: number) { return node >= this.graph.platformBase ? this.city.stations[this.graph.platformHub[(node >= this.graph.boardBase ? (node - this.graph.boardBase) >> 1 : node - this.graph.platformBase)]].name : node >= this.graph.hubBase ? this.city.stations[node - this.graph.hubBase].name : this.areas[this.areaOf[node]]; }
 
   totals(): Totals {
-    const areas = new Array<number>(this.areas.length).fill(0); let travelling = 0, stuck = 0;
+    const areas = new Array<number>(this.areas.length).fill(0); let travelling = 0, stuck = 0, detours = 0;
     for (let i = 0; i < this.state.length; i++) {
       if (this.state[i] === IDLE) continue;
-      travelling++;
+      travelling++; detours += this.detour[i];
       if (this.isStuck(i)) { stuck++; areas[this.areaOf[this.nodeOf(i)]]++; }
     }
     while (this.trips.length && this.trips[0][0] < this.time - 45 * 60) this.trips.splice(0, Math.max(1, this.trips.findIndex((t) => t[0] >= this.time - 45 * 60)));
     let sum = 0; for (const t of this.trips) sum += t[1];
-    return { time: this.time, travelling, stuck, trip: this.trips.length ? sum / this.trips.length / 60 : 0, areas };
+    return { time: this.time, travelling, stuck, detours, trip: this.trips.length ? sum / this.trips.length / 60 : 0, areas };
   }
 }
 
