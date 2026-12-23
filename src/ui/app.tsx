@@ -83,8 +83,8 @@ export function App() {
 
   const jump = (to: number) => { setWind({ done: 0, time: 5 * 3600, to }); setPerson(null); tell({ type: "jump", run: ++run.current, to, closures }); };
   const toggle = (kind: "stations" | "lines", i: number) => change((c) => ({ ...c, [kind]: c[kind].includes(i) ? c[kind].filter((x) => x !== i) : [...c[kind], i] }));
-  const run = (id: string) => {
-    if (!city) return; const s = SCENARIOS.find((x) => x.id === id)!; setClosures(s.make(city)); setStation(null); setTool("look");
+  const cause = (id: string) => {
+    if (!city) return; const s = SCENARIOS.find((x) => x.id === id)!; tell({ type: "close", closures: OPEN_CITY }); setClosures(s.make(city)); setStation(null); setTool("look");
     if (id === "sea-link") world.current?.flyTo(-83, 90, 120, 2.2, [-0.75, 0.55, 0.5]); else if (id === "dadar") world.current?.flyTo(-49, 91, 60, 2.2, [-0.6, 0.7, 0.6]); else world.current?.overview();
   };
   const areaAt = (i: number) => { if (!city) return; const zones = city.zones.filter((z) => (i < city.wards.length ? z[1] === i : z[4] === areas[i])), n = city.roadNodes; world.current?.flyTo(zones.reduce((s, z) => s + n[z[0] * 2], 0) / zones.length, zones.reduce((s, z) => s + n[z[0] * 2 + 1], 0) / zones.length, 75); };
@@ -110,7 +110,7 @@ export function App() {
               <button type="button" aria-pressed={tool === "station"} onClick={() => setTool(tool === "station" ? "look" : "station")}><StationIcon />Shut a station</button>
               <button type="button" aria-pressed={tool === "flood"} onClick={() => setTool(tool === "flood" ? "look" : "flood")}><FloodIcon />Flood a road</button>
             </div>
-            <ul className="ready">{SCENARIOS.map((s) => <li key={s.id}><button type="button" onClick={() => run(s.id)}><b>{s.name}</b><span>{s.note}</span></button></li>)}</ul>
+            <ul className="ready">{SCENARIOS.map((s) => <li key={s.id}><button type="button" onClick={() => cause(s.id)}><b>{s.name}</b><span>{s.note}</span></button></li>)}</ul>
           </section>
           {anyShut && <section className="card shut-now" aria-live="polite"><h2>Shut right now</h2><ul>{active.map((a) => <li key={a.key}><span>{a.text}</span><button type="button" onClick={a.undo}>Open again</button></li>)}</ul>{!!totals?.detours && <p><b>{count(totals.detours)}</b> people on their way had to change route. They are violet on the map; stuck people are red.</p>}</section>}
         </aside>
