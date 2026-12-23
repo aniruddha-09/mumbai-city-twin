@@ -14,7 +14,7 @@ export class Ground {
   readonly sea: THREE.Mesh;
   private readonly wards: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[] = [];
   private readonly glow: number[]; private readonly goal: number[];
-  private readonly dashes: THREE.LineSegments; private readonly roads: THREE.Mesh; private readonly city: City;
+  private reach = false; private readonly dashes: THREE.LineSegments; private readonly roads: THREE.Mesh; private readonly city: City;
 
   constructor(city: City) {
     this.city = city;
@@ -68,7 +68,15 @@ export class Ground {
   setStuck(share: number[]) { share.forEach((s, i) => { this.goal[i] = Math.min(1, s) * 0.62; }); }
 
   /** 1 is moving freely, 0 is standing still, -1 is flooded and -2 is closed. */
+  /** Colours the roads by minutes of travel instead of by traffic, until it is given null. */
+  setReach(minutes: Float32Array | null) {
+    this.reach = !!minutes; if (!minutes) return;
+    const colour = this.roads.geometry.getAttribute("color") as THREE.BufferAttribute;
+    minutes.forEach((m, r) => { const c = REACH[m < 30 ? 0 : m < 60 ? 1 : m < 90 ? 2 : 3]; for (let v = 0; v < 4; v++) colour.setXYZ(r * 4 + v, c.r, c.g, c.b); });
+    colour.needsUpdate = true;
+  }
   setRoads(speeds: Float32Array) {
+    if (this.reach) return;
     const colour = this.roads.geometry.getAttribute("color") as THREE.BufferAttribute, c = new THREE.Color();
     for (let r = 0; r < speeds.length; r++) {
       const s = speeds[r], own = this.city.roads[r][5] >= 0 ? BIG_ROAD : ROAD;
@@ -88,3 +96,5 @@ export class Ground {
 
 /** The metro runs on a viaduct, except Metro 3, which is underground and drawn flat. */
 export const trackHeight = (line: { kind: string; underground: boolean }) => (line.kind === "metro" && !line.underground ? 0.22 : 0.012);
+/** Under 30 minutes, under an hour, under an hour and a half, longer. The same colours are in the legend. */
+const REACH = ["#12805c", "#7cbf3f", "#f0a81c", "#c0392b"].map((c) => new THREE.Color(c));
