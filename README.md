@@ -10,6 +10,10 @@ A live 3D Mumbai where 30,000 simulated people commute. Shut a station or flood 
 
 - **Find your own area.** Search 3,900 local names and 113 stations, from Oshiwara BEST Colony to Hutatma Chowk, and zoom down to the street.
 - **Make trouble there.** Start a street fight, an accident, a fire or a morcha, dig up the road, or break down a train. The road is blocked or slowed. The police van, ambulance or fire engine has to drive there through the same traffic before it clears.
+- **Visit famous places and colleges.** 24 sights and 31 colleges have their own model, from Wankhede and Siddhivinayak to IIT Bombay and Patkar College. A short tour flies you round the best known ones.
+- **Call a crowd.** Start or end a match, let a college out or fill a temple. Hundreds of extra people travel there and back on the same trains and roads as everyone else.
+- **Ask for directions.** Compare train and car between any two places. The answer changes while you watch if something shuts on the way.
+- **See travel times.** Every road is coloured by how long it takes to reach a place from there.
 - **Shut a station, stop a line or flood a road.** Or pick a ready-made situation: a July cloudburst, the Western line stopped, Dadar shut, or the Sea Link shut.
 - **See who has to change route.** They turn violet. People who get stuck turn red.
 - **See where it hurts.** Areas are ranked by stuck people and compared with a normal day.
@@ -17,6 +21,8 @@ A live 3D Mumbai where 30,000 simulated people commute. Shut a station or flood 
 - **Move through the day** on the timeline, from 5 am to midnight. The lights come on in the evening.
 
 ![A street fight in Goregaon, with the police arriving](docs/fight.jpg)
+
+![Wankhede Stadium after a match, with the crowd heading home](docs/match.jpg)
 
 ![Following one person home at night](docs/night.jpg)
 
@@ -53,7 +59,7 @@ npm install
 npm run dev
 ```
 
-`npm test` checks the routing against a second algorithm, that everybody gets home at the end of the day, that no train carries more than it can hold, that every kind of trouble plays out and clears, and that closures really move people.
+`npm test` checks the routing against a second algorithm, that everybody gets home at the end of the day, that no train carries more than it can hold, that every kind of trouble plays out and clears, that closures really move people, and that a crowd gets there and home again.
 
 Built with TypeScript, React, Three.js and Vite. There is no server.
 
