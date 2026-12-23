@@ -1,10 +1,12 @@
 import { BACKSEAT, CHATS, DOGS, PLACES, QUESTIONS, type Activity, type Chat, type Question, type Stage, type Tale } from "../data/my-life";
+import { INSPECTOR, LINES } from "../data/matter";
 import { MY_CLASS, ROLL_CALL, SEATS, SIR, STOREYS, VISITS } from "../data/college";
 import { place } from "../sim/scenarios";
 import { box, Campus, CAR, HIGH, seat, type Local } from "./campus";
 import { CampusLife, CRICKET } from "./campus-life";
 import { Festival, GOOD } from "./festival";
 import { go, Journey, metres, turn, type Actor, type Hud, type Input, type Option, type View } from "./journey";
+import { Matter, onGround } from "./matter";
 import { HALL } from "./society";
 import { planTrip, type Ground, type Point, type Spot, type Town } from "./town";
 
@@ -12,10 +14,10 @@ export const spotOf = (key: string): Spot => { const p = PLACES[key], [x, z] = p
 const TOP = 1.0, FAST = 1.35, HOUR = 3600, QUIZ = 5, GATE: Local = { u: -1.27, v: 0 };
 /** A day from the player's own life: trips with something to do at the end of them. Being late costs a star but does not end the day. */
 export class Story extends Journey {
-  private stage = 0; private doing: Activity | null = null; private speed = 0; bumps = 0; private hit = 0; private slow = 0; private readonly trail: Point[] = []; private lateOnce = false;
+  private stage = 0; private doing: Activity | null = null; private speed = 0; bumps = 0; private hit = 0; /** Has just touched a wall. */ private scrape = 0; private slow = 0; private readonly trail: Point[] = []; private lateOnce = false;
   private quiz: Question[] = []; private asked = 0; right = 0; private pause = 0; private next: (() => void) | null = null; private flip = false; private answer: ((first: boolean) => void) | null = null; private replies: [string, string] | null = null;
   fetched = 0; private missedBall = 0; private air: { dx: number; dz: number; left: number; up: number } | null = null; private carrier: Actor | null = null; private thief: Actor | null = null; private chase = 0; private wander = 0; private holding = false;
-  /** The college, once the player is through its gate. */ campus: Campus | null = null; readonly college: Campus | null = null; /** Everyone else there. */ readonly life: CampusLife | null = null; /** 0 is class, then the visits, one by one, then cricket, then free time. */ private task = 0; /** What the player is busy with apart from the story. */ /** Ganpati in the hall. */ festival: Festival | null = null; private side: "" | "talk" | "fight" | "race" | "cricket" = ""; private readonly walkers: { who: Actor; path: Point[]; then: () => void }[] = []; private rode = false; /** The two experiments. */ readonly lab = { long: false, pink: false };
+  /** The college, once the player is through its gate. */ campus: Campus | null = null; readonly college: Campus | null = null; /** Everyone else there. */ readonly life: CampusLife | null = null; /** 0 is class, then the visits, one by one, then cricket, then free time. */ private task = 0; /** What the player is busy with apart from the story. */ /** The fight at the back road, and the police. */ matter: Matter | null = null; /** Ganpati in the hall. */ festival: Festival | null = null; private side: "" | "talk" | "fight" | "race" | "cricket" = ""; private readonly walkers: { who: Actor; path: Point[]; then: () => void }[] = []; private rode = false; /** The two experiments. */ readonly lab = { long: false, pink: false };
 
   constructor(town: Town, trainLines: number[], readonly tale: Tale, private readonly random: () => number = Math.random) {
     super(town, trainLines, Story.goal(town, tale.from), Story.goal(town, tale.stages[0].to), "normal", { time: tale.start * HOUR, money: tale.money, deadline: tale.stages[0].by * HOUR, quiet: !tale.fight });
@@ -39,7 +41,7 @@ export class Story extends Journey {
       const k = this.town.kerb(this.x, this.z, 0.42), r = this.town.nearestRoad(k.x, k.z), into = Math.atan2(r.z - k.z, r.x - k.x), way = this.heading, dir = Math.cos(way - k.angle) >= 0 ? k.angle : k.angle + Math.PI;
       for (const [i, on] of [["Krish"], ["Anand", "Vedant"]].entries()) this.scooters.push({ x: k.x + Math.cos(into) * 0.055 - Math.cos(dir) * i * 0.17, z: k.z + Math.sin(into) * 0.055 - Math.sin(dir) * i * 0.17, heading: dir, on: i ? on : [] });
       ["Krish", "Anand", "Vedant"].forEach((n, i) => this.add(n, { x: k.x - Math.cos(into) * 0.02 - Math.cos(dir) * (i * 0.075 - 0.02), z: k.z - Math.sin(into) * 0.02 - Math.sin(dir) * (i * 0.075 - 0.02) }, into + Math.PI)); this.scooters[1].on = [];
-      this.heading = this.yaw = Math.atan2(this.scooters[0].z - this.z, this.scooters[0].x - this.x); this.speak("Krish", "There you are! Your turn to drive.");
+      this.heading = this.yaw = Math.atan2(this.scooters[0].z - this.z, this.scooters[0].x - this.x); if (this.tale.id === "matter") this.speak(LINES.hello.who, LINES.hello.text); else this.speak("Krish", "There you are! Your turn to drive.");
     }
     for (const s of this.tale.stages) {
       const g = this.town.grounds.get(s.to); if (!g || !s.activity) continue; const at = (f: number, side: number) => ({ x: g.x + Math.cos(g.out) * f - Math.sin(g.out) * side, z: g.z + Math.sin(g.out) * f + Math.cos(g.out) * side });
@@ -47,6 +49,7 @@ export class Story extends Journey {
         const c = this.college, b = box(MY_CLASS.room), y = MY_CLASS.floor * HIGH; SEATS.forEach((n, i) => { if (!n) return; this.add(n, c.world(seat(b, i)), g.out + (Math.PI / 2) * b.toward, false, 3); Object.assign(this.cast.at(-1)!, { y, floor: MY_CLASS.floor }); });
         this.add(SIR, c.world({ v: b.v + b.toward * 0.185, u: b.u - (b.back ? -0.1 : 0.1) }), g.out - (Math.PI / 2) * b.toward); Object.assign(this.cast.at(-1)!, { y, floor: MY_CLASS.floor });
       }
+      if (s.activity.kind === "matter") { for (const [n, p, h] of Matter.places(g)) this.add(n, p, h); this.add(INSPECTOR.name, { x: 900, z: 900 }, 0); for (const [f, side] of [[-0.44, 0.36], [-0.46, -0.36], [-0.5, 0.1]]) this.scooters.push({ ...onGround(g, f, side), heading: g.out + 0.6, on: [] }); }
       if (s.activity.kind === "ganpati") for (const [n, v, u] of Festival.places()) { this.add(n, this.town.society!.at(v, u), g.out); this.cast.at(-1)!.floor = -1; }
       if (s.activity.kind === "fetch") DOGS.forEach((d, i) => this.add(d.name, at(-0.35, i ? 0.08 : -0.08), g.out + Math.PI, true, 2));
     }
@@ -56,7 +59,7 @@ export class Story extends Journey {
 
   /** Where the camera is during a match or a fight. */
   camera(): { from: Point & { y: number }; to: Point & { y: number } } | null {
-    if (this.festival && this.mode === "festival") { const s = this.town.society!, dance = this.festival.step === "dance"; return { from: { ...s.at(HALL.mid + (dance ? 0.05 : -0.04), dance ? 0.37 : 0.36), y: 0.22 }, to: { ...s.at(HALL.mid, 0.8), y: 0.055 } }; }
+    const m = this.matter?.camera(); if (m) return m; if (this.festival && this.mode === "festival") { const s = this.town.society!, dance = this.festival.step === "dance"; return { from: { ...s.at(HALL.mid + (dance ? 0.05 : -0.04), dance ? 0.37 : 0.36), y: 0.22 }, to: { ...s.at(HALL.mid, 0.8), y: 0.055 } }; }
     const l = this.life; if (!l || !this.campus) return null;
     if (this.mode === "cricket" && l.cricket.on) { const k = l.cricket, b = k.batting, hit = k.phase === "hit" || (k.phase === "after" && k.ball.z > 0.05), at = (x: number, y: number, h: number) => ({ ...l.spot({ x, y }), y: h }); return { from: b ? at(-0.335, -0.035, 0.135) : at(0.405, 0.045, 0.15), to: hit ? at(k.ball.x * 0.75, k.ball.y * 0.75, 0.03 + k.ball.z * 0.6) : at(b ? -0.08 : 0.1, 0, 0) }; }
     if (l.fight) return this.ringside(l.fight.foe); return null;
@@ -114,13 +117,15 @@ export class Story extends Journey {
     VISITS.forEach((v, i) => { const who = this.actor(v.friend), p = c.local(who), b = box(v.room), there = c.world({ v: b.v + b.toward * 0.12, u: b.u + (b.back ? 0.06 : -0.06) }), set = () => { Object.assign(who, there, { floor: v.floor, y: v.floor * HIGH, pace: 0 }); }; who.pose = 0;
       const same = v.floor === MY_CLASS.floor, out = c.world({ u: from.u, v: p.v }), door = c.world({ u: from.u, v: from.door }), hall = c.world({ u: 0.11 + i * 0.02, v: from.door }); this.walkers.push({ who, path: [out, door, hall, ...(same ? [c.world({ u: 0.11, v: b.door }), c.world(c.spot(v.room)), there] : [c.world({ u: 0.14, v: 0.12 })])], then: set }); });
   }
-  protected arrive() { if (this.doing || (this.now.scooty && this.mode === "walk")) return; this.reach(); }
+  replies0() { this.replies = null; this.answer = null; }
+  protected arrive() { if (this.doing || this.mode === "act" || (this.now.scooty && this.mode === "walk")) return; this.reach(); }
   protected tooLate() { if (this.doing && !(this.campus && !this.task && this.mode === "walk")) return; this.lateOnce = true; this.say(this.now.to === "college" ? "The first lecture has started without you." : "You are late now. Keep going.", 6); }
   /** The end of a trip. */
   private reach() {
     const a = this.now.activity, g = this.ground; this.pace = 0; if (!a || !g) { this.nextStage(); return; }
     if (a.kind === "study" && this.college) { this.doing = a; this.campus = this.college; this.replan = 0; this.say("This is VCET. Your class is on the second floor.", 6); return; }
     if (a.kind === "ganpati") { this.doing = a; this.festival = new Festival(this.town.society!, this); this.replan = 0; if (this.time > this.deadline) this.lateOnce = true; this.say("Dhol and lights. This is your building.", 5); return; }
+    if (a.kind === "matter") { this.doing = a; if (this.time > this.deadline) this.lateOnce = true; this.mode = "act"; this.speed = 0; this.scooters.slice(0, 2).forEach((s, i) => Object.assign(s, onGround(g, -0.42, i ? 0.2 : -0.18), { heading: g.out + 0.6, on: [] })); this.matter = new Matter(this, g, this.random); this.matter.begin(); return; }
     this.doing = a; const at = (f: number, side: number) => ({ x: g.x + Math.cos(g.out) * f - Math.sin(g.out) * side, z: g.z + Math.sin(g.out) * f + Math.cos(g.out) * side }), put = (p: Point) => { this.x = p.x; this.z = p.z; };
     if (a.kind === "fetch") {
       put(at(-0.45, 0)); this.heading = this.yaw = g.out; this.holding = true; this.mode = "walk"; this.say("Nora and Simba have seen you!", 4);
@@ -137,7 +142,7 @@ export class Story extends Journey {
     this.stage++; const s = this.now, to = Story.goal(this.town, s.to); this.work = { name: to.name, ...(({ x, z }) => ({ x, z }))(this.town.grounds.has(s.to) ? to : this.town.kerb(to.x, to.z)) }; this.deadline = s.by * HOUR; this.steps.splice(0, this.steps.length, ...planTrip(this.town, this, this.work).steps); this.step = 0; this.mode = "walk"; this.replan = 0; this.ticket = false;
   }
   protected finish(onTime: boolean) {
-    super.finish(onTime); this.late = false; const s = this.tale.id, third = s === "college" ? this.right >= 4 : s === "office" ? this.money >= 120 : s === "ganpati" ? (this.festival?.claps ?? 0) >= GOOD : s === "dogs" ? this.missedBall === 0 : this.bumps === 0; this.stars = 1 + (this.lateOnce ? 0 : 1) + (third ? 1 : 0);
+    super.finish(onTime); this.late = false; if (this.matter?.phase === "caught") { this.late = true; this.stars = 0; return; } const s = this.tale.id, third = s === "college" ? this.right >= 4 : s === "office" ? this.money >= 120 : s === "ganpati" ? (this.festival?.claps ?? 0) >= GOOD : s === "matter" ? this.matter?.downs === 0 : s === "dogs" ? this.missedBall === 0 : this.bumps === 0; this.stars = 1 + (this.lateOnce ? 0 : 1) + (third ? 1 : 0);
   }
   get inTime() { return !this.lateOnce; }
 
@@ -161,23 +166,24 @@ export class Story extends Journey {
   protected more(dt: number, input: Input) {
     if (this.next && (this.pause -= dt) < 0) { const f = this.next; this.next = null; f(); }
     if (this.mode === "scooty") this.drive2(dt, input);
-    if (this.doing?.kind === "fetch") this.play(dt); this.festival?.update(dt); if (this.campus) { this.inCollege(dt); this.life?.update(dt, input); }
-    for (const a of this.cast) if (!a.dog && !this.doing && a.pose === 0 && Math.hypot(a.x - this.x, a.z - this.z) < 0.6) a.heading += turn(Math.atan2(this.z - a.z, this.x - a.x) - a.heading) * Math.min(1, dt * 4);
+    if (this.doing?.kind === "fetch") this.play(dt); this.festival?.update(dt); this.matter?.update(dt, input); if (this.campus) { this.inCollege(dt); this.life?.update(dt, input); }
+    for (const a of this.cast) if (!a.dog && !this.doing && !this.matter && !(this.tale.id === "matter" && this.stage === 0 && this.mode === "scooty") && a.pose === 0 && Math.hypot(a.x - this.x, a.z - this.z) < 0.6) a.heading += turn(Math.atan2(this.z - a.z, this.x - a.x) - a.heading) * Math.min(1, dt * 4);
   }
 
   /** The scooty: forward and back for speed, left and right to steer. */
   private drive2(dt: number, input: Input) {
     const road = this.town.onRoad(this.x, this.z), top = (input.run ? FAST : TOP) * (road ? 1 : 0.35), want = input.y > 0.1 ? top * Math.min(1, input.y) : input.y < -0.1 ? -0.15 : 0; this.speed += (want - this.speed) * Math.min(1, dt * (want < this.speed ? 3.2 : 1.1));
-    this.heading += input.x * dt * 2.3 * Math.min(1, Math.abs(this.speed) * 4) * (this.speed < 0 ? -1 : 1); this.yaw += turn(this.heading - this.yaw) * Math.min(1, dt * 4);
+    this.heading += input.x * dt * 2.3 * Math.max(this.scrape > 0 ? 0.8 : 0, Math.min(1, Math.abs(this.speed) * 4)) * (this.speed < 0 ? -1 : 1); this.scrape -= dt; this.yaw += turn(this.heading - this.yaw) * Math.min(1, dt * 4);
     const step = this.speed * dt, to = { x: this.x + Math.cos(this.heading) * step, z: this.z + Math.sin(this.heading) * step }, p = this.town.slide(this, to, 0.03); this.hit = Math.max(0, this.hit - dt); const back = this.scooters[0].on[1];
-    if (Math.hypot(p.x - to.x, p.z - to.z) > 0.004) { if (Math.abs(this.speed) > 0.45) this.bump(); this.speed *= 0.4; }
+    if (Math.hypot(p.x - to.x, p.z - to.z) > 0.004) { if (Math.abs(this.speed) > 0.45) this.bump(); this.scrape = 0.6; const mx = p.x - this.x, mz = p.z - this.z, along = Math.hypot(mx, mz) / (Math.abs(step) || 1); if (along > 0.35 && step > 0) { this.heading += turn(Math.atan2(mz, mx) - this.heading) * Math.min(1, dt * 8); this.speed *= 1 - Math.min(1, dt * 3); } else this.speed *= 0.4; }
     for (const v of this.vehicles) { const dx = p.x - v.x, dz = p.z - v.z, d = Math.hypot(dx, dz); if (d < 0.075) { p.x = v.x + (dx / (d || 1)) * 0.075; p.z = v.z + (dz / (d || 1)) * 0.075; if (this.speed > 0.35) this.bump(); this.speed *= 0.5; } }
     this.pace = Math.abs(this.speed); this.stride += Math.abs(step); this.x = p.x; this.z = p.z; this.height = 0;
     this.slow = road ? 0 : this.slow + dt; if (this.slow > 2.5) { this.slow = -4; this.say(`${back}: ${BACKSEAT.off}`, 3); }
     const s = this.scooters[0]; s.x = p.x; s.z = p.z; s.heading = this.heading;
     // The second scooty follows in the same tracks.
     const last = this.trail.at(-1); if (!last || Math.hypot(last.x - p.x, last.z - p.z) > 0.03) this.trail.push({ x: p.x, z: p.z });
-    const f = this.scooters[1]; let pace = Math.max(0, Math.hypot(f.x - p.x, f.z - p.z) - 0.2) * 5; pace = Math.min(pace, 1.6); while (this.trail.length > 1 && Math.hypot(this.trail[0].x - f.x, this.trail[0].z - f.z) < 0.035) this.trail.shift(); if (pace > 0.02 && this.trail.length) go(f, this.trail[0], pace, dt);
+    const f = this.scooters[1]; if (this.matter) { const k = this.actor("Krish"); k.x = p.x; k.z = p.z; k.heading = this.heading; if (Math.hypot(this.work.x - this.x, this.work.z - this.z) < 0.42) { this.speed = 0; this.pace = 0; this.matter.safeHome(); } return; }
+    let pace = Math.max(0, Math.hypot(f.x - p.x, f.z - p.z) - 0.2) * 5; pace = Math.min(pace, 1.6); while (this.trail.length > 1 && Math.hypot(this.trail[0].x - f.x, this.trail[0].z - f.z) < 0.035) this.trail.shift(); if (pace > 0.02 && this.trail.length) go(f, this.trail[0], pace, dt);
     for (const c of this.scooters) c.on.forEach((n) => { if (n) { const a = this.actor(n); a.x = c.x; a.z = c.z; a.heading = c.heading; } });
     if (Math.hypot(this.work.x - this.x, this.work.z - this.z) < 0.3 && this.speed < 0.75) { this.speed = 0; for (const a of this.cast) a.pose = 0; this.reach(); }
   }
@@ -209,8 +215,9 @@ export class Story extends Journey {
   // ---- The two buttons -----------------------------------------------------------------------------------------------
 
   options(view: View): [Option | null, Option | null] {
-    if (this.mode === "over") return [null, null]; if (this.festival && this.mode !== "act") return this.festival.options();
+    if (this.mode === "over") return [null, null]; if (this.festival && this.mode !== "act") return this.festival.options(); if (this.matter && this.mode === "act" && !this.doing) return [null, null];
     if (this.mode === "cricket") { const k = this.life!.cricket; return k.phase === "break" ? [null, null] : k.batting ? [{ id: "shot", text: "Hit along the ground" }, { id: "big", text: "Hit it high" }] : k.phase === "ready" ? [{ id: "bowl", text: "Bowl fast" }, { id: "slow", text: "Slower ball" }] : [null, null]; }
+    if (this.mode === "brawl") return this.matter!.options();
     if (this.mode === "fight") return this.life!.fight?.phase === "on" ? [{ id: "punch", text: "Punch" }, { id: "block", text: "Block" }] : [null, null];
     if (this.campus && this.mode === "walk") {
       const c = this.campus, p = c.local(this), life = this.life!, out: Option[] = []; if (c.climb || c.riding(p) || life.race) return [null, null];
@@ -238,6 +245,7 @@ export class Story extends Journey {
       case "up": case "downstairs": { const c = this.campus!; c.climb = { t: 0, from: c.floor, to: c.floor + (id === "up" ? 1 : -1) }; this.energy = Math.max(0, this.energy - 4); return true; }
       case "talk": { const a = this.life!.near(); if (a) this.life!.talk(a); return true; }
       case "hit": { const a = this.life!.near(); if (a) this.life!.hit(a); return true; }
+      case "swing": case "fruit": case "take": return this.matter!.press(id);
       case "punch": case "block": return this.life!.strike(id);
       case "cricket": this.life!.match(); return true;
       case "shot": case "big": case "bowl": case "slow": return this.life!.cricket.press(id);
@@ -245,7 +253,7 @@ export class Story extends Journey {
       case "call": this.campus!.call(this.campus!.local(this)); return true;
       case "throw": this.holding = false; this.ball = { x: this.x + Math.cos(this.yaw) * 0.03, z: this.z + Math.sin(this.yaw) * 0.03, y: 0.05 }; this.heading = this.yaw; this.air = { dx: Math.cos(this.yaw) * 0.75, dz: Math.sin(this.yaw) * 0.75, left: 1.3, up: 0.3 }; return true;
       case "pet": { const o = this.options(view)[1]!.text.slice(4); this.energy = Math.min(100, this.energy + 10); this.say(o === "Nora" ? "Nora leans on your leg." : "Simba rolls over for more.", 3); return true; }
-      case "ride": this.mode = "scooty"; this.speed = 0; this.x = this.scooters[0].x; this.z = this.scooters[0].z; this.heading = this.yaw = this.scooters[0].heading; this.trail.length = 0; this.scooters[0].on = ["", "Krish"]; this.scooters[1].on = ["Anand", "Vedant"]; for (const a of this.cast) a.pose = 1; this.talk = null; this.replan = 0; this.say(`Krish: ${BACKSEAT.start}`, 3); return true;
+      case "ride": this.mode = "scooty"; this.speed = 0; this.x = this.scooters[0].x; this.z = this.scooters[0].z; this.heading = this.yaw = this.scooters[0].heading; this.trail.length = 0; this.scooters[0].on = ["", "Krish"]; if (!this.matter) this.scooters[1].on = ["Anand", "Vedant"]; for (const a of this.cast) if (this.scooters.some((s) => s.on.includes(a.name))) a.pose = 1; this.talk = null; this.replan = 0; if (this.matter) this.matter.ride(); else this.say(`Krish: ${BACKSEAT.start}`, 3); return true;
     }
     return super.press(id, view);
   }
@@ -266,6 +274,6 @@ export class Story extends Journey {
     else if (this.doing?.kind === "chai") h.task = "Chill with Krish, Anand and Vedant";
     else if (this.doing?.kind === "fetch") { h.task = this.thief ? "Catch Simba!" : "Play with Nora and Simba"; h.far = `${this.fetched} of ${this.doing.throws} throws`; }
     else if (this.now.scooty) { h.task = this.mode === "scooty" ? this.now.task ?? `Ride to ${this.work.name}` : "Go to the scooty"; h.far = metres(this.far()); h.riding = this.mode === "scooty" ? `${Math.round(this.pace * 36)} km/h` : ""; }
-    return h;
+    this.matter?.hud(h); return h;
   }
 }

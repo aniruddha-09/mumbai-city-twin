@@ -5,7 +5,7 @@ export type Dog = { name: string; coat: string; chest: string; pace: number };
 export type Question = { ask: string; right: string; wrong: string; after: string };
 export type Chat = { who: string; text: string; replies: [string, string]; then: [string, string] };
 /** What happens at a place. There is an open piece of ground next to the road for it. */
-export type Activity = { kind: "study"; friend: string } | { kind: "fetch"; throws: number } | { kind: "chai"; price: number } | { kind: "ganpati" };
+export type Activity = { kind: "study"; friend: string } | { kind: "fetch"; throws: number } | { kind: "chai"; price: number } | { kind: "ganpati" } | { kind: "matter" };
 export type Stage = { to: string; /** Hour of the day. */ by: number; task?: string; scooty?: boolean; activity?: Activity };
 export type Tale = { id: string; name: string; note: string; start: number; from: string; money: number; fight?: boolean; stages: Stage[]; done: string; third: string };
 
@@ -24,6 +24,11 @@ export const FRIENDS: Friend[] = [
   { name: "Krish", shirt: "#e4572e", trousers: "#2c4f7c" },
   { name: "Anand", shirt: "#3a9d6e", trousers: "#34383d" },
   { name: "Vedant", shirt: "#f4f4f2", trousers: "#5a4a3a" },
+  { name: "Neel", shirt: "#3f7fd0", trousers: "#2f3540" },
+  { name: "Shahbuddin", shirt: "#f2b134", trousers: "#2c4f7c" },
+  { name: "Parth", shirt: "#e98aa0", trousers: "#34383d" },
+  { name: "Prathamesh", shirt: "#7cc36a", trousers: "#5a4a3a" },
+  { name: "Prashil", shirt: "#c45ad0", trousers: "#2c4f7c" },
 ];
 export const DOGS: Dog[] = [
   { name: "Nora", coat: "#c98f4e", chest: "#f0dfc2", pace: 0.62 },
@@ -41,6 +46,8 @@ export const TALES: Tale[] = [
     stages: [{ to: "imperial", by: 20 }, { to: "goregaon", by: 20.25, task: "Down the road, past Ankur", activity: { kind: "ganpati" } }] },
   { id: "backroad", name: "Malad back road", note: "Two scooties, with Krish, Anand and Vedant. You drive.", start: 20, from: "goregaon", money: 200, done: "Same plan tomorrow?", third: "bump into nothing on the way",
     stages: [{ to: "backroad", by: 20.75, scooty: true, activity: { kind: "chai", price: 60 } }, { to: "goregaon", by: 22, scooty: true, task: "Ride home" }] },
+  { id: "matter", name: "The matter", note: "A fight at the back road with sticks and fruit. Then the police chase you to Siddhivinayak.", start: 21, from: "goregaon", money: 200, done: "We won!", third: "never go down in the fight",
+    stages: [{ to: "backroad", by: 21.75, scooty: true, task: "Ride to the back road", activity: { kind: "matter" } }, { to: "goregaon", by: 23.5, scooty: true }] },
 ];
 
 export const QUESTIONS: Question[] = [

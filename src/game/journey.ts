@@ -8,7 +8,7 @@ import { BRIDGE, PLATFORM, planTrip, together, type Point, type Spot, type Step,
 export type Input = { x: number; y: number; run: boolean; look: number };
 /** What the city looks like right now. */
 export type View = { time: number; trains: Float32Array; place: (train: number) => ArrayLike<number>; roads: Float32Array | null; scenes: Scene[] };
-export type Mode = "walk" | "auto" | "bus" | "wait" | "train" | "scooty" | "act" | "cricket" | "fight" | "festival" | "over";
+export type Mode = "walk" | "auto" | "bus" | "wait" | "train" | "scooty" | "act" | "cricket" | "fight" | "festival" | "brawl" | "over";
 export type Trouble = { floods: Flood[]; incidents: Incident[] };
 export type DayKind = "normal" | "bad" | "rain";
 export const DAYS: { id: DayKind; name: string; note: string }[] = [
@@ -30,7 +30,7 @@ export const metres = (d: number) => (d < 9.5 ? `${Math.max(10, Math.round(d * 1
 export type Stand = Point & { kind: "auto" | "bus" | "food"; angle: number; name: string };
 
 /** A friend or a dog. pose is 0 standing, 1 sitting on a scooty, 2 sitting on the ground, 3 sitting on a bench, 4 lying on the ground. */
-export type Actor = Point & { name: string; dog: boolean; heading: number; pace: number; stride: number; pose: 0 | 1 | 2 | 3 | 4; ball: boolean; /** Arms that do something else than swing: 0 hangs down, 1.6 points ahead, 3 is up. */ arms?: [number, number] | null; lean?: number; /** Inside the college: how high the floor is, and which floor. */ y?: number; floor?: number };
+export type Actor = Point & { name: string; dog: boolean; heading: number; pace: number; stride: number; pose: 0 | 1 | 2 | 3 | 4; ball: boolean; /** Arms that do something else than swing: 0 hangs down, 1.6 points ahead, 3 is up. */ arms?: [number, number] | null; /** Holds a stick. */ stick?: boolean; lean?: number; /** Inside the college: how high the floor is, and which floor. */ y?: number; floor?: number };
 export type Scooter = Point & { heading: number; /** Names of who sits on it, the driver first. An empty name is the player. */ on: string[] };
 export type Start = { time: number; money: number; deadline: number; /** Nothing blocks the way. */ quiet: boolean };
 
@@ -40,7 +40,7 @@ export class Journey {
   mode: Mode = "walk"; energy = 100; money = PURSE; time = START_TIME; deadline: number; stars = 0; late = false; arrivedAt = 0;
   readonly steps: Step[]; step = 0; train = -1; push = 0; news = ""; private newsLeft = 0; rate = RATE.street;
   /** On a chair or bench. */ sitting = false;
-  arms: [number, number] | null = null; fallen = false;
+  arms: [number, number] | null = null; fallen = false; stick = false;
   readonly cast: Actor[] = []; readonly scooters: Scooter[] = []; ball: (Point & { y: number }) | null = null; talk: Hud["talk"] = null; /** Places with a name board. */ gates: Spot[];
   /** The inside of the train, while in it, and the way it goes. */ coach: Coach | null = null; coachAt = { x: 0, z: 0, angle: 0 }; private missed = false; /** How many times the train went on with the player still inside. */ carried = 0; private chatter = 0;
   path: number[] = []; readonly stands: Stand[] = []; trouble: Trouble = { floods: [], incidents: [] };
