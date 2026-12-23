@@ -5,7 +5,7 @@ import { MODELS } from "./models";
 
 /** Trains bend along their track one coach at a time. */
 export class Trains {
-  readonly group = new THREE.Group();
+  readonly group = new THREE.Group(); /** The train whose middle coaches are drawn from the inside instead. */ hollow = -1; /** No other train is drawn right here, where it would stand in front of the camera. */ clear: { x: number; z: number } | null = null;
   private readonly tracks: Track[]; private readonly height: number[]; readonly lines: number[]; private readonly coaches: number[];
   private readonly coach: THREE.InstancedMesh; private readonly cab: THREE.InstancedMesh;
   private last: Float32Array; private now: Float32Array;
@@ -36,8 +36,9 @@ export class Trains {
       const d = this.distance(t, mix); if (d < 0) continue;
       const l = this.lines[t], way = this.now[t * 3 + 1] ? -1 : 1, n = this.coaches[t], long = size * (n > 4 ? 1 : 0.8);
       for (let k = 0; k < n; k++) {
+        if (t === this.hollow && k > 1 && k < 5) continue;
         const along = d - way * (k - (n - 1) / 2) * long * 1.03; if (along < 0 || along > this.tracks[l].length) continue;
-        this.tracks[l].point(along, this.at);
+        this.tracks[l].point(along, this.at); if (this.clear && t !== this.hollow && Math.hypot(this.at[0] - this.clear.x, this.at[1] - this.clear.z) < 0.75) continue;
         const end = k === 0 || k === n - 1, facing = (way > 0 ? 0 : Math.PI) + (k === n - 1 ? Math.PI : 0), side = size * 0.2 * way;
         this.p.set(this.at[0] + Math.sin(this.at[2]) * side, this.height[l], this.at[1] - Math.cos(this.at[2]) * side);
         this.q.setFromAxisAngle(up, -this.at[2] + facing); this.s.setScalar(long); this.s.y = this.s.z = size; this.m.compose(this.p, this.q, this.s);
