@@ -139,9 +139,9 @@ The simulation runs in a Web Worker and takes about 2 ms per step. The page only
 
 | At 10 am | People stuck |
 | --- | --- |
-| Normal day | 470 |
-| Western line stopped at 8:42 | 582 |
-| Cloudburst at 8:42 | 1,406 |
+| Normal day | 523 |
+| Western line stopped at 8:42 | 706 |
+| Cloudburst at 8:42 | 1,685 |
 
 ### The game
 
