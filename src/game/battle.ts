@@ -31,10 +31,10 @@ export class Battle {
     fighters.push(this.chief(onGround(g, -0.1, 0.04), g.out - Math.PI / 2));
     if (this.rescue) this.krish = this.friend("Krish", { x: 900, z: 900 }, 0);
     Object.assign(game, onGround(g, -0.1, -0.05)); game.heading = g.out + Math.PI / 2; game.yaw = game.heading; game.height = 0.003;
-    return new Brawl(game, openGround(g, [POLE], STALL), fighters, { ammo: gang.cart, pace: gang.pace, hit: gang.hit, tough: gang.tough, shouts: WAR_TALK.shouts }, this.random);
+    return new Brawl(game, openGround(g, [POLE], STALL), fighters, { ammo: gang.cart, pace: gang.pace * (this.rescue ? 0.85 : 1), hit: gang.hit * (this.rescue ? 0.55 : 1), tough: gang.tough * (this.rescue ? 0.6 : 1), shouts: WAR_TALK.shouts }, this.random);
   }
   /** How many come. With only a few friends on your side they do not need everyone, and if you are late there are two more. */
-  protected count(us: number) { const { gang, game } = this; return Math.min(gang.count, game.tale.team ? us * 2 + 2 : 99) + (game.tale.late ? 2 : 0); }
+  protected count(us: number) { const { gang, game } = this; if (this.rescue) return Math.min(4, gang.count); return Math.min(gang.count, game.tale.team ? us * 2 + 2 : 99) + (game.tale.late ? 2 : 0); }
   protected friend(name: string, at: Point, heading: number) { const f = FRIENDS.find((x) => x.name === name) ?? PEOPLE.find((x) => x.name === name)!; return this.actor(name, at, heading, { shirt: f.shirt, trousers: f.trousers }); }
   protected foe(name: string, at: Point, heading: number) { const a = this.actor(name, at, heading, { shirt: this.gang.colour, trousers: "#2a2c33" }); a.rival = true; return a; }
   protected chief(at: Point, heading: number) { const a = this.actor(this.gang.leader, at, heading, { shirt: "#17181a", trousers: this.gang.colour }); a.chief = true; return fighter(a, false, 0, this.random, { boss: true, wait: true }); }

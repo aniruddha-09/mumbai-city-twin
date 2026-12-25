@@ -6,7 +6,7 @@ import { gangOf, GANGS } from "../data/gangs";
 import { MOTIVES } from "../data/missing";
 import type { Seat } from "../data/sights";
 import { film, LENGTH } from "../game/clip";
-import { lookOf, SLOT, SLOTS, slotAt, slotTime, type Named } from "../game/mystery";
+import { lookOf, SLOT, SLOTS, slotAt, slotTime, wears, type Named } from "../game/mystery";
 import { COST, hm, near, type Night } from "../game/night";
 import { EVENING, type Run } from "../game/recording";
 import type { Cctv } from "../scene/cctv";
@@ -31,10 +31,10 @@ function legsOf(night: Night, city: City, upTo: (i: number) => boolean): Leg[] {
 
 /** The search for Krish: the city of this evening on the map, and everything his friends can do about it. */
 export function Detective({ night, world, city, places, areas, seats, listen, story, onFight, onAgain, onClose }: { night: Night; world: World; city: City; places: Place[]; areas: string[]; seats: Seat[]; /** Hears what is clicked on the map. */ listen: (f: ((kind: "station" | "sight" | "mark" | "train", id: number | string) => void) | null) => void; /** A night of the ten days: it counts once. */ story: boolean; onFight: (area: string, against: string) => void; onAgain: () => void; onClose: () => void }) {
-  const { mystery: m, tape } = night, [oops, setOops] = useState<Meme | null>(null), [, redraw] = useReducer((n: number) => n + 1, 0), [tab, setTab] = useState<Tab>("notes"), [cam, setCam] = useState(m.first[0]), [time, setTime] = useState(night.leftHome), [playing, setPlaying] = useState(false), [run, setRun] = useState<{ run: Run; from: number } | null>(null), [video, setVideo] = useState<{ cam: number; slot: number } | null>(null), [who, setWho] = useState(""), [house, setHouse] = useState(-1), [brief, setBrief] = useState(night.notes.length <= 3 && !night.watched.size), [read, setRead] = useState(night.notes.length), [quit, setQuit] = useState(false), [tip, setTip] = useState("");
+  const { mystery: m, tape } = night, [oops, setOops] = useState<Meme | null>(null), [, redraw] = useReducer((n: number) => n + 1, 0), [tab, setTab] = useState<Tab>("notes"), [cam, setCam] = useState(m.first[0]), [time, setTime] = useState(night.leftHome), [playing, setPlaying] = useState(false), [run, setRun] = useState<{ run: Run; from: number } | null>(null), [video, setVideo] = useState<{ cam: number; slot: number } | null>(null), [who, setWho] = useState(""), [house, setHouse] = useState(-1), [brief, setBrief] = useState(night.notes.length <= 3 && !night.watched.size), [read, setRead] = useState(night.notes.length), [quit, setQuit] = useState(false);
   const slot = slotAt(time), spot = night.cam(cam), body = useRef<HTMLDivElement>(null), latest = night.notes[night.notes.length - 1], fresh = night.notes.length - read, over = night.phase !== "search";
   useEffect(() => { if (!oops) return; sound.wake(); sound.sting(oops.sting); const a = setTimeout(() => void sound.say(oops.line), 420), b = setTimeout(() => setOops(null), 4200); return () => { clearTimeout(a); clearTimeout(b); }; }, [oops]);
-  const act = (f: () => void) => { f(); setTip(""); redraw(); }, turn = (t: Tab) => { setTab(t); setRead(night.notes.length); body.current?.scrollTo({ top: 0 }); };
+  const act = (f: () => void) => { f(); redraw(); }, turn = (t: Tab) => { setTab(t); setRead(night.notes.length); body.current?.scrollTo({ top: 0 }); };
   const go = useCallback((c: number, at?: number, close = true) => { const p = night.cam(c); setCam(c); setTab("place"); if (at !== undefined) setTime(at); world.flyTo(p.x, p.z, close ? 34 : 70, 1.6); body.current?.scrollTo({ top: 0 }); }, [night, world]);
 
   // The map shows the city as it was at the chosen time.
@@ -65,8 +65,8 @@ export function Detective({ night, world, city, places, areas, seats, listen, st
   return (
     <>
       {oops && <MemeCard meme={oops} />}
-      <aside className="war-room hunt card" aria-label="Krish is missing">
-        <header><h2>{night.phase === "home" ? "Krish is home" : "Krish is missing"}</h2><button type="button" className="x" aria-label="Stop searching" onClick={() => setQuit(true)}><Cross /></button></header>
+      <aside className="war-room hunt card" aria-label="Finding friend">
+        <header><h2>{night.phase === "home" ? "Krish is home" : "Finding friend"}</h2><button type="button" className="x" aria-label="Stop searching" onClick={() => setQuit(true)}><Cross /></button></header>
         <div className={`dawn ${night.left < 3600 ? "short" : ""}`}><b>{hm(night.now)}</b><span>{night.phase === "home" || night.phase === "late" ? "" : `${minutes(night.left)} until they leave`}</span><button type="button" disabled={over} onClick={() => act(() => night.wait())}>Wait</button><i><em style={{ width: `${share * 100}%` }} /></i></div>
         <div className="rewind"><button type="button" className="play" aria-label={playing ? "Stop the rewind" : "Play the evening"} onClick={() => setPlaying(!playing)}>{playing ? <svg viewBox="0 0 20 20" width="16" height="16"><path d="M5 3h3.5v14H5zM11.500 3H15v14h-3.500z" fill="currentColor" /></svg> : <svg viewBox="0 0 20 20" width="16" height="16"><path d="M5 2.500v15L17 10z" fill="currentColor" /></svg>}</button><label><span>The city at <b>{hm(time)}</b></span><input type="range" min={EVENING.from} max={EVENING.to - 60} step={60} value={time} onChange={(e) => { setPlaying(false); setTime(Number(e.target.value)); }} /></label></div>
         <nav className="leaves" aria-label="Pages">{TABS.map(([id, name]) => <button key={id} type="button" aria-pressed={tab === id} onClick={() => turn(id)}>{name}{id === "notes" && fresh > 0 && tab !== "notes" && <em>{fresh}</em>}</button>)}</nav>
@@ -74,7 +74,7 @@ export function Detective({ night, world, city, places, areas, seats, listen, st
           {tab === "notes" && <>
             {night.plates.some((v) => !night.searched.has(v.plate)) && <div className="leads">{night.plates.filter((v) => !night.searched.has(v.plate)).map((v) => <button key={v.plate} type="button" onClick={() => act(() => night.search(v.plate))}><b>Find {v.plate}</b><small>{v.name}, traffic police, {COST.plate} min</small></button>)}</div>}
             {night.rides.length > 0 && <div className="leads">{night.rides.map((r) => { const i = m.stops.findIndex((s) => s.out.kind === "train" && s.out.run === r), from = m.stops[i], c = night.cam(from.cam); return <button key={i} type="button" className="quiet" onClick={() => { setRun({ run: r, from: r.calls.findIndex((x) => x.hub === c.name) }); setTab("place"); setCam(c.id); setTime(from.leave); world.flyTo(c.x, c.z, 60, 1.6); body.current?.scrollTo({ top: 0 }); }}><b>Follow the {hm(from.leave)} train</b><small>{c.name} to {r.toward}</small></button>; })}</div>}
-            <button type="button" className="ask" onClick={() => setTip(night.advice())}>What should we do next?</button>{tip && <p className="war-news" role="status">{tip}</p>}
+            <p className="war-news" role="status"><b>Do this next.</b> {night.advice()}</p>
             <ol className="notes">{[...night.notes].reverse().map((n) => <li key={n.id} className={n.tone}><p><b>{n.who}</b><time>{hm(n.at)}</time></p><p>{n.text}</p>{n.cam !== undefined && <button type="button" onClick={() => go(n.cam!, n.slot !== undefined ? slotTime(n.slot) : undefined)}>Go to {night.cam(n.cam).name}{n.slot !== undefined ? `, ${hm(slotTime(n.slot))}` : ""}</button>}</li>)}</ol>
           </>}
           {tab === "place" && <>
@@ -101,8 +101,8 @@ export function Detective({ night, world, city, places, areas, seats, listen, st
       </aside>
       {!video && !over && fresh > 0 && tab !== "notes" && latest && <button type="button" className="flash card" onClick={() => turn("notes")}><b>{latest.who}</b>{latest.text}</button>}
       {video && <Video key={`${video.cam}:${video.slot}`} night={night} cam={video.cam} slot={video.slot} onClose={() => { setVideo(null); redraw(); }} onMove={(d) => { setVideo(null); setTime(slotTime(video.slot + d)); watch(video.cam, video.slot + d); }} />}
-      {brief && <Card title="Krish is missing"><p>It is {hm(night.now)}. {night.notes[0].text}</p><p>{night.notes[1].text} {night.notes[2].text}</p>
-        <ul className="tips"><li><b>Rewind the city.</b> You have the whole evening from 7 to 11 pm, with every train and every camera.</li><li><b>Find Krish on a camera</b> and click him. Then you know where he went next. Everything you do takes time.</li><li><b>Do not believe everybody.</b> Some people were paid to lie. A video proves it.</li><li><b>Find the house and the name</b> before the first local leaves.</li></ul><p className="fine">Night {m.seed}, level {m.level}. Every night is new.</p><button type="button" className="follow" autoFocus onClick={() => setBrief(false)}>Start searching</button></Card>}
+      {brief && <Card title="Finding friend"><p>It is {hm(night.now)}. {night.notes[0].text}</p><p>{night.notes[1].text} {night.notes[2].text}</p>
+        <ul className="tips"><li><b>Rewind the city.</b> You have the whole evening from 7 to 11 pm, with every train and every camera.</li><li><b>Find Krish on a camera</b> and click him. Then you know where he went next. Everything you do takes time.</li><li><b>Follow the yellow box.</b> It always tells you what to do next, and every video tells you whether he is on it.</li><li><b>Find the house and the name</b> before the first local leaves.</li></ul><p className="fine">Night {m.seed}, level {m.level}. Every night is new.</p><button type="button" className="follow" autoFocus onClick={() => setBrief(false)}>Start searching</button></Card>}
       {quit && !over && <Card title="Stop searching?"><p>Krish is still out there, and {story ? "you would have to begin this night again" : "this night will not come again"}.</p><button type="button" className="follow" autoFocus onClick={() => setQuit(false)}>Keep searching</button><button type="button" className="follow light" onClick={onClose}>Stop</button></Card>}
       {night.phase === "found" && <Card title="He is here!"><p>{latest?.text}</p>{!night.right && <p>You thought it was {gangOf(night.named).leader}. It was {gangOf(m.culprit).leader} all the time.</p>}<p>There is only one way to get Krish out.</p><button type="button" className="follow" autoFocus onClick={() => onFight(areaOf(m.hideouts[m.hideout], places, areas), m.culprit)}>Go in</button></Card>}
       {(night.phase === "home" || night.phase === "late") && <Truth night={night} story={story} onAgain={onAgain} onClose={onClose} />}
@@ -127,7 +127,7 @@ function Truth({ night, story, onAgain, onClose }: { night: Night; story: boolea
 
 /** The video of one camera. Clicking a person says who it is. */
 function Video({ night, cam, slot, onClose, onMove }: { night: Night; cam: number; slot: number; onClose: () => void; onMove: (d: number) => void }) {
-  const clip = useMemo(() => film(night, cam, slot), [night, cam, slot]), box = useRef<HTMLDivElement>(null), view = useRef<Cctv | null>(null), [t, setT] = useState(0), [stampText, setStamp] = useState(""), [playing, setPlaying] = useState(true), [slow, setSlow] = useState(false), [said, setSaid] = useState(""), [close, setClose] = useState(false), closing = useRef(onClose);
+  const clip = useMemo(() => film(night, cam, slot), [night, cam, slot]), here = clip.bodies.findIndex((b) => b.who === "krish" && !b.box), box = useRef<HTMLDivElement>(null), view = useRef<Cctv | null>(null), [t, setT] = useState(0), [stampText, setStamp] = useState(""), [playing, setPlaying] = useState(true), [slow, setSlow] = useState(false), [said, setSaid] = useState(""), [close, setClose] = useState(false), closing = useRef(onClose);
   useEffect(() => { closing.current = onClose; }, [onClose]);
   useEffect(() => { let gone = false; void import("../scene/cctv").then(({ Cctv: Make, stamp }) => { if (gone || !box.current) return; view.current = new Make(box.current, clip, (x) => { setT(x); setStamp(stamp(clip, x)); if (x >= LENGTH) setPlaying(false); }); }); return () => { gone = true; view.current?.dispose(); view.current = null; }; }, [clip]);
   const play = useCallback((on: boolean) => { const v = view.current; if (!v) return; if (on && v.time >= LENGTH) v.seek(0); v.playing = on; setPlaying(on); }, []);
@@ -144,7 +144,7 @@ function Video({ night, cam, slot, onClose, onMove }: { night: Night; cam: numbe
         <button type="button" aria-pressed={slow} onClick={() => { if (view.current) view.current.rate = slow ? 1 : 0.4; setSlow(!slow); }}>Slow</button>{close && <button type="button" onClick={wide}>Zoom out</button>}
         <button type="button" disabled={slot === 0 || night.phase !== "search"} onClick={() => onMove(-1)}>−10 min</button><button type="button" disabled={slot === SLOTS - 1 || night.phase !== "search"} onClick={() => onMove(1)}>+10 min</button><button type="button" className="done" onClick={onClose}>Close</button>
       </div>
-      {!said && <p className="found hint-video">Click Krish, or the one who holds his arm. A wrong person costs {COST.mistake} min.</p>}
+      {!said && (here >= 0 ? <p className="found hint-video">He is on this video! Look for the {wears(night.mystery, night.visit(cam, slot)?.i ?? 0).name}.<button type="button" onClick={() => { const v = view.current; if (!v) return; v.close(here); setClose(true); setSaid(night.point(cam, slot, "krish")); }}>Show me</button></p> : <p className="found hint-video">Krish is not on this video.</p>)}
     </div>
   );
 }

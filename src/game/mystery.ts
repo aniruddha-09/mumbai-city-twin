@@ -28,7 +28,7 @@ export const EVENING_ROAD = 20, NIGHT_ROAD = 12;
 /** Tickets, by distance. */
 export const FARES = [{ price: 5, upTo: 100 }, { price: 10, upTo: 250 }, { price: 15, upTo: Infinity }];
 export const fare = (d: number) => FARES.find((f) => d <= f.upTo)!;
-export const level = (l: number) => { const n = Math.max(1, Math.min(MAX_LEVEL, l)); return { hops: [3, 4, 4, 5, 5][n - 1], dead: [0.12, 0.18, 0.24, 0.28, 0.32][n - 1], liar: [0.35, 0.45, 0.5, 0.6, 0.7][n - 1], muddy: [0.2, 0.35, 0.45, 0.5, 0.6][n - 1], rumour: [3, 6, 9, 12, 15][n - 1], hideouts: [6, 7, 8, 9, 10][n - 1], start: (23 + [0, 0.15, 0.35, 0.1, 0.35][n - 1]) * 3600, coat: n >= 2, liars: n >= 3 ? 1 : 0 }; };
+export const level = (l: number) => { const n = Math.max(1, Math.min(MAX_LEVEL, l)); return { hops: [2, 2, 3, 3, 4][n - 1], dead: [0, 0.05, 0.1, 0.14, 0.18][n - 1], liar: [0, 0.12, 0.2, 0.3, 0.4][n - 1], muddy: [0, 0.1, 0.2, 0.3, 0.4][n - 1], rumour: [0, 1, 3, 5, 7][n - 1], hideouts: [3, 4, 5, 6, 7][n - 1], start: 23 * 3600, coat: n >= 4, liars: n >= 5 ? 1 : 0 }; };
 
 export function cameras(city: City, seats: Seat[], places: Named[], areas: string[]): Cam[] {
   const area = (x: number, z: number) => { let best = 0, least = Infinity; for (const p of places) { const d = (p[1] - x) ** 2 + (p[2] - z) ** 2; if (d < least) { least = d; best = p[3]; } } return areas[best] ?? ""; };
@@ -85,7 +85,7 @@ function attempt(seed: number, round: number, l: number, { cams, places, home, h
     }
     used.add(cam.id); if (now > 22.72 * 3600) return null;
   }
-  if (Math.max(...stops.map((x) => apart(cams[x.cam], home))) < 55 + l * 8) return null; // not all of it around the corner
+  if (Math.max(...stops.map((x) => apart(cams[x.cam], home))) < 30 + l * 8) return null; // not all of it around the corner
   const last = stops[stops.length - 1], end = cams[last.cam]; last.leave = last.arrive + 120 + random() * 420; if (last.leave > 22.9 * 3600) return null;
 
   // The hiding place, and others that fit almost as well.

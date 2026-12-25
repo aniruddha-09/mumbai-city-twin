@@ -71,7 +71,7 @@ export function cards(s: Saga): Card[] {
     for (const k of ["flowers", "dhol"] as const) if (!s[k] && s.day >= 3) { const { price, tale: x } = SHOPPING[k], t = morning(s, x, far); out.push({ id: k, name: x.name, note: `${x.note} ₹${price}.`, time: hour(t.start), gain: "For the last day", circles: [], tale: t, off: s.money < price + 20 ? `You need ₹${price + 20}` : undefined }); }
     return out;
   }
-  if (s.taken) return [{ id: "hunt", name: "Find Krish", note: "Rewind the evening, follow him on the cameras, and get him out before the first local.", time: hour(23), gain: "Krish", circles: ["building"], urgent: true }];
+  if (s.taken) return [{ id: "hunt", name: "Finding friend", note: "Rewind the evening, follow him on the cameras, and get him out before the first local.", time: hour(23), gain: "Krish", circles: ["building"], urgent: true }];
   if (s.day === 1) return [{ id: "matter", name: "The matter", note: tale("matter").note, time: hour(21), gain: "Malad", circles: ["building", "boys"], urgent: true, tale: today(s, tale("matter"), { sky: "normal" }) }];
   if (s.day === 2) return [{ id: "revenge", name: "Revenge night", note: tale("revenge").note, time: hour(21.5), gain: "Raka leaves you alone", circles: ["boys"], urgent: true, tale: today(s, tale("revenge"), { sky: "normal" }) }];
   const out: Card[] = []; if (s.attack) out.push(fightCard(s, s.attack.area, s.attack.by, true));

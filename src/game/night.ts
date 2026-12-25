@@ -13,7 +13,7 @@ type Event = { at: number; run: () => void };
 
 export const DAWN = 28 * 3600 + 5 * 60;
 /** What everything costs, in minutes of the night. */
-export const COST = { watch: 4, dead: 1, phone: 6, ask: 10, proof: 4, plate: 20, suspect: 4, mistake: 2, search: 15, warned: 40, fight: 35 };
+export const COST = { watch: 2, dead: 1, phone: 4, ask: 5, proof: 2, plate: 10, suspect: 2, mistake: 0, search: 8, warned: 15, fight: 10 };
 const CLOSE = 2.6;
 
 /** "a orange kurta" is wrong. */
