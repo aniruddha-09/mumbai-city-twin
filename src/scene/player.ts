@@ -2,11 +2,10 @@ import * as THREE from "three";
 import { COACH } from "../game/coach";
 import type { Journey } from "../game/journey";
 import { PLATFORM, type Town } from "../game/town";
-import { figure, hold } from "./cast";
-import { MODELS } from "./models";
+import { bend, figure, hold } from "./cast";
+import { paint, REAL } from "./real";
 import { CAR } from "./street";
 
-const lit = () => new THREE.MeshLambertMaterial({ vertexColors: true });
 
 /** How near the camera sees when walking. */
 export const NEAR = 0.006;
@@ -18,17 +17,17 @@ export class Player {
 
   constructor(private readonly town: Town, private readonly game: Journey) {
     const me = figure("#ffc917", "#2c4f7c", "#a3262b"); this.body = me.body; this.limbs = me.limbs; this.stick = hold(me.limbs[3]); this.group.add(this.body);
-    const ride = (g: THREE.BufferGeometry, size: number) => { const m = new THREE.Mesh(g, lit()); m.castShadow = true; m.scale.setScalar(size); m.visible = false; this.group.add(m); return m; };
-    this.rides = { auto: ride(MODELS.auto(), CAR * 0.8), taxi: ride(MODELS.taxi(), CAR), bus: ride(MODELS.bus(), CAR * 1.25) };
+    const ride = (g: THREE.BufferGeometry, size: number) => { const m = new THREE.Mesh(g, paint()); m.castShadow = true; m.scale.setScalar(size); m.visible = false; this.group.add(m); return m; };
+    this.rides = { auto: ride(REAL.auto(), CAR * 0.8), taxi: ride(REAL.taxi(), CAR), bus: ride(REAL.bus(), CAR * 1.25) };
   }
 
   update(dt: number, camera: THREE.PerspectiveCamera, away: number) {
     const g = this.game, riding = g.mode === "auto" || g.mode === "bus", train = g.mode === "train", kind = g.mode === "bus" ? "bus" : g.z > 66 ? "taxi" : "auto";
-    for (const k of ["auto", "taxi", "bus"] as const) { const m = this.rides[k]; m.visible = riding && k === kind; if (m.visible) { m.position.set(g.x, 0.003, g.z); m.rotation.y = -g.heading; } }
+    for (const k of ["auto", "taxi", "bus"] as const) { const m = this.rides[k]; m.visible = riding && k === kind; if (m.visible) { const c = Math.cos(g.heading) * 0.05, k = Math.sin(g.heading) * 0.05, tilt = Math.atan2(this.town.deck(g.x + c, g.z + k, g.height) - this.town.deck(g.x - c, g.z - k, g.height), 0.1); m.position.set(g.x, 0.003 + g.height, g.z); m.rotation.set(0, -g.heading, 0); m.rotateZ(tilt); } }
     this.body.visible = !riding && !this.eyes && g.mode !== "scooty"; const step = Math.sin(g.stride * 62), want = g.pace > 0 ? Math.min(1, 0.45 + g.pace * 1.3) : 0; this.swing += (want - this.swing) * Math.min(1, dt * 10); const s = this.swing;
-    this.limbs[0].rotation.z = step * 0.8 * s; this.limbs[1].rotation.z = -step * 0.8 * s; this.limbs[2].rotation.z = -step * 0.7 * s; this.limbs[3].rotation.z = train && !g.pace ? 2.6 : step * 0.7 * s; // holding on in the train
+    this.limbs[0].rotation.z = step * 0.62 * s; this.limbs[1].rotation.z = -step * 0.62 * s; this.limbs[2].rotation.z = -step * 0.55 * s; this.limbs[3].rotation.z = train && !g.pace ? 2.6 : step * 0.55 * s; // holding on in the train
     this.stick.visible = g.stick; if (g.sitting) { this.limbs[0].rotation.z = this.limbs[1].rotation.z = 1.45; this.limbs[2].rotation.z = this.limbs[3].rotation.z = 0.95; }
-    if (g.arms) { this.limbs[2].rotation.z = g.arms[0]; this.limbs[3].rotation.z = g.arms[1]; } this.body.rotation.z += ((g.fallen ? 1.5 : 0) - this.body.rotation.z) * Math.min(1, dt * 12);
+    bend(this.limbs, g.stride * 62, s); if (g.arms) { this.limbs[2].rotation.z = g.arms[0]; this.limbs[3].rotation.z = g.arms[1]; } this.body.rotation.z += ((g.fallen ? 1.5 : 0) - this.body.rotation.z) * Math.min(1, dt * 12);
     this.body.position.set(g.x, g.height + (train ? 0 : !g.indoors && g.onPath ? 0.007 : 0.003) + Math.abs(step) * 0.0022 * s, g.z); this.body.rotation.y = -g.heading;
 
     const y = train ? 0.03 : g.height, dirX = Math.cos(g.yaw), dirZ = Math.sin(g.yaw), to = this.look, at = this.from;

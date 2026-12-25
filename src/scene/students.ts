@@ -4,7 +4,8 @@ import type { CampusLife, Student } from "../game/campus-life";
 import { CREASE, FIELD } from "../game/cricket";
 import type { Story } from "../game/story";
 import { figure, move, type Figure } from "./cast";
-import { build, MODELS, type Part } from "./models";
+import { build, type Part } from "./models";
+import { dressed, lookalikes } from "./real";
 import { board, PERSON } from "./street";
 
 const lit = () => new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -18,7 +19,7 @@ export class Students {
   private readonly bat: THREE.Mesh; private readonly ball: THREE.Mesh; private readonly shadow: THREE.Mesh; private readonly aim: THREE.Mesh; private readonly ground = new THREE.Group();
 
   constructor(private readonly life: CampusLife, private readonly game: Story) {
-    this.far = new THREE.InstancedMesh(MODELS.person(), lit(), 110); this.far.frustumCulled = false; this.far.castShadow = true; for (let i = 0; i < 110; i++) this.far.setColorAt(i, this.colour); this.group.add(this.far);
+    this.far = new THREE.InstancedMesh(lookalikes("man", 110, true), dressed(), 110); this.far.frustumCulled = false; this.far.castShadow = true; for (let i = 0; i < 110; i++) this.far.setColorAt(i, this.colour); this.group.add(this.far);
     // The cricket ground, in the directions of the pitch.
     const c = life.campus.ground, at = life.spot({ x: 0, y: 0 }), g = this.ground; g.position.set(at.x, 0, at.z); g.rotation.y = -c.out; const soil = new THREE.Mesh(new THREE.CylinderGeometry(FIELD, FIELD, 0.002, 48).translate(0, 0.0025, 0), new THREE.MeshLambertMaterial({ color: "#b07a4c" })); soil.receiveShadow = true;
     const flat = (x0: number, x1: number, half: number, colour: string, y = 0.0042): Part => ({ size: [x1 - x0, 0.0016, half * 2], at: [(x0 + x1) / 2, y, 0], colour }), stumps = [-1, 1].flatMap((k) => [-0.004, 0, 0.004].map((z): Part => ({ size: [0.002, 0.025, 0.002], at: [k * CREASE, 0.0155, z], colour: "#f3e2b8" }))), rope = Array.from({ length: 48 }, (_, i): Part => { const a = (i / 48) * Math.PI * 2; return { size: [0.012, 0.004, 0.012], at: [Math.cos(a) * FIELD, 0.004, Math.sin(a) * FIELD], colour: i % 2 ? "#ffffff" : "#ffc917" }; });
