@@ -9,6 +9,9 @@ const floods: [string, number, number, number][] = [
   ["Milan Subway", 72.8425, 19.0885, 4.5], ["Andheri Subway", 72.8465, 19.123, 4.5], ["Malad Subway", 72.849, 19.19, 4.5], ["Chembur", 72.897, 19.0585, 4.5],
 ];
 
+/** The places that go under water in a big rain. */
+export const LOW = () => floods.map(([, lon, lat, r], i) => { const [x, z] = place(lon, lat); return { id: i + 1, x, z, r }; });
+
 /** A road close to a place, for things that happen on a street. */
 function street(city: City, lon: number, lat: number, big = false) {
   const [x, z] = place(lon, lat), n = city.roadNodes; let road = 0, best = Infinity, at = [x, z];
@@ -18,7 +21,7 @@ function street(city: City, lon: number, lat: number, big = false) {
 
 export type Scenario = { id: string; name: string; note: string; make: (city: City) => Closures };
 export const SCENARIOS: Scenario[] = [
-  { id: "cloudburst", name: "July cloudburst", note: "Eight low-lying places go under water, from Hindmata to Malad Subway.", make: () => ({ incidents: [], stations: [], lines: [], roads: [], floods: floods.map(([, lon, lat, r], i) => { const [x, z] = place(lon, lat); return { id: i + 1, x, z, r }; }) }) },
+  { id: "cloudburst", name: "July cloudburst", note: "Eight low-lying places go under water, from Hindmata to Malad Subway.", make: () => ({ incidents: [], stations: [], lines: [], roads: [], floods: LOW() }) },
   { id: "western", name: "Western line stops", note: "No trains between Churchgate and Virar.", make: (c) => ({ incidents: [], stations: [], lines: [c.lines.findIndex((l) => l.id === "western")], roads: [], floods: [] }) },
   { id: "dadar", name: "Dadar station shut", note: "Trains pass the busiest interchange without stopping.", make: (c) => ({ incidents: [], stations: [c.stations.findIndex((s) => s.name === "Dadar")], lines: [], roads: [], floods: [] }) },
   { id: "bad-day", name: "Trouble in Goregaon", note: "A fight, a fire and an accident at the same time.", make: (c) => ({ stations: [], lines: [], floods: [], roads: [], incidents: [

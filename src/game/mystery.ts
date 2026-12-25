@@ -57,12 +57,15 @@ const FAR = 10;
 const CAPS: Look["cap"][] = ["red", "white", "black", null];
 const PAINTS: Record<Vehicle["kind"], [string, string][]> = { auto: [["auto", "#ffffff"]], taxi: [["black and yellow taxi", "#ffffff"]], tempo: [["white tempo", "#f4f4f0"], ["blue tempo", "#3a6fc4"], ["green tempo", "#3f9a5a"]], car: [["red car", "#b3262e"], ["white car", "#ffffff"], ["blue car", "#2c4f9c"], ["silver car", "#a9b0b5"]] };
 
+/** What the story of the ten days asks for. */
+export type Wish = { /** Who did it. */ culprit?: string; /** Areas where people tell the truth and cameras work. */ ours?: string[] };
 /** Makes up a whole night. The same seed gives the same night; every new game takes a new one. */
-export function invent(seed: number, l: number, atlas: Atlas, tape: Recording): Mystery {
-  for (let round = 0; round < 400; round++) { const m = attempt(seed, round, l, atlas, tape); if (m) return m; }
+export function invent(seed: number, l: number, atlas: Atlas, tape: Recording, wish: Wish = {}): Mystery {
+  for (let round = 0; round < 400; round++) { const m = attempt(seed, round, l, atlas, tape, wish); if (m) return m; }
   throw new Error("No night could be made");
 }
-function attempt(seed: number, round: number, l: number, { cams, places, home, hears }: Atlas, tape: Recording): Mystery | null {
+function attempt(seed: number, round: number, l: number, { cams, places, home, hears }: Atlas, tape: Recording, wish: Wish): Mystery | null {
+  const ours = (cam: number) => !!wish.ours?.includes(cams[cam].area);
   const random = randomFrom(seed * 7919 + round), rule = level(l), int = (n: number) => Math.floor(random() * n), pick = <T,>(a: readonly T[]) => a[int(a.length)], shuffle = <T,>(a: T[]) => { for (let i = a.length - 1; i > 0; i--) { const j = int(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }, apart = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
   const closeBy = shuffle(cams.filter((c) => { const d = apart(c, home); return d > 6 && d < 48; })).slice(0, 3); if (closeBy.length < 3) return null; const start = pick(closeBy);
 
@@ -70,7 +73,7 @@ function attempt(seed: number, round: number, l: number, { cams, places, home, h
   const kinds = shuffle<"train" | "road">(["train", "road", ...Array.from({ length: rule.hops - 2 }, () => pick(["train", "train", "road"] as const))]), stops: Stop[] = [], used = new Set<number>(closeBy.map((c) => c.id)); let cam = start, now = (19 + 20 / 60 + random() * 0.7) * 3600;
  
   for (let h = 0; h <= rule.hops; h++) {
-    const stop: Stop = { cam: cam.id, arrive: now, leave: 0, out: null!, broken: h > 0 && random() < rule.dead * 1.5, liar: false, stall: pick(STALLS), coat: false }; stops.push(stop); if (h === rule.hops) break;
+    const stop: Stop = { cam: cam.id, arrive: now, leave: 0, out: null!, broken: h > 0 && random() < rule.dead * 1.5 && !ours(cam.id), liar: false, stall: pick(STALLS), coat: false }; stops.push(stop); if (h === rule.hops) break;
     if (kinds[h] === "train") {
       if (!cam.station) return null; const options = tape.trainsAt(cam.name, now + 150, now + 14 * 60).flatMap(({ run, call, at }) => run.calls.slice(call + 2, call + 10).flatMap((c) => { const goal = cams.find((x) => x.station && x.name === c.hub)!; return used.has(goal.id) || apart(goal, cam) < 14 || c.at > 22.75 * 3600 ? [] : [{ run, at, goal, there: c.at }]; })); if (!options.length) return null;
       const o = pick(options); stop.leave = o.at; stop.out = { kind: "train", run: o.run, from: cam.id, to: o.goal.id }; cam = o.goal; now = o.there;
@@ -93,13 +96,13 @@ function attempt(seed: number, round: number, l: number, { cams, places, home, h
   const hideouts = shuffle([truth, ...others]); last.out = { kind: "walk", way: truth.way, far: truth.far };
 
   // Six people who could have done it. The others look a little like the one who did.
-  const gangs = shuffle(GANGS.filter((g) => g.id !== "goregaon")).slice(0, 6), look: Look = { cap: pick(CAPS), tall: random() < 0.5, bag: random() < 0.5, limp: random() < 0.4 }, same = (a: Look, b: Look) => a.cap === b.cap && a.tall === b.tall && a.bag === b.bag && a.limp === b.limp, looks: Look[] = [look];
+  const gangs = shuffle(GANGS.filter((g) => g.id !== "goregaon")).sort((a, b) => Number(b.id === wish.culprit) - Number(a.id === wish.culprit)).slice(0, 6), look: Look = { cap: pick(CAPS), tall: random() < 0.5, bag: random() < 0.5, limp: random() < 0.4 }, same = (a: Look, b: Look) => a.cap === b.cap && a.tall === b.tall && a.bag === b.bag && a.limp === b.limp, looks: Look[] = [look];
   for (let tries = 0; looks.length < 6 && tries < 200; tries++) { const n: Look = { ...look }; for (const k of shuffle(["cap", "tall", "bag", "limp"] as (keyof Look)[]).slice(0, 1 + int(2))) if (k === "cap") n.cap = pick(CAPS.filter((c) => c !== look.cap)); else n[k] = !look[k]; if (!looks.some((x) => same(x, n))) looks.push(n); } if (looks.length < 6) return null;
   const taken = new Set(stops.map((s) => s.cam)), free = shuffle(cams.filter((c) => !taken.has(c.id) && !closeBy.includes(c))), liar = 1 + int(5), suspects = shuffle(gangs.map((g, i): Suspect => ({ id: g.id, name: g.leader, area: g.area, look: looks[i], claim: { cam: free[i].id, slot: slotAt(stops[0].leave) + 1 + int(6) }, honest: i > 0 && !(rule.liars && i === liar) })));
 
   // Whoever tells a lie can be proved wrong, and where no camera works people tell the truth.
-  const dead = [...free.slice(6).filter(() => random() < rule.dead).map((c) => c.id), ...stops.filter((s) => s.broken).map((s) => s.cam)]; if (stops.filter((s) => s.broken).length > 2 || (last.broken && random() < 0.7)) return null;
-  for (const [i, s] of stops.entries()) { s.liar = !s.broken && random() < rule.liar; if (rule.coat && i > 0 && !s.broken && !stops.some((x) => x.coat) && i < stops.length - 1 && random() < 0.55) s.coat = true; }
+  const dead = [...free.slice(6).filter((c) => random() < rule.dead && !ours(c.id)).map((c) => c.id), ...stops.filter((s) => s.broken).map((s) => s.cam)]; if (stops.filter((s) => s.broken).length > 2 || (last.broken && random() < 0.7)) return null;
+  for (const [i, s] of stops.entries()) { s.liar = !s.broken && random() < rule.liar && !ours(s.cam); if (rule.coat && i > 0 && !s.broken && !stops.some((x) => x.coat) && i < stops.length - 1 && random() < 0.55) s.coat = true; }
   const kurta = pick(KURTAS); return { seed, level: Math.max(1, Math.min(MAX_LEVEL, l)), errand: pick(ERRANDS), kurta: kurta[0], colour: kurta[1], first: closeBy.map((c) => c.id), stops, suspects, culprit: gangs[0].id, hideouts, hideout: hideouts.indexOf(truth), call: rule.start + (75 + random() * 45) * 60, rumours: free.slice(6, 6 + rule.rumour).map((c) => c.id), dead };
 }
 /** Whether Krish wears the raincoat at a stop. He gets it just before he leaves. */

@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { PLACES } from "../data/my-life";
+import { place } from "../sim/scenarios";
 import type { Seat } from "../data/sights";
 import { block, dome, solid, tube, type Solid } from "./landmarks";
 
@@ -45,7 +47,9 @@ const OWN: Record<string, (() => Solid[]) | null> = {
 const KIND = { college: null, temple: () => temple(gold), stadium, mall, beach, sight: null };
 
 /** Room without other buildings around each model. */
-export const clearings = (seats: Seat[]) => seats.map((s) => [s.x, s.z, s.kind === "stadium" ? 1.3 : s.name === "IIT Bombay" ? 1.15 : 0.75] as const);
+/** The sand for the visarjan, and the view of the sea from there. */
+const sand = () => { const [x, z] = place(PLACES.beach.lon, PLACES.beach.lat); return [[x + 0.1, z, 1.3], [x - 3.2, z, 3]] as const; };
+export const clearings = (seats: Seat[]) => [...seats.map((s) => [s.x, s.z, s.kind === "stadium" ? 1.3 : s.name === "IIT Bombay" ? 1.15 : 0.75] as const), ...sand()];
 
 export function makeSights(seats: Seat[]) {
   const group = new THREE.Group(), material = new THREE.MeshLambertMaterial({ vertexColors: true }), looks = [[tile, cream], ["#4d6470", "#efe9dc"], ["#7a4a35", "#e9c9a0"]].map(([a, b]) => solid(campus(a, b)));

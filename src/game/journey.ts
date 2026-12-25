@@ -73,7 +73,7 @@ export class Journey {
   far() { const t = this.target(); return Math.hypot(t.x - this.x, t.z - this.z); }
   say(text: string, seconds = 5) { this.news = text; this.newsLeft = seconds; }
   destination(line: number, side: number) { const s = this.people.lines[line].stops; return s[side ? 0 : s.length - 1].hub; }
-  private wet() { return this.trouble.floods.some((f) => Math.hypot(f.x - this.x, f.z - this.z) < f.r); }
+  protected wet() { return this.trouble.floods.some((f) => Math.hypot(f.x - this.x, f.z - this.z) < f.r); }
   protected findPath() { const s = this.steps[this.step], t = this.target(); this.path = s.kind === "walk" && this.far() < 0.8 ? this.quietGoal ? [this.x, this.z] : [this.x, this.z, t.x, t.z] : this.town.way(this, t, s.kind === "train" ? s.from : null, s.kind === "train" ? s.side : 0, this.shut.size ? (r) => this.shut.has(r) : undefined);
     while (this.path.length > 4 && Math.hypot(this.path[2] - this.x, this.path[3] - this.z) < 0.12) this.path.splice(2, 2); } // already there
 

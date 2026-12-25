@@ -17,25 +17,27 @@ type Shot = { from: Point & { y: number }; to: Point & { y: number } };
 export class Battle {
   phase: "talk" | "roof" | "fight" | "boss" | "beaten" | "flag" | "won" | "lost" = "talk"; readonly brawl: Brawl; readonly gang: Gang; /** From 0, their flag, to 1, ours. */ flag = 0; protected t = 0;
   constructor(protected readonly game: Story, readonly ground: Ground, area: string, against: string, protected readonly random: () => number, readonly rescue = false) {
-    this.gang = { ...gangOf(against), area: gangOf(area).area, id: area }; this.defend = area !== against; if (this.defend && !rescue) this.flag = 1;
+    this.gang = { ...gangOf(against), area: gangOf(area).area, id: area }; this.defend = area !== against && !game.tale.take; if (this.defend && !rescue) this.flag = 1;
     this.brawl = this.set();
   }
   readonly defend: boolean; private krish: Actor | null = null;
   protected get yaw() { return this.ground.out + 0.6; }
   /** The two groups, facing each other. */
   protected set(): Brawl {
-    const { ground: g, gang, game } = this, us = this.rescue ? [...TEAM.filter((n) => n !== "Krish"), "Rishiraj"] : [...TEAM, ...(gang.id === "virar" ? ["Rishiraj"] : [])], fighters: Fighter[] = [];
+    const { ground: g, gang, game } = this, own = game.tale.team, us = own ? own.filter((n) => !this.rescue || n !== "Krish") : this.rescue ? [...TEAM.filter((n) => n !== "Krish"), "Rishiraj"] : [...TEAM, ...(gang.id === "virar" ? ["Rishiraj"] : [])], fighters: Fighter[] = [];
     us.forEach((n, i) => fighters.push(fighter(this.friend(n, onGround(g, -0.1 + (i % 2 ? 1 : -1) * (0.085 + Math.floor((i % 6) / 2) * 0.075), -0.05 - Math.floor(i / 6) * 0.075), g.out + Math.PI / 2), true, i, this.random)));
-    NICKNAMES.slice(0, gang.count).forEach((n, i) => fighters.push(fighter(this.foe(n, onGround(g, -0.3 + (i % 5) * 0.095, 0.1 + Math.floor(i / 5) * 0.07), g.out - Math.PI / 2), false, gang.leader === "Jugaad" ? 2 : i, this.random)));
+    NICKNAMES.slice(0, this.count(us.length)).forEach((n, i) => fighters.push(fighter(this.foe(n, onGround(g, -0.3 + (i % 5) * 0.095, 0.1 + Math.floor(i / 5) * 0.07), g.out - Math.PI / 2), false, gang.leader === "Jugaad" ? 2 : i, this.random)));
     fighters.push(this.chief(onGround(g, -0.1, 0.04), g.out - Math.PI / 2));
     if (this.rescue) this.krish = this.friend("Krish", { x: 900, z: 900 }, 0);
     Object.assign(game, onGround(g, -0.1, -0.05)); game.heading = g.out + Math.PI / 2; game.yaw = game.heading; game.height = 0.003;
     return new Brawl(game, openGround(g, [POLE], STALL), fighters, { ammo: gang.cart, pace: gang.pace, hit: gang.hit, tough: gang.tough, shouts: WAR_TALK.shouts }, this.random);
   }
+  /** How many come. With only a few friends on your side they do not need everyone, and if you are late there are two more. */
+  protected count(us: number) { const { gang, game } = this; return Math.min(gang.count, game.tale.team ? us * 2 + 2 : 99) + (game.tale.late ? 2 : 0); }
   protected friend(name: string, at: Point, heading: number) { const f = FRIENDS.find((x) => x.name === name)!; return this.actor(name, at, heading, { shirt: f.shirt, trousers: f.trousers }); }
   protected foe(name: string, at: Point, heading: number) { const a = this.actor(name, at, heading, { shirt: this.gang.colour, trousers: "#2a2c33" }); a.rival = true; return a; }
   protected chief(at: Point, heading: number) { const a = this.actor(this.gang.leader, at, heading, { shirt: "#17181a", trousers: this.gang.colour }); a.chief = true; return fighter(a, false, 0, this.random, { boss: true, wait: true }); }
-  private actor(name: string, at: Point, heading: number, look: Actor["look"]): Actor { const a = this.game.add(name, at, heading); a.look = look; return a; }
+  protected actor(name: string, at: Point, heading: number, look: Actor["look"]): Actor { const a = this.game.add(name, at, heading); a.look = look; return a; }
 
   /** Words first. */
   begin() { const g = this.game, { leader, hello } = this.gang, r = WAR_TALK.replies[Math.floor(this.random() * WAR_TALK.replies.length)]; if (this.rescue) { g.ask1({ who: leader, text: RESCUE.hello, replies: RESCUE.replies[0], then: RESCUE.then as [string, string] }, () => this.start()); return; } g.ask1({ who: leader, text: hello, replies: r, then: ["We will see. Boys!", "Funny. Boys!"] }, () => this.start()); }

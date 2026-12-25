@@ -1,4 +1,4 @@
-import { fare, invent, slotAt, type Atlas, type Mystery } from "./mystery";
+import { fare, invent, slotAt, type Atlas, type Mystery, type Wish } from "./mystery";
 import { Night } from "./night";
 import type { Recording } from "./recording";
 
@@ -31,6 +31,6 @@ export function solve(n: Night, blind = 0, random = () => 0.5) {
 /** Minutes that must be left when nobody makes a mistake. */
 const SPARE = 35;
 /** A new night. It is played once in secret first, and one that cannot be solved in time is thrown away. */
-export function newNight(seed: number, level: number, atlas: Atlas, tape: Recording, areas: string[], college: { x: number; z: number }) {
-  const make = (m: Mystery) => new Night(m, atlas, tape, areas, college); for (let k = 0; ; k++) { const m = invent(seed + k * 100003, level, atlas, tape), trial = solve(make(m)); if (k > 60 || (trial.phase === "found" && trial.left > SPARE * 60)) return make(m); }
+export function newNight(seed: number, level: number, atlas: Atlas, tape: Recording, areas: string[], college: { x: number; z: number }, wish: Wish & { /** Friends who do not come, and whether the dogs do. */ without?: string[]; noDogs?: boolean } = {}) {
+  const make = (m: Mystery) => { const n = new Night(m, atlas, tape, areas, college); n.noDogs = !!wish.noDogs; for (const w of wish.without ?? []) { const i = n.helpers.findIndex((h) => h.name === w); if (i >= 0) n.helpers.splice(i, 1); } return n; }; for (let k = 0; ; k++) { const m = invent(seed + k * 100003, level, atlas, tape, wish), trial = solve(make(m)); if (k > 60 || (trial.phase === "found" && trial.left > SPARE * 60)) return make(m); }
 }

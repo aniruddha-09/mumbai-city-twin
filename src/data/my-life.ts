@@ -1,3 +1,4 @@
+import type { DayKind } from "../game/journey";
 import { GANGS } from "./gangs";
 
 /** One person's own days: the places, the friends, and what they say. Everything that can be edited without knowing the code is here. */
@@ -7,11 +8,11 @@ export type Dog = { name: string; coat: string; chest: string; pace: number };
 export type Question = { ask: string; right: string; wrong: string; after: string };
 export type Chat = { who: string; text: string; replies: [string, string]; then: [string, string] };
 /** What happens at a place. There is an open piece of ground next to the road for it. */
-export type Activity = { kind: "study"; friend: string } | { kind: "fetch"; throws: number } | { kind: "chai"; price: number } | { kind: "ganpati" } | { kind: "matter" } | { kind: "revenge" } | /** For an area, against a gang. */ { kind: "battle"; gang: string; against: string; /** Krish is held there. */ rescue?: boolean };
+export type Activity = { kind: "study"; friend: string } | { kind: "fetch"; throws: number } | { kind: "chai"; price: number } | { kind: "ganpati" } | { kind: "matter" } | { kind: "revenge" } | /** For an area, against a gang. */ { kind: "battle"; gang: string; against: string; /** Krish is held there. */ rescue?: boolean } | /** The last evening of the ten days. */ { kind: "visarjan"; /** Leaders who come to stop it. */ rivals: string[]; /** Leaders who come as friends. */ guests: string[]; dogs: boolean; flowers: boolean; dhol: boolean; crowd: { ours: number; students: number; office: number; guests: { id: string; count: number }[] } };
 export type Stage = { to: string; /** Hour of the day. */ by: number; task?: string; scooty?: boolean; activity?: Activity };
-export type Tale = { id: string; name: string; note: string; start: number; from: string; money: number; fight?: boolean; stages: Stage[]; done: string; third: string };
+export type Tale = { id: string; name: string; note: string; start: number; from: string; money: number; fight?: boolean; stages: Stage[]; done: string; third: string; /** Said at the end. */ after?: string; /** The kind of day in the ten days. */ sky?: DayKind; /** Who comes to a fight. Without it, everybody. */ team?: string[]; /** They have started without you. */ late?: boolean; /** The area is taken back from somebody who is not its own leader. */ take?: boolean };
 
-export const PLACES: Record<string, Place & { ground?: "college" | "garden" | "chai" | "hall" | "turf" }> = {
+export const PLACES: Record<string, Place & { ground?: "college" | "garden" | "chai" | "hall" | "turf" | /** Sand, with the sea in the west. */ "beach" }> = {
   virar: { name: "Home, Virar", lon: 72.8062, lat: 19.4568 },
   college: { name: "VCET, Vasai", lon: 72.82663, lat: 19.38563, ground: "college" },
   goregaon: { name: "Siddhivinayak, BEST Nagar", lon: 72.83838, lat: 19.153825, ground: "hall" },
@@ -19,6 +20,9 @@ export const PLACES: Record<string, Place & { ground?: "college" | "garden" | "c
   office: { name: "Lower Parel office", lon: 72.8268, lat: 18.9975 },
   sister: { name: "Sister's home, Ram Mandir", lon: 72.8462, lat: 19.1522, ground: "garden" },
   backroad: { name: "Malad back road", lon: 72.8345, lat: 19.179, ground: "chai" },
+  flowers: { name: "Flower market, Dadar", lon: 72.8415, lat: 19.0193 },
+  dhol: { name: "Lalbaug", lon: 72.8385, lat: 18.9905 },
+  beach: { name: "Aksa beach", lon: 72.7959, lat: 19.19, ground: "beach" },
   // Where the gangs are fought.
   ...Object.fromEntries(GANGS.filter((g) => g.id !== "goregaon").map((g) => [`turf:${g.id}`, { name: g.ground, lon: g.lon, lat: g.lat, ground: "turf" as const }])),
 };

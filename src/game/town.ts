@@ -53,7 +53,7 @@ export class Town {
       const [a, b] = city.roads[road.road], home = place(PLACES.goregaon.lon, PLACES.goregaon.lat), far = (i: number) => Math.hypot(n[i * 2] - home[0], n[i * 2 + 1] - home[1]), [i, j] = far(a) > far(b) ? [a, b] : [b, a], from = { x: n[i * 2], z: n[i * 2 + 1] }, dx = n[j * 2] - from.x, dz = n[j * 2 + 1] - from.z;
       const s = this.society = new Society(from, Math.atan2(dz, dx), dx * (pz - from.z) - dz * (px - from.x) > 0 ? 1 : -1); this.grounds.set("goregaon", { ...s.at(HALL.mid, 0.72), r: 0.42, gate: s.at(HALL.mid, this.half(road.road) + 0.05), out: s.out, own: true });
     }
-    for (const [k, p] of Object.entries(PLACES)) if (p.ground && p.ground !== "hall") { const [x, z] = place(p.lon, p.lat); if (this.nearestRoad(x, z).road >= 0) this.grounds.set(k, this.ground(x, z, p.ground === "college" ? SIZE : GROUND)); }
+    for (const [k, p] of Object.entries(PLACES)) if (p.ground && p.ground !== "hall") { const [x, z] = place(p.lon, p.lat); if (this.nearestRoad(x, z).road >= 0) this.grounds.set(k, p.ground === "beach" ? { x, z, r: GROUND, gate: { x: x + GROUND + 0.1, z }, out: Math.PI } : this.ground(x, z, p.ground === "college" ? SIZE : GROUND)); }
     const wall = (i: number) => { const o = i * 7, x = blocks[o] / 100, z = blocks[o + 1] / 100; if (this.onLane(x, z, Math.max(blocks[o + 2], blocks[o + 3]) / 200)) return; const r = Math.hypot(blocks[o + 2], blocks[o + 3]) / 200 + 0.05; for (let a = cell(x - r, 2); a <= cell(x + r, 2); a++) for (let b = cell(z - r, 2); b <= cell(z + r, 2); b++) put(this.wallsAt, key(a, b), i); };
     this.wall = wall; if (solid) this.build(solid); else for (let i = 0; i < blocks.length / 7; i++) wall(i);
   }

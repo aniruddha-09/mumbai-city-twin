@@ -107,6 +107,7 @@ export class Night {
     else if (s.out.kind === "road") { this.learn(s.out.vehicle); more = `The driver asked the way to ${this.cam(this.mystery.stops[i + 1].cam).area}. The number is ${s.out.vehicle.plate}.`; } else more = s.out.far ? "It is far, he said they had a long walk, more than a kilometre." : "They said it is close, less than a kilometre.";
     this.sight(i, true, true, from); this.note(from, `${s.stall} says: "Around ${hm(Math.round(s.leave / 600) * 600)}. ${this.leaving(i, true)}" ${more} The other one: ${this.trait()}.`, { cam: s.cam, slot: slotAt(s.leave), tone: "good" }); if (s.out.kind === "walk") this.distance = true;
   }
+  /** The dogs do not come tonight. */ noDogs = false;
   /** Whether it is known how far they walked at the end. */ distance = false;
   /** A lie can be broken when a friend stands there and a video shows the truth. */
   canProve(cam: number) { const i = this.mystery.stops.findIndex((s) => s.cam === cam); return this.phase === "search" && i >= 0 && this.mystery.stops[i].liar && this.asked.has(cam) && !this.proved.has(cam) && this.seen.some((s) => s.stop === i) && this.helpers.some((h) => h.cam === cam && !h.busy); }
@@ -121,7 +122,7 @@ export class Night {
   confront(id: string) { const s = this.mystery.suspects.find((x) => x.id === id)!; if (this.claims.has(id) || this.phase !== "search") return; this.claims.set(id, "said"); this.spend(COST.suspect); this.note(s.name, `"Me? At ${hm(slotTime(s.claim.slot))} I was at ${this.cam(s.claim.cam).name}. Look at the camera."`, { cam: s.claim.cam, slot: s.claim.slot }); }
   /** Nora and Simba can smell which way he walked. They can only be taken to one place. */
   bring(cam: number) {
-    if (this.dogs || this.phase !== "search") return; const c = this.cam(cam), at = this.now + (this.ride(this.atlas.home, c) + 5) * 60; this.dogs = { cam, until: at }; this.note("Your sister", `Nora and Simba are in the auto. We are coming to ${c.name}.`, { cam });
+    if (this.dogs || this.noDogs || this.phase !== "search") return; const c = this.cam(cam), at = this.now + (this.ride(this.atlas.home, c) + 5) * 60; this.dogs = { cam, until: at }; this.note("Your sister", `Nora and Simba are in the auto. We are coming to ${c.name}.`, { cam });
     this.events.push({ at, run: () => { const i = this.mystery.stops.length - 1, s = this.mystery.stops[i]; if (s.cam !== cam || s.out.kind !== "walk") { this.note("Your sister", TALK.dogs.no, { cam, tone: "bad" }); return; } this.distance = true; const old = this.seen.find((x) => x.stop === i); if (old) old.went = old.came = true; else this.seen.push({ stop: i, came: true, went: true }); this.note("Your sister", TALK.dogs.yes.replace("{way}", way(s.out.way)).replace("{far}", s.out.far ? "far, more than a kilometre" : "close, less than a kilometre"), { cam, tone: "good" }); } });
   }
 
@@ -133,7 +134,7 @@ export class Night {
       if (s.out.kind === "train") return `Follow the train. Pick a station after ${name} and look at the camera when that train stops there. A friend at ${name} can ask about the ticket, so you know how far they went.`; if (s.out.kind !== "road") return "";
       const { vehicle: v } = s.out; if (this.notes.some((n) => n.who === "Traffic police" && n.text.startsWith(v.plate))) return "The police found the car. Look at the camera there at that time."; if (this.searched.has(v.plate)) return "The police will call back. Use the time: ask the six about their evening, or send somebody ahead."; if (this.plates.includes(v)) return `You have the number ${v.plate}. Let the traffic police look for it.`; return this.canProve(s.cam) ? "That was a lie. Show them the video!" : `We need the number of that ${v.name}. Send a friend to ${name} to ask.`;
     }
-    if (!this.sounds) return "Krish may call. When he does, listen to what is behind his voice. Send a friend or the dogs to find out how far they walked."; if (!this.distance) return `Send a friend to ${name}, or Nora and Simba. They can tell how far he walked.`; return "You know the direction, the distance and the sounds. Only one house fits all three.";
+    if (!this.sounds) return "Krish may call. When he does, listen to what is behind his voice. Send a friend to find out how far they walked."; if (!this.distance) return `Send a friend to ${name}, or Nora and Simba. They can tell how far he walked.`; return "You know the direction, the distance and the sounds. Only one house fits all three.";
   }
 
   // ---- The end -------------------------------------------------------------------------------------------------
