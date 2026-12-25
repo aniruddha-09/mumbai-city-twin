@@ -24,6 +24,16 @@ One story that joins all the games. Ganpati has come, and in ten days everyone t
 
 The rules are in [`src/game/saga.ts`](src/game/saga.ts) without any drawing. The tests play more than a thousand whole stories to check that none gets stuck and that every ending can happen.
 
+## Undercover and One crore
+
+Two stories in chapters, in Hindi and Marathi as friends really talk, with English below and a voice for every line.
+
+- **Undercover.** Inspector Jadhav gives you a choice: the lock-up, or Raka's gang. By day you do the gang's jobs, by night you report under the flyover, and both have to trust you. Somebody else in the gang talks to the police too, and it is a different person in every new story.
+- **One crore.** Vedant finds a bag in a rickshaw. Krish wants a DJ set, Anand wants the police, Vedant has a loan nobody knows about, and Jugaad wants the bag back. The friend you listen to least is the one who disappears with it.
+- **What you do.** Follow somebody without being noticed, run from people on foot, ride with somebody behind you, talk your way out, and fight at the end. A chapter that goes wrong costs trust and is played again. Five endings each.
+- **Everything is solid.** Nobody walks through buses, autos, cars, standing trains, stalls or people. Drivers have something to say about it.
+- **Sound.** Horns, engines, rain, trains and dhol are made in the browser. The voices are 293 small files, made with `scripts/voices.py`.
+
 ## The game: reach work on time
 
 Pick **Reach work on time** and you are one person on the street. It is 8:30 am, you have ₹200 and an office to reach.
@@ -168,6 +178,7 @@ Built with TypeScript, React, Three.js and Vite. There is no server.
 - Wards, region outline and informal settlements: [DataMeet](https://github.com/datameet/Municipal_Spatial_Data), CC BY-SA 2.5 India
 - Bus stops and timetable: [croyla/mumbai-gtfs](https://github.com/croyla/mumbai-gtfs), MIT
 - Typeface: Mukta by Ek Type, SIL Open Font License
+- Voices: computer voices made with [Piper](https://github.com/OHF-Voice/piper1-gpl) and its Hindi voices pratham and priyamvada (PravalX, data of AI4Bharat). The sound files are [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), see `public/voice/LICENCE.txt`
 
 ## Disclaimer
 
