@@ -4,10 +4,12 @@ import type { Journey, Stand } from "../game/journey";
 import { outOfRound, SIZES, type Box } from "../game/solid";
 import { Traffic } from "../game/traffic";
 import { Walkers } from "../game/walkers";
-import { BRIDGE, PLATFORM, type Stop, type Town } from "../game/town";
+import { BRIDGE, PLATFORM, toLine, type Stop, type Town } from "../game/town";
 import { Track } from "../sim/city";
 import { grainy } from "./grain";
 import { flyovers, lampAt, signalPole } from "./flyovers";
+import { POSTERS } from "../data/memes";
+import { drawMeme } from "./meme-art";
 import { build, type Part } from "./models";
 import { Fleet, Folk, paint, REAL } from "./real";
 
@@ -110,6 +112,15 @@ export class Street {
   /** Everything that is laid out once for a place. */
   private laid() { return [this.farShops, this.farTrees, this.pads, this.paths, this.marks, this.lanes, this.shops, this.awnings, this.lamps, this.trees, this.keepers, this.bed, this.sleepers, this.rails, this.masts, this.wires, this.pillars, this.deck, this.poles]; }
 
+  /** A frame over the road with a meme for each direction. */
+  private readonly boards: { mesh: THREE.Group; x: number; z: number }[] = []; private readonly pictures = new Map<number, THREE.CanvasTexture>();
+  private picture(i: number) { let m = this.pictures.get(i); if (!m) { const c = document.createElement("canvas"); c.width = 768; c.height = 320; drawMeme(c, POSTERS[i]); m = new THREE.CanvasTexture(c); m.colorSpace = THREE.SRGBColorSpace; m.anisotropy = 4; this.pictures.set(i, m); } return m; }
+  private poster(x: number, z: number, turn: number, half: number, i: number) {
+    const g = new THREE.Group(), wide = Math.min(half * 2 + 0.02, 0.4), high = wide * 0.4167, y = 0.19 + high / 2, side = half + 0.018; g.position.set(x, 0, z); g.rotation.y = -turn;
+    const frame = new THREE.Mesh(build([...[-side, side].flatMap((k) => [{ size: [0.012, 0.19 + high, 0.012] as [number, number, number], at: [0, (0.19 + high) / 2, k] as [number, number, number], colour: "#4a5157" }, { size: [0.026, 0.014, 0.026] as [number, number, number], at: [0, 0.007, k] as [number, number, number], colour: "#b9b2a6" }]), ...[0.186, 0.194 + high].map((h) => ({ size: [0.01, 0.007, side * 2 + 0.012] as [number, number, number], at: [0, h, 0] as [number, number, number], colour: "#4a5157" })), { size: [0.012, high + 0.012, wide + 0.012], at: [0, y, 0], colour: "#17120f" }]), lit()); frame.castShadow = true; g.add(frame);
+    for (const k of [1, -1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(wide, high), new THREE.MeshBasicMaterial({ map: this.picture((i + (k > 0 ? 0 : 5)) % POSTERS.length) })); m.position.set(k * 0.0068, y, 0); m.rotation.y = (k * Math.PI) / 2; g.add(m); } return g;
+  }
+
   /** A named gate at home and at work. */
   private gate(p: { x: number; z: number }, name: string, colour: string) {
     const k = this.town.kerb(p.x, p.z), at = this.town.nearestRoad(k.x, k.z), out = Math.atan2(k.z - at.z, k.x - at.x), g = new THREE.Group(), post = build([{ size: [0.016, 0.13, 0.016], at: [-0.13, 0.065, 0], colour }, { size: [0.016, 0.13, 0.016], at: [0.13, 0.065, 0], colour }, { size: [0.29, 0.012, 0.022], at: [0, 0.172, 0], colour }]);
@@ -169,6 +180,13 @@ export class Street {
       }
     }
     town.out.forEach((roads, i) => { if (roads.length > 1 && Math.abs(n[i * 2] - x) < REACH && Math.abs(n[i * 2 + 1] - z) < REACH) this.pads.add(n[i * 2], 0.0004, n[i * 2 + 1], 0, Math.max(...roads.map(([, r]) => town.half(r))) + 0.1); });
+    // Memes over the roads, not where something else hangs or crosses.
+    for (const b of this.boards.splice(0)) this.drop(b.mesh); const metro = town.city.lines.filter((l) => l.kind === "metro" && !l.underground), hall = town.society;
+    for (const r of town.roadsNear(x, z, REACH - 0.6)) {
+      const [a, b] = town.city.roads[r], long = Math.hypot(n[b * 2] - n[a * 2], n[b * 2 + 1] - n[a * 2 + 1]); if (long < 1.5 || town.high.has(r) || (long < 2.6 && r % 2)) continue; const k = r % 3 ? 0.36 : 0.62, px = n[a * 2] + (n[b * 2] - n[a * 2]) * k, pz = n[a * 2 + 1] + (n[b * 2 + 1] - n[a * 2 + 1]) * k;
+      if (Math.hypot(px - x, pz - z) > REACH - 0.3 || this.boards.some((q) => Math.hypot(q.x - px, q.z - pz) < 1.5) || (hall && Math.hypot(hall.at(2.27, 0).x - px, hall.at(2.27, 0).z - pz) < 0.6) || town.byRails(px, pz, 0.6) || town.crossing(px, pz, r, 0.08) || metro.some((l) => { for (let i = 0; i < l.path.length - 2; i += 2) if (toLine(px, pz, l.path[i], l.path[i + 1], l.path[i + 2], l.path[i + 3]).d < 0.5) return true; return false; })) continue;
+      const turn = Math.atan2(n[b * 2 + 1] - n[a * 2 + 1], n[b * 2] - n[a * 2]), w = town.half(r), used = new Set(this.boards.filter((o) => Math.hypot(o.x - px, o.z - pz) < 9).map((o) => o.mesh.userData.poster as number)); let i = (r * 7) % POSTERS.length; for (let k = 0; k < POSTERS.length && used.has(i); k++) i = (i + 5) % POSTERS.length; const m = this.poster(px, pz, turn, w, i); m.userData.poster = i; this.group.add(m); this.boards.push({ mesh: m, x: px, z: pz }); for (const s of [1, -1]) things.push({ x: px - Math.sin(turn) * (w + 0.018) * s, z: pz + Math.cos(turn) * (w + 0.018) * s, r: 0.01 });
+    }
     for (const t of stands) {
       const road = town.nearestRoad(t.x, t.z), into = Math.atan2(road.z - t.z, road.x - t.x), put = (x: number, z: number, long: number, wide: number) => boxes.push({ x: t.x + Math.sin(into) * x + Math.cos(into) * z, z: t.z - Math.cos(into) * x + Math.sin(into) * z, long, wide, angle: into + Math.PI / 2 }); // the same places as in standModel
       if (t.kind === "auto") for (const x of [-0.12, 0.02, 0.16]) put(x, 0.085, ...SIZES[t.z > 66 ? 1 : 0]); else if (t.kind === "bus") put(0, -0.06, 0.1, 0.012); else { put(0, -0.05, 0.047, 0.024); put(0, -0.09, 0.012, 0.012); }
@@ -201,7 +219,7 @@ export class Street {
     this.people.clear(); for (const w of this.walkers.all) this.people.add(w.id, w.x, w.y + 0.0072, w.z, w.angle, PERSON * (0.9 + hash(w.id, 5) * 0.14), SHIRTS[(w.id * 7) % SHIRTS.length], w.stride * 104, Math.min(1, w.now / 0.03), away(w)); this.people.done();
     this.lights.clear(); for (const s of this.signals) { const light = this.traffic.light(s.node, s.road), c = Math.cos(s.turn), k = Math.sin(s.turn); for (const [y, side] of lampAt(light)) this.lights.add(s.x + c * 0.0105 - k * side, y, s.z + k * 0.0105 + c * side, 0, 1, 1, 1, LIGHT[light]); } this.lights.done();
   }
-  private drop(g: THREE.Object3D) { this.group.remove(g); g.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; if (m.geometry !== this.model) m.geometry.dispose(); const mat = m.material as THREE.MeshBasicMaterial; mat.map?.dispose(); mat.dispose(); }); }
+  private drop(g: THREE.Object3D) { this.group.remove(g); g.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; if (m.geometry !== this.model) m.geometry.dispose(); const mat = m.material as THREE.MeshBasicMaterial; if (![...this.pictures.values()].includes(mat.map as THREE.CanvasTexture)) mat.map?.dispose(); mat.dispose(); }); }
 
   update(dt: number, t: number, queues: number[], flow: Float32Array | null, blocks: { x: number; z: number }[]) {
     const { game } = this, fast = game.mode === "train"; this.wires.mesh.visible = this.masts.mesh.visible = !fast; /* the camera looks into the coach from above */ if (Math.hypot(game.x - this.cx, game.z - this.cz) > (fast ? 4 : 2.2)) this.layout(game.x, game.z);
@@ -214,8 +232,8 @@ export class Street {
     }
     this.waiting.done();
     // Yellow dots lead the way.
-    this.dots.clear(); if (game.mode === "walk" || game.mode === "scooty") { const p = game.path; let left = 0.1, high = game.height, i = 0, x = game.x, z = game.z; while (i < p.length - 2) { const ex = p[i + 2], ez = p[i + 3], l = Math.hypot(ex - x, ez - z); if (l < left) { left -= l; x = ex; z = ez; i += 2; continue; } x += ((ex - x) / l) * left; z += ((ez - z) / l) * left; left = 0.1; if (Math.hypot(x - game.x, z - game.z) > 4.5 || this.dots.add(x, 0.009 + (game.indoors ? game.height : (high = this.town.deck(x, z, high))), z, 0) < 0) break; } } this.dots.done();
-    const goal = game.target(); this.beacon.position.set(goal.x, game.indoors ? game.height : 0, goal.z); this.beacon.visible = !fast && game.mode !== "over" && game.mode !== "act" && !game.quietGoal && !(game.scooters.length && game.far() < 0.45 && game.mode === "walk"); (this.beacon.material as THREE.MeshBasicMaterial).opacity = 0.34 + Math.sin(t * 3) * 0.1; const s = Math.max(1, Math.min(6, game.far() * 0.5)); this.beacon.scale.set(s, 1, s);
+    this.dots.clear(); if (game.mode === "walk" || game.mode === "scooty" || game.mode === "drive") { const p = game.path; let left = 0.1, high = game.height, i = 0, x = game.x, z = game.z; while (i < p.length - 2) { const ex = p[i + 2], ez = p[i + 3], l = Math.hypot(ex - x, ez - z); if (l < left) { left -= l; x = ex; z = ez; i += 2; continue; } x += ((ex - x) / l) * left; z += ((ez - z) / l) * left; left = 0.1; if (Math.hypot(x - game.x, z - game.z) > 4.5 || this.dots.add(x, 0.009 + (game.indoors ? game.height : (high = this.town.deck(x, z, high))), z, 0) < 0) break; } } this.dots.done();
+    const goal = game.target(); this.beacon.position.set(goal.x, game.indoors || game.atHome ? game.height : 0, goal.z); this.beacon.visible = !fast && !game.atHome && game.mode !== "over" && game.mode !== "act" && !game.quietGoal && !(game.scooters.length && game.far() < 0.45 && game.mode === "walk"); (this.beacon.material as THREE.MeshBasicMaterial).opacity = 0.34 + Math.sin(t * 3) * 0.1; const s = Math.max(1, Math.min(6, game.far() * 0.5)); this.beacon.scale.set(s, 1, s);
   }
   dispose() { this.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); const mat = m.material as THREE.MeshBasicMaterial; mat.map?.dispose(); mat.dispose(); } }); }
 }

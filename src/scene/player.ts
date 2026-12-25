@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { COACH } from "../game/coach";
+import { SPECS } from "../data/garage";
 import type { Journey } from "../game/journey";
 import { PLATFORM, type Town } from "../game/town";
 import { bend, figure, hold } from "./cast";
@@ -22,9 +23,9 @@ export class Player {
   }
 
   update(dt: number, camera: THREE.PerspectiveCamera, away: number) {
-    const g = this.game, riding = g.mode === "auto" || g.mode === "bus", train = g.mode === "train", kind = g.mode === "bus" ? "bus" : g.z > 66 ? "taxi" : "auto";
+    const g = this.game, riding = g.mode === "auto" || g.mode === "bus", train = g.mode === "train", wheels = g.mode === "scooty" || g.mode === "drive", car = g.mode === "drive" && SPECS[g.wheels!.kind!].car, kind = g.mode === "bus" ? "bus" : g.z > 66 ? "taxi" : "auto";
     for (const k of ["auto", "taxi", "bus"] as const) { const m = this.rides[k]; m.visible = riding && k === kind; if (m.visible) { const c = Math.cos(g.heading) * 0.05, k = Math.sin(g.heading) * 0.05, tilt = Math.atan2(this.town.deck(g.x + c, g.z + k, g.height) - this.town.deck(g.x - c, g.z - k, g.height), 0.1); m.position.set(g.x, 0.003 + g.height, g.z); m.rotation.set(0, -g.heading, 0); m.rotateZ(tilt); } }
-    this.body.visible = !riding && !this.eyes && g.mode !== "scooty"; const step = Math.sin(g.stride * 62), want = g.pace > 0 ? Math.min(1, 0.45 + g.pace * 1.3) : 0; this.swing += (want - this.swing) * Math.min(1, dt * 10); const s = this.swing;
+    this.body.visible = !riding && !this.eyes && !wheels; const step = Math.sin(g.stride * 62), want = g.pace > 0 ? Math.min(1, 0.45 + g.pace * 1.3) : 0; this.swing += (want - this.swing) * Math.min(1, dt * 10); const s = this.swing;
     this.limbs[0].rotation.z = step * 0.62 * s; this.limbs[1].rotation.z = -step * 0.62 * s; this.limbs[2].rotation.z = -step * 0.55 * s; this.limbs[3].rotation.z = train && !g.pace ? 2.6 : step * 0.55 * s; // holding on in the train
     this.stick.visible = g.stick; if (g.sitting) { this.limbs[0].rotation.z = this.limbs[1].rotation.z = 1.45; this.limbs[2].rotation.z = this.limbs[3].rotation.z = 0.95; }
     bend(this.limbs, g.stride * 62, s); if (g.arms) { this.limbs[2].rotation.z = g.arms[0]; this.limbs[3].rotation.z = g.arms[1]; } this.body.rotation.z += ((g.fallen ? 1.5 : 0) - this.body.rotation.z) * Math.min(1, dt * 12);
@@ -34,15 +35,15 @@ export class Player {
     // Whatever is nearer than the coach, like a platform roof, is cut away.
     const near = train && !this.eyes ? 0.29 * away - 0.115 : NEAR; if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
     if (this.eyes) {
-      const eye = riding ? (g.mode === "bus" ? 0.085 : 0.05) : g.mode === "scooty" ? 0.064 : 0.054, p = this.pitch - 0.25, reach = riding ? 0.045 : 0.006; at.set(g.x + dirX * reach, y + eye, g.z + dirZ * reach); to.set(at.x + dirX * Math.cos(p), at.y - Math.sin(p), at.z + dirZ * Math.cos(p));
+      const eye = riding ? (g.mode === "bus" ? 0.085 : 0.05) : car ? 0.05 : wheels ? 0.064 : 0.054, p = this.pitch - 0.25, reach = riding ? 0.045 : car ? 0.02 : 0.006; at.set(g.x + dirX * reach, y + eye, g.z + dirZ * reach); to.set(at.x + dirX * Math.cos(p), at.y - Math.sin(p), at.z + dirZ * Math.cos(p));
       camera.position.copy(at); camera.lookAt(to); this.fresh = true; return;
     }
     // In the train it looks into the coach from above.
     if (train) { const p = Math.max(0.75, Math.min(1.35, this.pitch + 0.65)), d = 0.29 * away, a = g.coachAt.angle, mid = Math.max(-COACH.half + 0.12, Math.min(COACH.half - 0.12, g.coach?.me.a ?? 0)), cx = g.coachAt.x + Math.cos(a) * mid, cz = g.coachAt.z + Math.sin(a) * mid; at.set(cx - dirX * d * Math.cos(p), 0.05 + d * Math.sin(p), cz - dirZ * d * Math.cos(p)); camera.position.copy(at); camera.lookAt(cx, 0.05, cz); this.fresh = true; return; }
     const shot = g.camera(); if (shot) { const k = this.fresh ? 1 : Math.min(1, dt * 5); at.set(shot.from.x, shot.from.y, shot.from.z); to.set(shot.to.x, shot.to.y, shot.to.z); if (!this.shot) this.aim.set(g.x + dirX * 0.12, y + 0.05, g.z + dirZ * 0.12); this.shot = true; camera.position.lerp(at, k); this.aim.lerp(to, k); camera.lookAt(this.aim); this.fresh = false; return; } this.shot = false;
-    const far = (g.mode === "scooty" ? 0.36 + g.pace * 0.1 : g.mode === "bus" ? 0.6 : riding ? 0.4 : 0.3) * away; let back = far; if (g.indoors) { const d = g.wallBehind(g.yaw, 0.3), need = d < 0.29 ? Math.min(1.3, Math.atan2(0.112, d)) : 0; this.steep += (Math.max(0.38, need - this.pitch) - this.steep) * Math.min(1, dt * 7); } else this.steep = g.inHall ? 0.4 : 0; const pitch = Math.min(1.35, this.pitch + this.steep), flat = Math.cos(pitch); // over the walls
+    const far = (car ? 0.42 + g.pace * 0.1 : wheels ? 0.36 + g.pace * 0.1 : g.mode === "bus" ? 0.6 : riding ? 0.4 : 0.3) * away; let back = far; if (g.indoors) { const d = g.wallBehind(g.yaw, 0.3), need = d < 0.29 ? Math.min(1.3, Math.atan2(0.112, d)) : 0; this.steep += (Math.max(0.38, need - this.pitch) - this.steep) * Math.min(1, dt * 7); } else this.steep = g.inHall ? 0.4 : g.atHome ? 0.42 : car ? 0.1 : 0; const pitch = Math.min(1.35, this.pitch + this.steep), flat = Math.cos(pitch); // over the walls
     // The camera comes closer instead of ending up inside a house.
-    if (!g.inHall) for (let k = 1; k <= 8; k++) { const d = (far * k) / 8; const cx = g.x - dirX * d * flat, cz = g.z - dirZ * d * flat; if (this.town.clear({ x: cx, z: cz }, 0.012) || g.solid(cx, cz) || g.parked(cx, cz) || (g.mode === "walk" && g.things.some((o) => o.r > 0.03 && Math.hypot(o.x - cx, o.z - cz) < o.r))) { back = Math.max(0.07, (far * (k - 1)) / 8); break; } }
+    if (!g.inHall && !(g.atHome && !this.eyes)) for (let k = 1; k <= 8; k++) { const d = (far * k) / 8; const cx = g.x - dirX * d * flat, cz = g.z - dirZ * d * flat; if (this.town.clear({ x: cx, z: cz }, 0.012, false) || g.solid(cx, cz) || g.parked(cx, cz) || (wheels && (g.things.some((o) => Math.hypot(o.x - cx, o.z - cz) < (o.r === 0.022 ? 0.1 : o.r + 0.012)) || g.vehicles.some((o) => Math.hypot(o.x - cx, o.z - cz) < o.long + 0.02))) || (g.mode === "walk" && g.things.some((o) => o.r > 0.03 && Math.hypot(o.x - cx, o.z - cz) < o.r))) { back = Math.max(0.07, (far * (k - 1)) / 8); break; } }
     this.back += (back - this.back) * Math.min(1, dt * (back < this.back ? 14 : 3)); const b = this.back;
     at.set(g.x - dirX * b * flat, y + 0.055 + b * Math.sin(pitch), g.z - dirZ * b * flat); to.set(g.x + dirX * 0.12, y + 0.052, g.z + dirZ * 0.12);
     if (g.mode === "act") to.y -= g.indoors ? 0.085 : 0.05; // room for the words below
