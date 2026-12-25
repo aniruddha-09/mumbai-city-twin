@@ -17,6 +17,7 @@ CAST = {
     "Meme": (MAN, 1.1, 0.88), "Guard Sawant": (MAN, 0.9, 0.98), "Guard More": (MAN, 0.98, 1.0),
     "Bot": (WOMAN, 1.12, 0.94), "Neel": (MAN, 1.06, 0.92), "Shahbuddin": (MAN, 0.95, 0.94), "Prathamesh": (MAN, 1.02, 0.9), "Prashil": (MAN, 1.18, 0.92), "Rishiraj": (MAN, 1.08, 0.94), "Keshav": (MAN, 0.97, 0.98), "Ashish": (MAN, 1.13, 0.96), "Santosh": (MAN, 0.91, 0.95), "Sahil": (MAN, 1.2, 0.9),
     "DJ Bunty": (MAN, 0.93, 0.84), "Trainer Rocky": (MAN, 0.83, 0.92), "Coach Rane": (MAN, 0.89, 0.94),
+    "Joel": (MAN, 1.0, 0.95), "Imran": (MAN, 0.96, 0.95), "Farhan": (MAN, 1.06, 0.92), "Omkar": (MAN, 0.93, 0.96), "Dhruv": (MAN, 1.12, 0.9), "Tara": (WOMAN, 1.06, 0.92), "Sneha": (WOMAN, 1.16, 0.9), "Riya": (WOMAN, 1.0, 0.92), "Pooja": (WOMAN, 1.09, 0.96), "Kavya": (WOMAN, 1.19, 0.92),
 }
 lines, models, out = json.load(open(sys.argv[1])), sys.argv[2], sys.argv[3]
 os.makedirs(out, exist_ok=True)
