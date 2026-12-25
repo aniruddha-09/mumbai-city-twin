@@ -38,7 +38,9 @@ Two stories in chapters, in Hindi and Marathi as friends really talk, with Engli
 
 Pick **Reach work on time** and you are one person on the street. It is 8:30 am, you have ₹200 and an office to reach.
 
-![Inside a packed Virar local](docs/game.jpg)
+![Inside a packed local](docs/game.jpg)
+
+![An auto on the flyover over the railway in Goregaon](docs/flyover.jpg)
 
 - **Get to the station** on foot, by auto or by bus. The yellow dots show the way, and lead round a road once you have seen that it is blocked.
 - **Push into the train.** The fuller it is, the harder it gets. Inside, the coach is packed too: push through to the door before your station, or the train takes you on to the next one.
@@ -137,18 +139,22 @@ The simulation runs in a Web Worker and takes about 2 ms per step. The page only
 
 | At 10 am | People stuck |
 | --- | --- |
-| Normal day | 531 |
-| Western line stopped at 8:42 | 725 |
-| Cloudburst at 8:42 | 1,409 |
+| Normal day | 470 |
+| Western line stopped at 8:42 | 582 |
+| Cloudburst at 8:42 | 1,406 |
 
 ### The game
 
-The game runs inside the same simulation. The trains you ride, how full they are, the queues on the platforms and the jams that hold up your auto all come from it. A breakdown holds the real train, so everyone else on it is stuck too. The people and shops on the footpath, and some of the moving traffic, are only there to fill the street.
+The game runs inside the same simulation. The trains you ride, how full they are, the queues on the platforms and the jams that hold up your auto all come from it. A breakdown holds the real train, so everyone else on it is stuck too. The people and vehicles you see on the street are only there to fill it, but they follow rules of their own:
+
+- **Vehicles** keep to their lane, keep their distance, stop at red lights and curve round corners.
+- **People** keep left on the footpath, walk alone or in pairs, and cross when the road is free.
+- **Roads never cross the tracks.** Where a road meets the railway it goes over on a flyover. `scripts/clear-tracks.mjs` moved the junctions that sat too close to the rails.
 
 ## What is real and what is not
 
 - **Real:** the coast, ward boundaries, suburban rail tracks, local names, bus stops and the hops that buses make between them.
-- **Approximate:** metro lines, big roads such as the Sea Link and the expressways, parks and lakes. These were placed by hand. Smaller roads are straight lines between bus stops.
+- **Approximate:** metro lines, big roads such as the Sea Link and the expressways, parks and lakes. These were placed by hand. Smaller roads are straight lines between bus stops, moved off the railway where they touched it. The flyovers over the tracks are generated.
 - **North of Mira Road:** the tracks, stations and coast up to Virar are real. The streets there are laid out by hand in a grid along the railway, because the bus timetable does not reach them.
 - **Made up:** buildings are generated along the roads, taller where the real skyline is taller. People, timings and crowd sizes are simulated.
 
