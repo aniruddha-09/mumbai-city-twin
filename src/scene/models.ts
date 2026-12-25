@@ -1,17 +1,38 @@
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
-export type Part = { size: [number, number, number]; at: [number, number, number]; colour: string; taper?: [number, number]; shape?: "ball" | "wheel"; /** Turned around its own middle, seen from above. */ turn?: number };
+export type Part = { size: [number, number, number]; at: [number, number, number]; colour: string; taper?: [number, number]; shape?: "ball" | "wheel" | "orb" | "pill" | "tube" | "tyre" | "soft"; /** A side view as x, y pairs. size is then the width in z, and at moves it. */ side?: [number, number][]; /** Leans, seen from the side. */ lean?: number; /** Shines at night. */ glow?: number; /** What it is on a person: 1 shirt, 2 trousers, 3 skin, 4 hair. */ dress?: number; /** The limb it belongs to: 1 and 2 legs, 3 and 4 arms, 5 and 6 below the knee. */ limb?: number; /** Turned around its own middle, seen from above. */ turn?: number };
 
-/** Builds a small model out of tapered blocks. x points forward and the longest side is about 1. White parts take the instance colour. */
-export function build(parts: Part[]) {
-  return mergeGeometries(parts.map(({ size, at, colour, taper, shape, turn }) => {
-    let g: THREE.BufferGeometry = shape === "ball" ? new THREE.IcosahedronGeometry(0.5, 1) : shape === "wheel" ? new THREE.CylinderGeometry(0.5, 0.5, 1, 10).rotateX(Math.PI / 2) : new THREE.BoxGeometry(1, 1, 1);
-    if (g.index) g = g.toNonIndexed();
-    if (taper) { const p = g.getAttribute("position"); for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) p.setXYZ(i, p.getX(i) * taper[0], p.getY(i), p.getZ(i) * taper[1]); }
-    g.scale(...size); if (turn) g.rotateY(turn); g.translate(...at); g.computeVertexNormals(); g.deleteAttribute("uv");
+const smooth = new Set(["orb", "pill", "tube", "tyre", "soft"]);
+function form({ size, shape, side }: Part, coarse: boolean): THREE.BufferGeometry {
+  if (coarse && side) return new THREE.ExtrudeGeometry(new THREE.Shape(side.map(([x, y]) => new THREE.Vector2(x, y))), { depth: size[2], bevelEnabled: false }).translate(0, 0, -size[2] / 2);
+  if (coarse) switch (shape) { case "orb": return new THREE.SphereGeometry(0.5, 6, 4); case "pill": case "tube": return new THREE.CylinderGeometry(0.45, 0.45, 1, 5); case "tyre": return new THREE.CylinderGeometry(0.5, 0.5, 1, 8).rotateX(Math.PI / 2); case "soft": return new THREE.BoxGeometry(1, 1, 1); }
+  if (side) { const s = new THREE.Shape(side.map(([x, y]) => new THREE.Vector2(x, y))), edge = Math.min(0.018, size[2] * 0.08); return new THREE.ExtrudeGeometry(s, { depth: size[2] - edge * 2, bevelEnabled: true, bevelSize: edge * 0.7, bevelThickness: edge, bevelSegments: 2, curveSegments: 4 }).translate(0, 0, edge - size[2] / 2); }
+  switch (shape) {
+    case "ball": return new THREE.IcosahedronGeometry(0.5, 1);
+    case "wheel": return new THREE.CylinderGeometry(0.5, 0.5, 1, 10).rotateX(Math.PI / 2);
+    case "tyre": return new THREE.CylinderGeometry(0.5, 0.5, 1, 16).rotateX(Math.PI / 2);
+    case "orb": return new THREE.SphereGeometry(0.5, 12, 9);
+    case "pill": return new THREE.CapsuleGeometry(0.25, 0.5, 3, 8).scale(2, 1, 2);
+    case "tube": return new THREE.CylinderGeometry(0.5, 0.5, 1, 9);
+    case "soft": { const least = Math.min(...size), g = new RoundedBoxGeometry(...size, 2, least * 0.24); return g.scale(1 / size[0], 1 / size[1], 1 / size[2]); }
+    default: return new THREE.BoxGeometry(1, 1, 1);
+  }
+}
+/** Builds a small model out of simple shapes. x points forward and the longest side is about 1. White parts take the instance colour. */
+export function build(parts: Part[], /** For things further away: fewer corners. */ coarse = false) {
+  const extra = parts.some((p) => p.glow || p.dress || p.limb);
+  return mergeGeometries(parts.map((part) => {
+    const { size, at, colour, taper, shape, side, turn, lean } = part; let g = form(part, coarse);
+    if (taper) { const p = g.getAttribute("position"); for (let i = 0; i < p.count; i++) if (shape && shape !== "ball" && shape !== "wheel") { const k = p.getY(i) + 0.5; p.setXYZ(i, p.getX(i) * (1 + (taper[0] - 1) * k), p.getY(i), p.getZ(i) * (1 + (taper[1] - 1) * k)); } else if (p.getY(i) > 0) p.setXYZ(i, p.getX(i) * taper[0], p.getY(i), p.getZ(i) * taper[1]); }
+    if (!side) g.scale(...size); if (lean) g.rotateZ(lean); if (turn) g.rotateY(turn); g.translate(...at);
+    // Round shapes keep the normals of their surface. scale() has already turned those the right way.
+    if (g.index) g = g.toNonIndexed(); if (!shape || !smooth.has(shape)) g.computeVertexNormals(); g.deleteAttribute("uv");
     const c = new THREE.Color(colour), n = g.getAttribute("position").count, colours = new Float32Array(n * 3); for (let i = 0; i < n; i++) colours.set([c.r, c.g, c.b], i * 3);
-    g.setAttribute("color", new THREE.BufferAttribute(colours, 3)); return g;
+    g.setAttribute("color", new THREE.BufferAttribute(colours, 3));
+    if (extra) { const e = new Float32Array(n * 3); for (let i = 0; i < n; i++) e.set([part.glow ?? 0, part.dress ?? 0, part.limb ?? 0], i * 3); g.setAttribute("aPart", new THREE.BufferAttribute(e, 3)); }
+    return g;
   }));
 }
 export const wheels = (x: number, z: number, r: number): Part[] => [[x, z], [x, -z], [-x, z], [-x, -z]].map(([a, b]) => ({ size: [r, r, 0.07], at: [a, r / 2, b], colour: "#1c1c1e", shape: "wheel" }));
