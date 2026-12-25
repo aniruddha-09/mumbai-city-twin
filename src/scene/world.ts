@@ -33,6 +33,8 @@ import { Weather } from "./weather";
 export type Tool = "look" | "station" | "flood" | IncidentKind;
 /** Name, x, z, area, two nearest suburban stations, buses a day. */
 export type Place = [string, number, number, number, number, number, number];
+/** A place in the city to look at, from a direction, at an hour of the day. */
+export type Shot = { x: number; z: number; far: number; from: [number, number, number]; hour: number };
 export type Events = { person: (id: number) => void; train: (t: number) => void; station: (index: number) => void; put: (kind: Exclude<Tool, "look" | "station">, x: number, z: number, road: number) => void; place: (p: Place) => void; sight: (s: Seat) => void; /** An area of the gang war. */ turf: (id: string) => void; /** One of the marks of the search. */ mark: (id: string) => void };
 /** Something on the map while searching: a friend, a camera or a house. */
 export type Mark = { id: string; name: string; note: string; x: number; z: number; look: string };
@@ -229,7 +231,13 @@ export class World {
     const to = new THREE.Vector3(x, 0, z), way = direction ? new THREE.Vector3(...direction) : this.camera.position.clone().sub(this.controls.target); way.normalize(); if (!direction) { way.y = Math.max(way.y, 0.55); if (distance < 30) way.y = Math.min(way.y, 0.75); way.normalize(); }
     this.flight = { from: this.controls.target.clone(), to, eye: this.camera.position.clone(), eyeTo: to.clone().addScaledVector(way, distance), t: 0, time: this.still ? 0.01 : seconds };
   }
-  overview(seconds = 2.4) { const tall = this.camera.aspect < 0.9; this.flyTo(tall ? -14 : -20, tall ? -50 : -40, tall ? 760 : 680, seconds, tall ? [-0.28, 1.1, 0.55] : [-0.72, 0.86, 0.42]); }
+  private shot: Shot | null = null; private hour = -1;
+  /** Shows the city as the picture behind a menu, or gives the camera back with null. */
+  setShot(s: Shot | null) {
+    if (!s) { if (!this.shot) return; this.shot = null; this.hour = -1; this.setSpin(false); this.controls.enabled = true; return; }
+    const first = !this.shot; this.shot = s; this.controls.enabled = false; this.setSpin(true); this.controls.autoRotateSpeed = 0.35; if (first) this.hour = s.hour; const tall = this.camera.aspect < 0.9; this.flyTo(s.x, s.z, s.far * (tall ? 1.25 : 1), first ? 0.01 : 2.6, s.from);
+  }
+  overview(seconds = 2.4) { if (this.shot) return; const tall = this.camera.aspect < 0.9; this.flyTo(tall ? -14 : -20, tall ? -50 : -40, tall ? 760 : 680, seconds, tall ? [-0.28, 1.1, 0.55] : [-0.72, 0.86, 0.42]); }
   closer(x: number, z: number) { this.flyTo(x, z, Math.min(this.distance(), 5.5), 1.6); }
   zoom(by: number) { const t = this.person ? this.pin.position : this.controls.target; this.flyTo(t.x, t.z, Math.max(2, Math.min(600, this.distance() * by)), 0.45); }
   private distance() { return this.camera.position.distanceTo(this.controls.target); }
@@ -369,7 +377,8 @@ export class World {
     this.controls.target.x = Math.max(this.city.box.x0, Math.min(this.city.box.x1, this.controls.target.x)); this.controls.target.z = Math.max(this.city.box.z0, Math.min(this.city.box.z1, this.controls.target.z)); this.controls.target.y = 0;
     this.controls.update();
 
-    const d = this.distance(), hour = (this.time / 3600) % 24, w = this.weather; w.update(hour, dt);
+    if (this.shot) this.hour += (this.shot.hour - this.hour) * Math.min(1, dt * 1.6);
+    const d = this.distance(), hour = this.shot ? this.hour : (this.time / 3600) % 24, w = this.weather; w.update(hour, dt);
     this.camera.near = Math.max(0.05, d * 0.06); this.camera.far = Math.max(600, d * 9); this.camera.updateProjectionMatrix();
     const fog = this.scene.fog as THREE.Fog; fog.near = d * 1.5 + 90; fog.far = d * 4.2 + 420;
     this.buildings.night.value = w.night; widen.value = Math.max(1, Math.min(7, d / 48));

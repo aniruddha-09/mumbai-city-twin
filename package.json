@@ -12,6 +12,7 @@
     "normal-day": "vite-node scripts/normal-day.ts"
   },
   "dependencies": {
+    "@fontsource/modak": "^5.3.1",
     "@fontsource/mukta": "^5.3.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
