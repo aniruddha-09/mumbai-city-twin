@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { Journey, START_TIME, turn, type Stand, type DayKind, type View } from "../src/game/journey";
 import { Revenge } from "../src/game/battle";
+import { Escape, Scene, Tail } from "../src/game/acts";
 import { Story } from "../src/game/story";
 import { battleTale, rescueTale } from "../src/game/war";
 import { doorAt } from "../src/game/coach";
@@ -18,7 +19,7 @@ export const at = (name: string, lon: number, lat: number) => { const [x, z] = p
 const tracks = city.lines.map((l) => new Track(l.path));
 
 /** Plays a whole morning. lazy never leaves home. */
-export function play(day: DayKind, lazy = false, home = HOME, work = WORK, tale?: Tale, sleepy = false) {
+export function play(day: DayKind, lazy = false, home = HOME, work = WORK, tale?: Tale, sleepy = false, answers: boolean[] = []) {
   const sim = new Simulation(city, 8000); if (tale && tale.start > 12) sim.skipTo((tale.start - 2.2) * 3600); while (sim.time < (tale ? tale.start * 3600 : START_TIME)) sim.step();
   const n = sim.state.length, xz = new Float32Array(n * 2), angle = new Float32Array(n), kind = new Uint8Array(n), trains = new Float32Array(sim.trainLine.length * 3), spot = [0, 0, 0], log: string[] = [];
   let seed = 5; const game = tale ? new Story(town, [...sim.trainLine], tale, () => ((seed = (seed * 16807) % 2147483647) / 2147483647)) : new Journey(town, [...sim.trainLine], home, work, day), DT = 0.05; let owed = 0, told = game.trouble, mode = "", said: string | undefined, stop: Stand | undefined; const shut = (): Closures => ({ stations: [], lines: [], roads: [], ...game.trouble }); sim.close(shut());
@@ -28,7 +29,13 @@ export function play(day: DayKind, lazy = false, home = HOME, work = WORK, tale?
     const roads = Float32Array.from(city.roads, (r, i) => (Math.min(sim.roadSpeed[i * 2], sim.roadSpeed[i * 2 + 1]) * 360) / r[2]);
     const view: View = { time: sim.time, trains, roads, scenes: sim.scenes(), place: (t) => { tracks[sim.trainLine[t]].point(trains[t * 3], spot); return spot; } };
     const input = { x: 0, y: 0, run: false, look: 0 };
-    if (!lazy && game.mode === "walk") {
+    const act = game instanceof Story ? game.act : null;
+    if (act instanceof Scene) { const [a, b] = act.options(); if (a && Math.round(clock / DT) % 6 === 0) act.press(b && answers.shift() ? b.id : a.id); }
+    else if (act && !lazy) {
+      if (act instanceof Escape && act.options()[0] && !act.options()[0]!.off) act.press("shove");
+      const p = game.path; let i = 2; while (i < p.length - 2 && Math.hypot(p[i] - game.x, p[i + 1] - game.z) < 0.08) i += 2; const dir = turn(Math.atan2(p[i + 1] - game.z, p[i] - game.x) - game.yaw), d = act instanceof Tail ? Math.hypot(act.who.x - game.x, act.who.z - game.z) : 9;
+      if (!sleepy && p.length > 3 && !(act instanceof Tail && (act.looks > 0 || act.warn > 0 || d < 0.6))) { input.x = Math.sin(dir); input.y = Math.cos(dir); input.run = act instanceof Escape || d > 1.3; }
+    } else if (!lazy && game.mode === "walk") {
       const h = game.hud(view), here = game.platform(), s = game.steps[game.step];
       if (h.lift) { const to = (game as Story).goal.floor; if (h.lift.at !== to && h.lift.to !== to) game.press(`floor:${to}`, view); }
       if (sleepy && (game as Story).matter) { /* stands there */ } else if (h.main?.id === "job") game.press("job", view); else if (h.main?.id === "cricket" && h.task.startsWith("Play cricket")) game.press("cricket", view); else if (h.main?.id === "leave") game.press("leave", view); else if (h.main?.id === "call" && !h.main.off) game.press("call", view); else if (h.main?.id === "ride" && !(sleepy && (game as Story).matter)) game.press("ride", view); else if (h.main?.id === "throw") { if (Math.round(clock / DT) % 40 === 0) game.press("throw", view); }
@@ -70,7 +77,7 @@ export function play(day: DayKind, lazy = false, home = HOME, work = WORK, tale?
 export const live = (id: string, sleepy = false) => play("normal", false, HOME, WORK, TALES.find((t) => t.id === id), sleepy) as Story;
 
 /** Plays any day. */
-export const day = (t: Tale, sleepy = false) => play(t.sky ?? "normal", false, HOME, WORK, t, sleepy) as Story;
+export const day = (t: Tale, sleepy = false, /** Takes the second answer where this is true. */ answers: boolean[] = []) => play(t.sky ?? "normal", false, HOME, WORK, t, sleepy, answers) as Story;
 /** Gets Krish out. */
 export const rescueFrom = (area: string, gang: string, sleepy = false) => play("normal", false, HOME, WORK, rescueTale(area, gang), sleepy) as Story;
 /** Fights for an area of the gang war. */
