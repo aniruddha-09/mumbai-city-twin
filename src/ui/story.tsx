@@ -17,7 +17,7 @@ export function StoryPanel({ saga: s, seen, onPlay, onRest, onAnswer, onSleep, o
   useEffect(() => { box.current?.scrollTo({ top: 0 }); }, [s]);
   return (
     <aside ref={box} className="war-room diary card" aria-label="Ten days to visarjan">
-      <header><h2>{over ? endingOf(s).title : s.day === DAYS_LEFT ? "Visarjan" : `Day ${s.day}, ${weekday(s.day)}`}</h2><button type="button" className="x" aria-label="Back to the city" onClick={onClose}><Cross /></button></header>
+      <header><h2>{over ? endingOf(s).title : s.day === DAYS_LEFT ? "Visarjan" : `Day ${s.day}, ${weekday(s.day)}`}</h2><button type="button" className="x" aria-label="Back to the menu" onClick={onClose}><Cross /></button></header>
       <ol className="ten" aria-label={`Day ${s.day} of ${DAYS_LEFT}`}>{WEEK.map((_, i) => <li key={i} className={`${i + 1 < s.day || over ? "gone" : i + 1 === s.day ? "now" : ""}`}><span>{i + 1}</span></li>)}</ol>
       {over ? <Ending s={s} seen={seen} onNew={onNew} onClose={onClose} /> : <>
         <p className="part"><b>{PARTS[s.part]}</b>{s.day > 1 && s.day < DAYS_LEFT && <span className={sky}><Sky kind={sky} />{SKY[sky].name}</span>}<span className="purse">₹{s.money}</span></p>
@@ -51,5 +51,5 @@ function Ending({ s, seen, onNew, onClose }: { s: Saga; seen: EndingSeen; onNew:
   const ids = Object.keys(ENDINGS) as (keyof typeof ENDINGS)[];
   return <section className="ending"><p>{endingOf(s).text}</p><p className="walked"><b>{s.crowd}</b> people walked with Bappa</p><ul>{epilogue(s).map((e) => <li key={e}>{e}</li>)}</ul>
     <h3 className="with">Endings you have seen</h3><ul className="endings">{ids.map((e) => <li key={e} className={e === s.end ? "now" : ""}>{seen.includes(e) ? ENDINGS[e].title : "?"}</li>)}</ul>
-    <button type="button" className="follow" onClick={onNew}>Live ten other days</button><button type="button" className="follow light" onClick={onClose}>Back to the city</button></section>;
+    <button type="button" className="follow" onClick={onNew}>Live ten other days</button><button type="button" className="follow light" onClick={onClose}>Back to the menu</button></section>;
 }

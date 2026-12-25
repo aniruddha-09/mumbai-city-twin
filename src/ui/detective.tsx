@@ -116,7 +116,7 @@ function Truth({ night, story, onAgain, onClose }: { night: Night; story: boolea
     <p>It was <b>{g.leader}</b> from {g.area}. {MOTIVES[m.culprit]}</p>
     <ol className="truth">{m.stops.map((s) => <li key={s.cam}><time>{hm(s.arrive).replace(" pm", "")}</time><b>{night.cam(s.cam).name}</b><span>{s.out.kind === "train" ? `train to ${s.out.run.toward}` : s.out.kind === "road" ? s.out.vehicle.name : `on foot, ${s.out.way}`}</span></li>)}<li><time /><b>{m.hideouts[m.hideout].name}</b><span>{won ? "found him" : "he was here"}</span></li></ol>
     {won && <p className="fine">Stars: Krish is home{night.right ? ", the right name" : ""}{night.wrong ? "" : ", no wrong house"}.</p>}
-    {story ? <button type="button" className="follow" autoFocus onClick={onClose}>Go on</button> : <button type="button" className="follow" autoFocus onClick={onAgain}>{won && m.level < 5 ? `Next night, level ${m.level + 1}` : "A new night"}</button>}<button type="button" className="follow light" onClick={() => setSeeMap(true)}>See the way on the map</button>{!story && <button type="button" className="follow light" onClick={onClose}>Back to the city</button>}
+    {story ? <button type="button" className="follow" autoFocus onClick={onClose}>Go on</button> : <button type="button" className="follow" autoFocus onClick={onAgain}>{won && m.level < 5 ? `Next night, level ${m.level + 1}` : "A new night"}</button>}<button type="button" className="follow light" onClick={() => setSeeMap(true)}>See the way on the map</button>{!story && <button type="button" className="follow light" onClick={onClose}>Back to the menu</button>}
   </Card>;
 }
 
