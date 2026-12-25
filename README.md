@@ -4,7 +4,9 @@
 
 A game in a live 3D Mumbai where 30,000 simulated people commute. Live ten days up to visarjan, fight a gang war, find a missing friend on the cameras, or just get to work on time. Or leave the games and break the city itself: shut a station, flood a road, and see which areas get stuck.
 
-![The first screen, with Goregaon in the evening behind the menu](docs/title.jpg)
+![The title screen: a comic poster of Mumbai](docs/title.jpg)
+
+![Choosing a mission, with Gang war open](docs/missions.jpg)
 
 ![Eight flooded places in the morning rush. Violet vehicles changed route and red ones are stuck.](docs/cloudburst.jpg)
 
@@ -166,3 +168,7 @@ Built with TypeScript, React, Three.js and Vite. There is no server.
 - Wards, region outline and informal settlements: [DataMeet](https://github.com/datameet/Municipal_Spatial_Data), CC BY-SA 2.5 India
 - Bus stops and timetable: [croyla/mumbai-gtfs](https://github.com/croyla/mumbai-gtfs), MIT
 - Typeface: Mukta by Ek Type, SIL Open Font License
+
+## Disclaimer
+
+Made for fun only. The gangs, leaders, fights and events are fiction. Real places, colleges, temples and stations appear only to make the city feel like Mumbai; the game is not connected with, or approved by, any of them. All drawings on the title and mission screens were made for this project.
