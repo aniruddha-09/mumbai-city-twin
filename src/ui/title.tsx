@@ -1,10 +1,11 @@
+import { chapter, type Drama, type DramaId } from "../game/drama";
 import { useEffect, useRef, useState } from "react";
 import { DAYS_LEFT, WEEK } from "../data/ten-days";
 import { GANGS } from "../data/gangs";
 import type { War } from "../game/war";
 import type { Saga } from "../game/saga";
 
-export type Item = "story" | "war" | "krish" | "life" | "trip" | "city";
+export type Item = "undercover" | "crore" | "story" | "war" | "krish" | "life" | "trip" | "city";
 
 /** One picture of the poster: which drawing, the shape it is cut to, and where the drawing lies behind it. */
 type Cut = [art: string, shape: string, x: number, y: number, height: number];
@@ -54,10 +55,13 @@ export function Opening({ ready, done, onStart }: { ready: boolean; /** How much
 }
 
 /** The missions: one picture each. The one that is looked at opens up and says what it is. */
-export function Missions({ saga, war, level, onPlay, onBack }: { saga: Saga | null; war: War; level: number; onPlay: (i: Item) => void; onBack: () => void }) {
+const chapterOf = (s: Drama | null) => (s && !s.end && s.at > 0 ? `Go on: chapter ${s.at + 1}, day ${chapter(s)?.day}` : "New story");
+export function Missions({ saga, war, level, dramas, onPlay, onBack }: { saga: Saga | null; dramas: Record<DramaId, Drama | null>; war: War; level: number; onPlay: (i: Item) => void; onBack: () => void }) {
   const list = useRef<HTMLUListElement>(null), [open, setOpen] = useState<Item>("story"), going = saga && !saga.end && (saga.day > 1 || saga.part !== "morning");
   const items: { id: Item; art: string; name: string; note: string; state: string }[] = [
     { id: "story", art: "bappa", name: "Ten days to visarjan", note: "College, office, friends, dogs, fights. Everything you do comes back on the last day.", state: going ? `Go on: day ${saga.day} of ${DAYS_LEFT}, ${WEEK[saga.day - 1]}` : "New story" },
+    { id: "undercover", art: "undercover", name: "Undercover", note: "Raka's gang by day, Inspector Jadhav by night. Both have to trust you. In Hindi and Marathi, with voices.", state: chapterOf(dramas.undercover) },
+    { id: "crore", art: "crore", name: "One crore", note: "Four friends find a khoka in a rickshaw. Seven days, and everybody wants something else. In Hindi and Marathi, with voices.", state: chapterOf(dramas.crore) },
     { id: "war", art: "boss", name: "Gang war", note: "Twelve gangs hold Mumbai. Take it back, one area after the other.", state: `${war.own.length} of ${GANGS.length} areas are yours` },
     { id: "krish", art: "missing", name: "Find Krish", note: "Somebody took Krish. Rewind the city, follow him on the cameras, and be there before the first local.", state: `Level ${level} of 5` },
     { id: "life", art: "chai", name: "One day of my life", note: "VCET with Rishiraj, the packed local, aarti in the building, chai on the Malad back road.", state: "Seven days to pick from" },
