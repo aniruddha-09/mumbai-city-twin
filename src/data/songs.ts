@@ -1,7 +1,6 @@
-/** Songs of the last years, from the official uploads on YouTube. The game holds no copy: the player of YouTube plays them. */
-export type Song = { id: string; name: string; from: string };
-export const REAL_SONGS: Song[] = [
-  { id: "ge4M2dVBgTw", name: "Saiyaara", from: "Saiyaara, 2025" }, { id: "N6_EvGT0ZfM", name: "Tauba Tauba", from: "Bad Newz, 2024" }, { id: "hxMNYkLN7tI", name: "Aaj Ki Raat", from: "Stree 2, 2024" }, { id: "k3g_WjLCsXM", name: "Sajni", from: "Laapataa Ladies, 2024" }, { id: "VAdGW7QDJiU", name: "Chaleya", from: "Jawan, 2023" }, { id: "RLzC55ai0eo", name: "Heeriye", from: "Jasleen Royal and Arijit Singh, 2023" }, { id: "sUf2PtEZris", name: "Shaky", from: "Sanju Rathod, 2025" },
+/** The songs of the car radio. Words, tunes and music are written for this game, in the style of film songs. scripts/songs.py makes them. */
+export type Song = { name: string; from: string; url: string };
+const song = (file: string, name: string, from: string): Song => ({ name, from, url: `songs/${file}.mp3` });
+export const SONGS: Song[] = [
+  song("gaadi-meri", "Gaadi Meri Udti Jaaye", "Dhol and a fast road"), song("tere-sang", "Tere Sang Chala", "A love song"), song("goregaon", "Goregaon Ki Galiyon Mein", "For the whole gang"), song("baarish", "Baarish Wali Raat", "For the rain"), song("dil-ne-kaha", "Dil Ne Kaha Haan", "Disco, by the sea"),
 ];
-/** The id in a link to YouTube, or nothing. */
-export const songId = (link: string) => /(?:youtu\.be\/|[?&]v=|\/(?:shorts|embed|live)\/)([\w-]{11})/.exec(link)?.[1] ?? (/^[\w-]{11}$/.test(link.trim()) ? link.trim() : null);
