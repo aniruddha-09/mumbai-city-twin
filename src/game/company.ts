@@ -8,10 +8,11 @@ export const ROOM = 4;
 const GAP = 0.03, APART = 0.075;
 type Home = Point & { heading: number; pose: Actor["pose"]; arms?: [number, number] };
 
-/** Everybody of the roleplay: Bot, the gang, the college friends, and the people at the club. Whoever comes along walks behind the player, sits on the back seat, or takes an auto. */
+/** Everybody of the roleplay: Bot, Mummy, the gang, the college friends, the guards, and the people at the club. All of them can come along. Whoever comes along walks behind the player, sits on the back seat, or takes an auto. */
 export class Company {
   readonly party: Actor[] = []; readonly people = new Map<string, Actor>(); readonly guests: Actor[] = []; private readonly homes = new Map<Actor, Home>(); private readonly coming: { who: Actor; left: number }[] = []; private readonly trail: Point[] = []; private hidden = false; private beat = 0;
   constructor(private readonly game: Journey) {
+    const h = game.household!; for (const a of [h.mummy, ...h.guards]) { this.people.set(a.name, a); this.homes.set(a, { x: a.x, z: a.z, heading: a.heading, pose: a.pose }); } h.out = (a) => this.party.includes(a);
     const { town } = game, lot = (id: string) => town.lots.find((l) => l.id === id), add = (name: string, h: Home) => { const a: Actor = { name, dog: false, x: h.x, z: h.z, heading: h.heading, pace: 0, stride: 0, pose: h.pose, ball: false, look: clothes(name), soft: true, arms: h.arms ?? null }; game.cast.push(a); this.people.set(name, a); this.homes.set(a, h); return a; };
     const colony = lot("colony")!, bot = lot("bot")!, club = lot("club")!, gym = lot("gym")!, hall = lot("prabodhan"), college = town.grounds.get("college")!;
     add(BOT.name, { ...bot.at(0.05, 0.19), heading: bot.out + Math.PI, pose: 0 });
@@ -26,8 +27,8 @@ export class Company {
   /** Whether somebody is on the way. */ waiting(name: string) { return this.coming.some((c) => c.who.name === name); }
   /** On their feet next to the player, or where they usually are. */
   near(name: string, r: number) { const a = this.people.get(name)!; return !this.hidden && Math.hypot(a.x - this.game.x, a.z - this.game.z) < r; }
-  /** The friend who stands closest. */
-  closest(r = 0.1): Actor | null { let best: Actor | null = null, least = r; if (this.hidden) return null; for (const a of this.people.values()) { if (this.guests.includes(a)) continue; const d = Math.hypot(a.x - this.game.x, a.z - this.game.z) - (this.party.includes(a) ? 0 : 0.03); if (d < least) { least = d; best = a; } } return best; }
+  /** Whoever stands closest. Somebody new comes before those who are along already. */
+  closest(r = 0.1): Actor | null { let best: Actor | null = null, least = r; if (this.hidden) return null; for (const a of this.people.values()) { const mine = this.party.includes(a); if (!mine && this.game.storey) continue; const d = Math.hypot(a.x - this.game.x, a.z - this.game.z) - (mine ? 0 : 0.05); if (d < least) { least = d; best = a; } } return best; }
   join(name: string) { const a = this.people.get(name)!; if (this.party.includes(a)) return true; if (this.party.length + this.coming.length >= ROOM && !this.waiting(name)) return false; this.party.push(a); a.pose = 0; a.arms = null; return true; }
   /** They come by auto, wherever the player is. */
   call(name: string) { if (this.with(name) || this.waiting(name)) return true; if (this.party.length + this.coming.length >= ROOM) return false; if (this.near(name, 1)) return this.join(name); this.coming.push({ who: this.people.get(name)!, left: 5 }); return true; }
@@ -42,7 +43,7 @@ export class Company {
   get byAuto() { const g = this.game, k = g.wheels?.kind; return !k ? [] : this.party.slice(SPECS[k].car ? (k === "suv" ? 4 : 1) : 1); }
 
   update(dt: number, playing: Actor[]) {
-    const g = this.game; this.beat += dt; this.guests.forEach((a, i) => { if (i < 3 || i >= 9 || playing.includes(a)) return; a.arms = [1.2 + Math.sin(this.beat * 6 + i) * 1.3, 1.2 + Math.cos(this.beat * 6 + i * 2) * 1.3]; a.y = Math.abs(Math.sin(this.beat * 6 + i)) * 0.003; a.heading += Math.sin(this.beat * 1.5 + i * 2) * dt * 1.4; }); const dj = this.people.get(STAFF[0].name)!; dj.arms = [1.2, 2.7 + Math.sin(this.beat * 6) * 0.35];
+    const g = this.game; this.beat += dt; this.guests.forEach((a, i) => { if (i < 3 || i >= 9 || playing.includes(a) || this.party.includes(a)) return; a.arms = [1.2 + Math.sin(this.beat * 6 + i) * 1.3, 1.2 + Math.cos(this.beat * 6 + i * 2) * 1.3]; a.y = Math.abs(Math.sin(this.beat * 6 + i)) * 0.003; a.heading += Math.sin(this.beat * 1.5 + i * 2) * dt * 1.4; }); const dj = this.people.get(STAFF[0].name)!; if (!this.party.includes(dj)) dj.arms = [1.2, 2.7 + Math.sin(this.beat * 6) * 0.35];
     for (const c of [...this.coming]) if ((c.left -= dt) < 0 && !this.riding) { this.coming.splice(this.coming.indexOf(c), 1); this.party.push(c.who); Object.assign(c.who, { arms: null, pose: 0 }); this.gather(); g.noises.push("horn"); g.say(`${c.who.name} got out of an auto.`, 4); }
     if (this.riding) { // on the seats, or behind in an auto
       const w = g.mode === "drive" ? g.wheels : null, pillion = w && !SPECS[w.kind!].car ? this.party[0] : null; if (w) w.on = pillion ? ["", pillion.name] : [""]; for (const a of this.party) if (a === pillion) Object.assign(a, { x: g.x, z: g.z, pose: 1 }); else { a.x = a.z = 900; } this.hidden = true; return;

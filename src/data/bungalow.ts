@@ -20,13 +20,7 @@ export const MUMMY: Line[] = [
   L("Mummy", "Phone rakh, aankhein kharab ho jayengi. Aur fan band kar.", "Put the phone away, it ruins your eyes. And switch off the fan.", "फ़ोन रख, आँखें ख़राब हो जाएँगी। और पंखा बंद कर।"),
   L("Mummy", "Aaram kar rahi hoon beta. Chai rakhi hai, garam kar le.", "I am resting, dear. There is chai, warm it up.", "आराम कर रही हूँ बेटा। चाय रखी है, गरम कर ले।"),
 ];
-/** The little story of the first visit. */
-export const ERRAND = {
-  ask: L("Mummy", "Beta, station se garam jalebi la de. Koi bhi gaadi le ja, par dheere!", "Dear, bring me hot jalebi from the station. Take any vehicle, but slowly!", "बेटा, स्टेशन से गरम जलेबी ला दे। कोई भी गाड़ी ले जा, पर धीरे!"),
-  thanks: L("Mummy", "Garam hai! Mera beta sabse achha. Yeh le paanch sau, petrol daal.", "They are hot! My child is the best. Here is five hundred, buy petrol.", "गरम है! मेरा बेटा सबसे अच्छा। यह ले पाँच सौ, पेट्रोल डाल।"),
-  price: 60, gift: 500,
-};
-/** Where the free ride goes afterwards. */
+/** Places for a long ride. */
 export const TOUR: { name: string; lon: number; lat: number }[] = [
   { name: "Aksa beach", lon: 72.7985, lat: 19.186 }, { name: "Bandra, by the sea", lon: 72.8205, lat: 19.0545 }, { name: "Shivaji Park", lon: 72.8385, lat: 19.0285 }, { name: "Marine Drive", lon: 72.8236, lat: 18.9438 }, { name: "Gateway of India", lon: 72.8335, lat: 18.9225 },
 ];
