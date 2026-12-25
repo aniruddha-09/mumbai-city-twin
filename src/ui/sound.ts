@@ -1,4 +1,5 @@
 import { voiceOf, type Line } from "../game/lines";
+import { SONGS, type Song } from "../data/songs";
 import type { Sting } from "../data/memes";
 import type { Noise } from "../game/journey";
 
@@ -6,15 +7,10 @@ import type { Noise } from "../game/journey";
 export type Bed = { street: number; rain: number; engine: number; /** 0 is standing, 1 is full speed. */ revs: number; train: number; drums: number; heart: number };
 const KEY = "sound", SILENT: Bed = { street: 0, rain: 0, engine: 0, revs: 0, train: 0, drums: 0, heart: 0 };
 
-type Song = { name: string; bpm: number; /** How late every second note comes. */ swing: number; /** The lowest note of each bar. */ roots: number[]; minor: boolean; scale: number[]; /** Sixteen steps to a bar. A dot is a rest, a digit a note. */ kick: string; snare: string; hat: string; bass: string; tune: string[]; lead: OscillatorType; long: number; bright: number; dhol?: boolean };
-/** Three songs written for this game. */
-const SONGS: Song[] = [
-  { name: "Dhol FM", bpm: 116, swing: 0.12, roots: [50, 50, 55, 50], minor: false, scale: [0, 2, 4, 7, 9, 12, 14, 16], kick: "x..x..x.x..x..x.", snare: "..x..x.x..x.xx.x", hat: "x.x.x.x.x.x.x.x.", bass: "0..0..0.7..7..0.", tune: ["5.4.3.4.5..43...", "3.2.1.2.3..21...", "4.5.6.5.4.3.2...", "2.3.4.32.1.0...."], lead: "sawtooth", long: 1.7, bright: 1100, dhol: true },
-  { name: "Night Drive", bpm: 104, swing: 0, roots: [45, 41, 48, 43], minor: false, scale: [0, 2, 4, 7, 9, 12, 14, 16], kick: "x...x...x...x...", snare: "....x.......x...", hat: "..x...x...x...x.", bass: "0.00.00.0.00.0c.", tune: ["5...4...3...2...", "4.....3.2.......", "5...6...7...5...", "3..4..5........."], lead: "square", long: 3.4, bright: 900 },
-  { name: "Radio Tapri", bpm: 82, swing: 0.3, roots: [48, 45, 50, 43], minor: true, scale: [0, 3, 5, 7, 10, 12, 15, 17], kick: "x.....x...x.....", snare: "....x.......x..x", hat: "x.x.x.x.x.x.x.x.", bass: "0.....7...5...3.", tune: ["..3...4.5...4...", "3.....2.1.......", "..4.5...7...5...", "4...3...2...0..."], lead: "triangle", long: 3, bright: 700 },
-];
+/** What the dance floor plays. Sixteen steps to a bar. A dot is a rest, a digit a note. */
+const BEAT = { bpm: 116, swing: 0.12, roots: [50, 50, 55, 50], scale: [0, 2, 4, 7, 9, 12, 14, 16], kick: "x..x..x.x..x..x.", snare: "..x..x.x..x.xx.x", hat: "x.x.x.x.x.x.x.x.", bass: "0..0..0.7..7..0.", tune: ["5.4.3.4.5..43...", "3.2.1.2.3..21...", "4.5.6.5.4.3.2...", "2.3.4.32.1.0...."], long: 1.7, bright: 1100 };
 
-/** Every sound of the game is made here in the browser, except the voices, which are small files. */
+/** Every sound of the game is made here in the browser, except the voices and the songs, which are files. */
 class Sound {
   private ctx: AudioContext | null = null; private out!: GainNode; private low!: GainNode; private air!: AudioBuffer; private loops!: { street: GainNode; rain: GainNode; train: GainNode; engine: GainNode; motor: OscillatorNode }; private bed: Bed = SILENT; private next = 0; private beat = 0;
   private known: Set<string> | null = null; private asked = false; private voice: AudioBufferSourceNode | null = null; private turn = 0; private readonly files = new Map<string, Promise<AudioBuffer | null>>(); /** Somebody is speaking. */ speaking = false; private last = 0;
@@ -61,6 +57,7 @@ class Sound {
       case "bell": this.sting("bell"); break;
       case "coin": this.tone(1560, 1550, 0, 0.16, 0.13); this.tone(2090, 2080, 0.07, 0.3, 0.12); break;
       case "paper": this.puff(3200, 0, 0.12, 0.2, "highpass"); break;
+      case "splash": this.puff(1500, 0, 0.5, 0.6, "bandpass"); this.puff(3400, 0.05, 0.45, 0.3, "highpass"); this.tone(150, 60, 0, 0.18, 0.3); break;
       case "ting": this.tone(880, 878, 0, 0.13, 0.12); this.tone(1320, 1318, 0.1, 0.28, 0.12); break;
       case "dhol": this.drum(0, true); this.drum(0.25, false); this.drum(0.375, false); this.drum(0.5, true); this.drum(0.75, false); break;
       case "win": [523, 659, 784, 1047].forEach((f, i) => this.tone(f, f, i * 0.12, 0.35, 0.13, "triangle")); break;
@@ -77,23 +74,36 @@ class Sound {
     if (b.train > 0.4 && (i % 4 === 0 || i % 4 === 1)) this.puff(520, 0, 0.07, 0.2 * b.train, "bandpass"); if (b.drums) { const k = i % 8; if (k === 0 || k === 3 || k === 6) this.drum(0, true); if (k === 2 || k === 4 || k === 5 || k === 7) this.drum(0, false); if (k === 5) this.drum(0.125, false); }
     if (b.heart && i % 4 === 0) { this.tone(62, 44, 0, 0.16, 0.5 * b.heart); this.tone(56, 40, 0.22, 0.16, 0.35 * b.heart); } if (b.street > 0.5 && Math.random() < 0.014) { const f = 330 + Math.random() * 180; this.tone(f, f, 0, 0.3, 0.018, "square"); }
   }
-  quiet() { this.hear(SILENT); this.hush(); this.radio(false); }
+  quiet() { this.hear(SILENT); this.hush(); this.radio(false); this.deck?.pause(); this.floor(false); }
 
-  /** A real song is playing, so the radio is quiet. */ other = false;
-  // ---- The radio of the car. All three songs are played here, note by note. -----------------------------------------
-  /** Which station is on, or -1 for none. */ station = (() => { try { const n = Number(localStorage.getItem("radio") ?? 0); return n >= -1 && n < SONGS.length ? n : 0; } catch { return 0; } })(); private speaker: GainNode | null = null; private at = 0; private note = 0;
-  get stationName() { return this.station < 0 ? "off" : SONGS[this.station].name; }
-  /** The next station. After the last one it is off. */
-  tune() { this.station = this.station + 1 >= SONGS.length ? -1 : this.station + 1; this.note = 0; this.at = 0; try { localStorage.setItem("radio", String(this.station)); } catch { /* private window */ } }
-  /** Called again and again. Plans the notes of the next moment. */
-  radio(on: boolean, /** In the club there is always music. */ club = false) {
-    const c = this.ctx; if (!c) return; if (!this.speaker) { this.speaker = c.createGain(); this.speaker.gain.value = 0; this.speaker.connect(this.out); } const play = on && (club || this.station >= 0) && !this.muted; this.speaker.gain.setTargetAtTime(play ? (this.speaking ? 0.22 : 0.62) : 0, c.currentTime, 0.12); if (!play) { this.at = 0; return; }
-    const s = SONGS[club ? 0 : this.station], step = 60 / s.bpm / 4; if (this.at < c.currentTime) this.at = c.currentTime + 0.05;
+  // ---- The radio of the car ----------------------------------------------------------------------------------------
+  /** Songs of the player, from their own device. */ private own: Song[] = []; /** Which song is on, or nothing for off. */ private song = (() => { try { return localStorage.getItem("radio") ?? SONGS[0].name; } catch { return SONGS[0].name; } })(); private deck: HTMLAudioElement | null = null; private deckOut: GainNode | null = null; private bad = 0; private rest = 0;
+  private speaker: GainNode | null = null; private at = 0; private note = 0;
+  keep(files: { name: string; url: string }[]) { this.own = files.map((i) => ({ name: i.name, from: "Your file", url: i.url })); }
+  get songs(): Song[] { return [...this.own, ...SONGS]; }
+  private get playing() { return this.song ? this.songs.find((x) => x.name === this.song) ?? this.songs[0] : null; }
+  get songName() { return this.playing?.name ?? "off"; }
+  choose(name: string) { this.song = name; this.bad = 0; try { localStorage.setItem("radio", name); } catch { /* private window */ } }
+  /** The next song. After the last one it is off. */
+  tune() { const l = this.songs, i = l.findIndex((x) => x.name === this.playing?.name); this.choose(this.song ? l[i + 1]?.name ?? "" : l[0].name); }
+  /** A song is over, or cannot be played. */
+  private follow(broken: boolean) { const l = this.songs, i = l.findIndex((x) => x.name === this.playing?.name), bad = broken ? this.bad + 1 : 0; if (bad >= l.length) { this.bad = bad; return; } this.choose(l[(i + 1) % l.length].name); this.bad = bad; }
+  /** Called again and again: whether somebody is driving. The song goes on where it stopped. */
+  radio(on: boolean) {
+    const c = this.ctx; if (!c) return; const t = on && !this.muted && this.bad < this.songs.length ? this.playing : null; if (!t && !this.deck) return;
+    if (!this.deck) { const d = this.deck = new Audio(); d.preload = "auto"; d.onended = () => this.follow(false); d.onerror = () => { if (d.src) this.follow(true); }; this.deckOut = c.createGain(); this.deckOut.gain.value = 0; c.createMediaElementSource(d).connect(this.deckOut).connect(this.out); }
+    const d = this.deck, now = c.currentTime; this.deckOut!.gain.setTargetAtTime(t ? (this.speaking ? 0.16 : 0.5) : 0, now, 0.15); if (!t) { if (!d.paused && (this.rest += 0.1) > 0.6) d.pause(); return; } this.rest = 0;
+    const url = /^blob:/.test(t.url) ? t.url : new URL(import.meta.env.BASE_URL + t.url, location.href).href; if (d.src !== url) d.src = url; if (d.paused && !d.ended) void d.play().catch(() => { /* before the first click */ });
+  }
+  /** The music of the dance game, planned note by note. */
+  floor(on: boolean) {
+    const c = this.ctx; if (!c) return; if (!this.speaker) { if (!on) return; this.speaker = c.createGain(); this.speaker.gain.value = 0; this.speaker.connect(this.out); } const play = on && !this.muted; this.speaker.gain.setTargetAtTime(play ? (this.speaking ? 0.22 : 0.62) : 0, c.currentTime, 0.12); if (!play) { this.at = 0; return; }
+    const s = BEAT, step = 60 / s.bpm / 4; if (this.at < c.currentTime) this.at = c.currentTime + 0.05;
     while (this.at < c.currentTime + 0.35) { const i = this.note++, bar = Math.floor(i / 16), k = i % 16, t = this.at + (k % 2 ? step * s.swing : 0), hz = (n: number) => 440 * 2 ** ((n - 69) / 12), root = s.roots[bar % s.roots.length], part = bar % 16;
-      if (s.kick[k] !== ".") this.beatOf("kick", t); if (part > 1 && s.snare[k] !== ".") this.beatOf(s.dhol ? "slap" : "snare", t); if (s.hat[k] !== ".") this.beatOf("hat", t);
+      if (s.kick[k] !== ".") this.beatOf("kick", t); if (part > 1 && s.snare[k] !== ".") this.beatOf("slap", t); if (s.hat[k] !== ".") this.beatOf("hat", t);
       const b = s.bass[k]; if (part > 0 && b !== ".") this.pluck(hz(root - 12 + Number.parseInt(b, 16)), t, step * 1.8, 0.2, "triangle", 420);
-      if (k === 0) for (const n of s.minor ? [0, 3, 7, 10] : [0, 4, 7, 9]) this.pluck(hz(root + 12 + n), t, step * 15, 0.028, "sawtooth", s.bright, 0.12);
-      if (part > 3) { const n = s.tune[(bar % s.tune.length)][k]; if (n !== ".") this.pluck(hz(root + 24 + s.scale[Number.parseInt(n, 16)]), t, step * s.long, 0.07, s.lead, s.bright * 2.4); } this.at += step; }
+      if (k === 0) for (const n of [0, 4, 7, 9]) this.pluck(hz(root + 12 + n), t, step * 15, 0.028, "sawtooth", s.bright, 0.12);
+      if (part > 3) { const n = s.tune[(bar % s.tune.length)][k]; if (n !== ".") this.pluck(hz(root + 24 + s.scale[Number.parseInt(n, 16)]), t, step * s.long, 0.07, "sawtooth", s.bright * 2.4); } this.at += step; }
   }
   private pluck(f: number, t: number, long: number, loud: number, type: OscillatorType, cut: number, soft = 0.008) { const c = this.ctx!, o = c.createOscillator(), q = c.createBiquadFilter(), g = c.createGain(); o.type = type; o.frequency.value = f; q.type = "lowpass"; q.frequency.value = cut; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(loud, t + soft); g.gain.exponentialRampToValueAtTime(0.0006, t + long); o.connect(q).connect(g).connect(this.speaker!); o.start(t); o.stop(t + long + 0.02); }
   private beatOf(kind: "kick" | "snare" | "slap" | "hat", t: number) {
