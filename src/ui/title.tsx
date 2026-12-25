@@ -60,11 +60,11 @@ export function Missions({ saga, war, level, dramas, onPlay, onBack }: { saga: S
   const list = useRef<HTMLUListElement>(null), [open, setOpen] = useState<Item>("story"), going = saga && !saga.end && (saga.day > 1 || saga.part !== "morning");
   const items: { id: Item; art: string; name: string; note: string; state: string }[] = [
     { id: "story", art: "bappa", name: "Ten days to visarjan", note: "College, office, friends, dogs, fights. Everything you do comes back on the last day.", state: going ? `Go on: day ${saga.day} of ${DAYS_LEFT}, ${WEEK[saga.day - 1]}` : "New story" },
-    { id: "villa", art: "house", name: "My Goregaon", note: "Ani's Villa, Ani's Gym and Ani's Club, BEST Colony, your friends, and dates with Bot. Go anywhere, with anyone.", state: "Free roleplay" },
+    { id: "villa", art: "house", name: "Ani's Life", note: "Your villa, gym, club, private beach and waterpark. Take Bot on dates, and take anyone along. No missions.", state: "Free roleplay" },
     { id: "undercover", art: "undercover", name: "Undercover", note: "Raka's gang by day, Inspector Jadhav by night. Both have to trust you. In Hindi and Marathi, with voices.", state: chapterOf(dramas.undercover) },
     { id: "crore", art: "crore", name: "One crore", note: "Four friends find a khoka in a rickshaw. Seven days, and everybody wants something else. In Hindi and Marathi, with voices.", state: chapterOf(dramas.crore) },
     { id: "war", art: "boss", name: "Gang war", note: "Twelve gangs hold Mumbai. Take it back, one area after the other.", state: `${war.own.length} of ${GANGS.length} areas are yours` },
-    { id: "krish", art: "missing", name: "Find Krish", note: "Somebody took Krish. Rewind the city, follow him on the cameras, and be there before the first local.", state: `Level ${level} of 5` },
+    { id: "krish", art: "missing", name: "Finding friend", note: "Somebody took Krish. Rewind the city, follow him on the cameras, and be there before the first local.", state: `Level ${level} of 5` },
     { id: "life", art: "chai", name: "One day of my life", note: "VCET with Rishiraj, the packed local, aarti in the building, chai on the Malad back road.", state: "Seven days to pick from" },
     { id: "trip", art: "local", name: "Reach work on time", note: "₹200, one packed train and a boss who looks at the clock. From any home to any office.", state: "Three kinds of days" },
     { id: "city", art: "sealink", name: "Live city", note: "No mission. Watch 30,000 people travel, then shut a station or flood a road and see who gets stuck.", state: "Free play" },
