@@ -58,6 +58,7 @@ class Sound {
       case "bark": for (const t of [0, 0.17]) { this.tone(520, 210, t, 0.1, 0.26, "sawtooth"); this.puff(900, t, 0.09, 0.3, "bandpass"); } break;
       case "engine": this.puff(500, 0, 0.3, 0.3, "bandpass"); for (let i = 0; i < 5; i++) this.tone(70, 60, i * 0.09, 0.08, 0.3, "sawtooth"); this.tone(60, 170, 0.45, 0.5, 0.22, "sawtooth"); break;
       case "beep": for (const f of [392, 494]) this.tone(f, f, 0, 0.32, 0.1, "square"); break;
+      case "bell": this.sting("bell"); break;
       case "coin": this.tone(1560, 1550, 0, 0.16, 0.13); this.tone(2090, 2080, 0.07, 0.3, 0.12); break;
       case "paper": this.puff(3200, 0, 0.12, 0.2, "highpass"); break;
       case "ting": this.tone(880, 878, 0, 0.13, 0.12); this.tone(1320, 1318, 0.1, 0.28, 0.12); break;
@@ -78,15 +79,16 @@ class Sound {
   }
   quiet() { this.hear(SILENT); this.hush(); this.radio(false); }
 
+  /** A real song is playing, so the radio is quiet. */ other = false;
   // ---- The radio of the car. All three songs are played here, note by note. -----------------------------------------
   /** Which station is on, or -1 for none. */ station = (() => { try { const n = Number(localStorage.getItem("radio") ?? 0); return n >= -1 && n < SONGS.length ? n : 0; } catch { return 0; } })(); private speaker: GainNode | null = null; private at = 0; private note = 0;
   get stationName() { return this.station < 0 ? "off" : SONGS[this.station].name; }
   /** The next station. After the last one it is off. */
   tune() { this.station = this.station + 1 >= SONGS.length ? -1 : this.station + 1; this.note = 0; this.at = 0; try { localStorage.setItem("radio", String(this.station)); } catch { /* private window */ } }
   /** Called again and again. Plans the notes of the next moment. */
-  radio(on: boolean) {
-    const c = this.ctx; if (!c) return; if (!this.speaker) { this.speaker = c.createGain(); this.speaker.gain.value = 0; this.speaker.connect(this.out); } const play = on && this.station >= 0 && !this.muted; this.speaker.gain.setTargetAtTime(play ? (this.speaking ? 0.22 : 0.62) : 0, c.currentTime, 0.12); if (!play) { this.at = 0; return; }
-    const s = SONGS[this.station], step = 60 / s.bpm / 4; if (this.at < c.currentTime) this.at = c.currentTime + 0.05;
+  radio(on: boolean, /** In the club there is always music. */ club = false) {
+    const c = this.ctx; if (!c) return; if (!this.speaker) { this.speaker = c.createGain(); this.speaker.gain.value = 0; this.speaker.connect(this.out); } const play = on && (club || this.station >= 0) && !this.muted; this.speaker.gain.setTargetAtTime(play ? (this.speaking ? 0.22 : 0.62) : 0, c.currentTime, 0.12); if (!play) { this.at = 0; return; }
+    const s = SONGS[club ? 0 : this.station], step = 60 / s.bpm / 4; if (this.at < c.currentTime) this.at = c.currentTime + 0.05;
     while (this.at < c.currentTime + 0.35) { const i = this.note++, bar = Math.floor(i / 16), k = i % 16, t = this.at + (k % 2 ? step * s.swing : 0), hz = (n: number) => 440 * 2 ** ((n - 69) / 12), root = s.roots[bar % s.roots.length], part = bar % 16;
       if (s.kick[k] !== ".") this.beatOf("kick", t); if (part > 1 && s.snare[k] !== ".") this.beatOf(s.dhol ? "slap" : "snare", t); if (s.hat[k] !== ".") this.beatOf("hat", t);
       const b = s.bass[k]; if (part > 0 && b !== ".") this.pluck(hz(root - 12 + Number.parseInt(b, 16)), t, step * 1.8, 0.2, "triangle", 420);
