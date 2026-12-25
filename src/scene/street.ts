@@ -9,7 +9,7 @@ import { Track } from "../sim/city";
 import { grainy } from "./grain";
 import { flyovers, lampAt, signalPole } from "./flyovers";
 import { POSTERS } from "../data/memes";
-import { drawMeme } from "./meme-art";
+import { drawMeme, drawPicture, ownPictures } from "./meme-art";
 import { build, type Part } from "./models";
 import { Fleet, Folk, paint, REAL } from "./real";
 
@@ -114,7 +114,7 @@ export class Street {
 
   /** A frame over the road with a meme for each direction. */
   private readonly boards: { mesh: THREE.Group; x: number; z: number }[] = []; private readonly pictures = new Map<number, THREE.CanvasTexture>();
-  private picture(i: number) { let m = this.pictures.get(i); if (!m) { const c = document.createElement("canvas"); c.width = 768; c.height = 320; drawMeme(c, POSTERS[i]); m = new THREE.CanvasTexture(c); m.colorSpace = THREE.SRGBColorSpace; m.anisotropy = 4; this.pictures.set(i, m); } return m; }
+  private picture(i: number) { let m = this.pictures.get(i); if (!m) { const c = document.createElement("canvas"); c.width = 768; c.height = 320; const own = i % 2 ? null : ownPictures.list[(i / 2) % (ownPictures.list.length || 1)]; if (own) drawPicture(c, own); else drawMeme(c, POSTERS[i]); m = new THREE.CanvasTexture(c); m.colorSpace = THREE.SRGBColorSpace; m.anisotropy = 4; this.pictures.set(i, m); } return m; }
   private poster(x: number, z: number, turn: number, half: number, i: number) {
     const g = new THREE.Group(), wide = Math.min(half * 2 + 0.02, 0.4), high = wide * 0.4167, y = 0.19 + high / 2, side = half + 0.018; g.position.set(x, 0, z); g.rotation.y = -turn;
     const frame = new THREE.Mesh(build([...[-side, side].flatMap((k) => [{ size: [0.012, 0.19 + high, 0.012] as [number, number, number], at: [0, (0.19 + high) / 2, k] as [number, number, number], colour: "#4a5157" }, { size: [0.026, 0.014, 0.026] as [number, number, number], at: [0, 0.007, k] as [number, number, number], colour: "#b9b2a6" }]), ...[0.186, 0.194 + high].map((h) => ({ size: [0.01, 0.007, side * 2 + 0.012] as [number, number, number], at: [0, h, 0] as [number, number, number], colour: "#4a5157" })), { size: [0.012, high + 0.012, wide + 0.012], at: [0, y, 0], colour: "#17120f" }]), lit()); frame.castShadow = true; g.add(frame);
