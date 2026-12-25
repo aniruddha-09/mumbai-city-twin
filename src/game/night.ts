@@ -57,7 +57,7 @@ export class Night {
     const key = `${cam}:${slot}`; if (!this.watched.has(key)) { this.watched.add(key); this.spend(COST.watch); } return this.phase === ("search" as string);
   }
   /** The stop he makes at a place, if any part of it is inside these ten minutes. */
-  visit(cam: number, slot: number) { const i = this.mystery.stops.findIndex((s) => s.cam === cam), s = this.mystery.stops[i], a = slotTime(slot); return s && s.arrive < a + SLOT && s.leave >= a ? { i, stop: s, came: s.arrive >= a, went: s.leave < a + SLOT } : null; }
+  visit(cam: number, slot: number) { const i = this.mystery.stops.findIndex((s) => s.cam === cam), s = this.mystery.stops[i], a = slotTime(slot); return s && s.arrive < a + SLOT && s.leave > a ? { i, stop: s, came: s.arrive >= a, went: s.leave <= a + SLOT } : null; }
 
   /** Clicking somebody in the video. */
   point(cam: number, slot: number, who: Walker): string {
