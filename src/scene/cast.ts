@@ -3,6 +3,7 @@ import { DOGS, FRIENDS, PLACES } from "../data/my-life";
 import { LOOKS } from "../data/college";
 import { NEIGHBOURS } from "../data/home";
 import { INSPECTOR, RIVALS } from "../data/matter";
+import { PEOPLE } from "../data/people";
 import { CART } from "../game/brawl";
 import type { Actor, Journey, Scooter } from "../game/journey";
 import { Story } from "../game/story";
@@ -56,7 +57,7 @@ export class Cast {
   readonly group = new THREE.Group(); private readonly people = new Map<Actor, { body: THREE.Group; limbs: THREE.Group[]; tail?: THREE.Group; mouth?: THREE.Group; tag: THREE.Sprite; swing: number; stick?: THREE.Object3D; rival: boolean }>(); private readonly bikes = new Map<Scooter, { mesh: THREE.Mesh; on: string }>(); private readonly ball: THREE.Mesh;
   constructor(town: Town, private readonly game: Journey) {
     for (const a of game.cast) {
-      const d = DOGS.find((x) => x.name === a.name), look = a.floor === undefined ? undefined : LOOKS[a.name], rival = a.rival ?? RIVALS.some((r) => r.name === a.name), f = a.look ?? (look ? { shirt: look[0], trousers: look[1] } : [...FRIENDS, ...NEIGHBOURS, ...RIVALS, INSPECTOR].find((x) => x.name === a.name)), made = d ? dog(d.coat, d.chest) : figure(f?.shirt ?? "#ffffff", f?.trousers ?? "#2f3540", null);
+      const d = DOGS.find((x) => x.name === a.name), look = a.floor === undefined ? undefined : LOOKS[a.name], rival = a.rival ?? RIVALS.some((r) => r.name === a.name), f = a.look ?? (look ? { shirt: look[0], trousers: look[1] } : [...FRIENDS, ...PEOPLE, ...NEIGHBOURS, ...RIVALS, INSPECTOR].find((x) => x.name === a.name)), made = d ? dog(d.coat, d.chest) : figure(f?.shirt ?? "#ffffff", f?.trousers ?? "#2f3540", null);
       const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: board([{ text: a.name, size: a.name.length > 9 ? 70 : 88 }], rival || a.chief ? "#a3131c" : "#17181a", "#ffffff", 360, 120), depthTest: true })); if (a.floor === undefined) tag.scale.set(0.05, 0.0167, 1); else tag.scale.set(0.036, 0.012, 1); this.group.add(made.body, tag); const stick = game instanceof Story && (game.tale.id === "matter" || game.battle) ? hold(made.limbs[3]) : undefined; if (a.chief) made.body.scale.multiplyScalar(1.22); this.people.set(a, { ...made, tag, swing: 0, stick, rival });
     }
     this.ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.0045, 1), new THREE.MeshLambertMaterial({ color: "#c8e03a" })); this.ball.castShadow = true; this.group.add(this.ball);
