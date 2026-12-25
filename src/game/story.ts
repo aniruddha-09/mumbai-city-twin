@@ -1,11 +1,12 @@
 import { BACKSEAT, CHATS, DOGS, PLACES, QUESTIONS, type Activity, type Chat, type Question, type Stage, type Tale } from "../data/my-life";
 import { INSPECTOR, LINES } from "../data/matter";
 import { MY_CLASS, ROLL_CALL, SEATS, SIR, STOREYS, VISITS } from "../data/college";
-import { place } from "../sim/scenarios";
+import { LOW, place } from "../sim/scenarios";
 import { box, Campus, CAR, HIGH, seat, type Local } from "./campus";
 import { CampusLife, CRICKET } from "./campus-life";
 import { Festival, GOOD } from "./festival";
 import { go, Journey, metres, turn, type Actor, type Hud, type Input, type Option, type View } from "./journey";
+import { Visarjan } from "./visarjan";
 import { Battle, Revenge } from "./battle";
 import { onGround } from "./brawl";
 import { Matter } from "./matter";
@@ -22,9 +23,10 @@ export class Story extends Journey {
   /** The college, once the player is through its gate. */ campus: Campus | null = null; readonly college: Campus | null = null; /** Everyone else there. */ readonly life: CampusLife | null = null; /** 0 is class, then the visits, one by one, then cricket, then free time. */ private task = 0; /** What the player is busy with apart from the story. */ /** The fight at the back road, and the police. */ matter: Matter | null = null; /** A fight for an area, or for the gate. */ battle: Battle | null = null; /** The last area of the war. */ last = false; /** Ganpati in the hall. */ festival: Festival | null = null; private side: "" | "talk" | "fight" | "race" | "cricket" = ""; private readonly walkers: { who: Actor; path: Point[]; then: () => void }[] = []; private rode = false; /** The two experiments. */ readonly lab = { long: false, pink: false };
 
   constructor(town: Town, trainLines: number[], readonly tale: Tale, private readonly random: () => number = Math.random) {
-    super(town, trainLines, Story.goal(town, tale.from), Story.goal(town, tale.stages[0].to), "normal", { time: tale.start * HOUR, money: tale.money, deadline: tale.stages[0].by * HOUR, quiet: !tale.fight });
+    super(town, trainLines, Story.goal(town, tale.from), Story.goal(town, tale.stages[0].to), tale.sky ?? "normal", { time: tale.start * HOUR, money: tale.money, deadline: tale.stages[0].by * HOUR, quiet: !tale.fight });
     const g = town.grounds.get("college"); if (g && tale.stages.some((s) => s.to === "college")) { this.college = new Campus(g); this.life = new CampusLife(this.college, this, random); }
     this.gates = [...new Set([tale.from, ...tale.stages.map((s) => s.to)])].map((k) => ({ ...spotOf(k), ...(town.grounds.get(k)?.gate ?? {}) }));
+    if (tale.sky === "rain") this.trouble.floods.push(...LOW());
     this.scene();
   }
   /** Where a trip ends: at the gate of the open ground if the place has one. */
@@ -38,9 +40,9 @@ export class Story extends Journey {
 
   /** Puts everyone in their place at the start. */
   private scene() {
-    const war = this.now.activity; if (war?.kind === "battle" || war?.kind === "revenge") {
-      const { town } = this; if (war.kind === "battle") this.battle = new Battle(this, this.ground!, war.gang, war.against, this.random, war.rescue); else { this.battle = new Revenge(this, this.ground!, "goregaon", "goregaon", this.random); this.closed = { ...this.ground!.gate, r: 2.6 }; this.trouble.roads = [town.nearestRoad(this.ground!.gate.x, this.ground!.gate.z).road]; }
-      this.stands.length = 0; this.doing = war; this.mode = "act"; this.battle.begin(); return;
+    const war = this.now.activity; if (war?.kind === "battle" || war?.kind === "revenge" || war?.kind === "visarjan") {
+      const { town } = this; if (war.kind === "visarjan") this.battle = new Visarjan(this, this.ground!, war.rivals[0] ?? "south", war.rivals[0] ?? "south", this.random); else if (war.kind === "battle") this.battle = new Battle(this, this.ground!, war.gang, war.against, this.random, war.rescue); else { this.battle = new Revenge(this, this.ground!, "goregaon", "goregaon", this.random); this.closed = { ...this.ground!.gate, r: 2.6 }; this.trouble.roads = [town.nearestRoad(this.ground!.gate.x, this.ground!.gate.z).road]; }
+      this.stands.length = 0; this.doing = war; this.mode = "act"; this.battle!.begin(); return;
     }
     if (this.now.scooty) {
       this.stands.splice(0, this.stands.length, ...this.stands.filter((s) => Math.hypot(s.x - this.x, s.z - this.z) > 1.2)); // room for the scooties
@@ -150,7 +152,7 @@ export class Story extends Journey {
     this.stage++; const s = this.now, to = Story.goal(this.town, s.to); this.work = { name: to.name, ...(({ x, z }) => ({ x, z }))(this.town.grounds.has(s.to) ? to : this.town.kerb(to.x, to.z)) }; this.deadline = s.by * HOUR; this.steps.splice(0, this.steps.length, ...planTrip(this.town, this, this.work).steps); this.step = 0; this.mode = "walk"; this.replan = 0; this.ticket = false;
   }
   protected finish(onTime: boolean) {
-    super.finish(onTime); this.late = false; if (this.battle) { const { brawl: b, phase } = this.battle; this.late = phase !== "won"; this.stars = this.late ? 0 : 1 + (b.downs ? 0 : 1) + (b.gate ? (b.gate.least >= 50 ? 1 : 0) : b.downs < 2 ? 1 : 0); return; } if (this.matter?.phase === "caught") { this.late = true; this.stars = 0; return; } const s = this.tale.id, third = s === "college" ? this.right >= 4 : s === "office" ? this.money >= 120 : s === "ganpati" ? (this.festival?.claps ?? 0) >= GOOD : s === "matter" ? this.matter?.downs === 0 : s === "dogs" ? this.missedBall === 0 : this.bumps === 0; this.stars = 1 + (this.lateOnce ? 0 : 1) + (third ? 1 : 0);
+    super.finish(onTime); this.late = false; if (this.battle) { const { brawl: b, phase } = this.battle; this.late = phase !== "won"; this.stars = this.late ? 0 : 1 + (b.downs ? 0 : 1) + (b.gate ? (b.gate.least >= 50 ? 1 : 0) : b.downs < 2 ? 1 : 0); return; } if (this.matter?.phase === "caught") { this.late = true; this.stars = 0; return; } const s = this.tale.id, third = s === "college" ? this.right >= 4 : s === "flowers" || s === "dhol" ? !this.lateOnce && this.energy > 20 : s === "office" ? this.money >= 120 : s === "ganpati" ? (this.festival?.claps ?? 0) >= GOOD : s === "matter" ? this.matter?.downs === 0 : s === "dogs" ? this.missedBall === 0 : this.bumps === 0; this.stars = 1 + (this.lateOnce ? 0 : 1) + (third ? 1 : 0);
   }
   get inTime() { return !this.lateOnce; }
 
@@ -180,7 +182,7 @@ export class Story extends Journey {
 
   /** The scooty: forward and back for speed, left and right to steer. */
   private drive2(dt: number, input: Input) {
-    const road = this.town.onRoad(this.x, this.z), top = (input.run ? FAST : TOP) * (road ? 1 : 0.35), want = input.y > 0.1 ? top * Math.min(1, input.y) : input.y < -0.1 ? -0.15 : 0; this.speed += (want - this.speed) * Math.min(1, dt * (want < this.speed ? 3.2 : 1.1));
+    const road = this.town.onRoad(this.x, this.z), top = (input.run ? FAST : TOP) * (road ? 1 : 0.35) * (this.wet() ? 0.6 : 1), want = input.y > 0.1 ? top * Math.min(1, input.y) : input.y < -0.1 ? -0.15 : 0; this.speed += (want - this.speed) * Math.min(1, dt * (want < this.speed ? 3.2 : 1.1));
     this.heading += input.x * dt * 2.3 * Math.max(this.scrape > 0 ? 0.8 : 0, Math.min(1, Math.abs(this.speed) * 4)) * (this.speed < 0 ? -1 : 1); this.scrape -= dt; this.yaw += turn(this.heading - this.yaw) * Math.min(1, dt * 4);
     const step = this.speed * dt, to = { x: this.x + Math.cos(this.heading) * step, z: this.z + Math.sin(this.heading) * step }, p = this.town.slide(this, to, 0.03); this.hit = Math.max(0, this.hit - dt); const back = this.scooters[0].on[1];
     if (Math.hypot(p.x - to.x, p.z - to.z) > 0.004) { if (Math.abs(this.speed) > 0.45) this.bump(); this.scrape = 0.6; const mx = p.x - this.x, mz = p.z - this.z, along = Math.hypot(mx, mz) / (Math.abs(step) || 1); if (along > 0.35 && step > 0) { this.heading += turn(Math.atan2(mz, mx) - this.heading) * Math.min(1, dt * 8); this.speed *= 1 - Math.min(1, dt * 3); } else this.speed *= 0.4; }

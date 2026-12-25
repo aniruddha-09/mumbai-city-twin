@@ -69,6 +69,8 @@ export function play(day: DayKind, lazy = false, home = HOME, work = WORK, tale?
 /** Lives one of the days in src/data/my-life.ts. */
 export const live = (id: string, sleepy = false) => play("normal", false, HOME, WORK, TALES.find((t) => t.id === id), sleepy) as Story;
 
+/** Plays any day. */
+export const day = (t: Tale, sleepy = false) => play(t.sky ?? "normal", false, HOME, WORK, t, sleepy) as Story;
 /** Gets Krish out. */
 export const rescueFrom = (area: string, gang: string, sleepy = false) => play("normal", false, HOME, WORK, rescueTale(area, gang), sleepy) as Story;
 /** Fights for an area of the gang war. */

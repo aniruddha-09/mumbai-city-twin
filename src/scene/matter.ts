@@ -4,6 +4,8 @@ import type { Brawl } from "../game/brawl";
 import { onGround } from "../game/brawl";
 import { Battle, POLE, Revenge } from "../game/battle";
 import type { Matter } from "../game/matter";
+import { Visarjan } from "../game/visarjan";
+import { BeachView } from "./beach";
 import { build, wheels, type Part } from "./models";
 import { board, CAR, twoSided } from "./street";
 
@@ -53,11 +55,12 @@ const cart = (colours: string[], big: number): Part[] => [{ size: [0.07, 0.006, 
 /** A fight for an area: the ground with its flag, or the road in front of Siddhivinayak with water balloons from the terrace. */
 export class BattleView {
   readonly group = new THREE.Group(); private readonly fight: BrawlView; private readonly flags: THREE.Group[] = []; private readonly balloons: THREE.InstancedMesh; private readonly rings: THREE.InstancedMesh; private readonly aim = new THREE.Group(); private readonly o = new THREE.Object3D();
+  private readonly beach: BeachView | null = null;
   constructor(private readonly battle: Battle) {
-    const { ground: g, brawl: b, gang } = battle, home = battle instanceof Revenge; this.fight = new BrawlView(b, home ? b.place.middle : onGround(g, -0.12, 0)); this.group.add(this.fight.group);
+    const { ground: g, brawl: b, gang } = battle, home = battle instanceof Revenge, beach = battle instanceof Visarjan; if (beach) { this.beach = new BeachView(battle); this.group.add(this.beach.group); } this.fight = new BrawlView(b, home ? b.place.middle : onGround(g, -0.12, 0)); this.group.add(this.fight.group);
     const lit = () => new THREE.MeshLambertMaterial({ vertexColors: true }), put = (parts: Part[], at: { x: number; z: number }, turn = 0, size = 1) => { const m = new THREE.Mesh(build(parts), lit()); m.castShadow = true; m.position.set(at.x, 0, at.z); m.rotation.y = turn; m.scale.setScalar(size); this.group.add(m); return m; };
     if (b.place.cart) put(cart(b.rules.ammo.colours, Math.min(1.3, b.rules.ammo.size)), b.place.cart, -g.out + 0.5, 1.15);
-    if (!home) {
+    if (!home && !beach) {
       const land = new THREE.Mesh(new THREE.CylinderGeometry(g.r, g.r, 0.004, 48).translate(0, 0.002, 0), new THREE.MeshLambertMaterial({ color: "#a99a80" })); land.receiveShadow = true; land.position.set(g.x, 0, g.z); this.group.add(land);
       // A wall around the back in the colour of whoever holds the ground, tyres, crates and floodlights.
       const wall: Part[] = []; for (let i = 0; i < 19; i++) { const a = -1.95 + i * 0.2166, x = Math.cos(a) * (g.r + 0.01), z = Math.sin(a) * (g.r + 0.01); wall.push({ size: [0.012, 0.075, 0.142], at: [x, 0.0375, z], turn: -a, colour: i % 3 === 1 ? gang.colour : "#d8cdb8" }, { size: [0.018, 0.006, 0.146], at: [x, 0.078, z], turn: -a, colour: "#8a4a35" }); }
@@ -70,7 +73,7 @@ export class BattleView {
     const mark = (r0: number, r1: number) => { const m = new THREE.Mesh(new THREE.RingGeometry(r0, r1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#ffd23c", transparent: true, opacity: 0.95, depthTest: false })); m.renderOrder = 20; this.aim.add(m); }; mark(0.078, 0.087); mark(0, 0.009); this.aim.visible = false; this.group.add(this.aim);
   }
   update(t: number) {
-    const { battle: b, o } = this; this.fight.update(t);
+    const { battle: b, o } = this; this.fight.update(t); this.beach?.update(t);
     this.flags.forEach((f, i) => { const k = i ? Math.max(0, b.flag * 2 - 1) : 1 - Math.min(1, b.flag * 2); f.visible = k > 0.02; f.position.y = 0.05 + k * 0.265; f.children[0].rotation.y = Math.sin(t * 3) * 0.16; });
     if (!(b instanceof Revenge)) return; this.aim.visible = b.phase === "roof"; this.aim.position.set(b.aim.x, 0.007, b.aim.z); this.balloons.count = Math.min(DROPS, b.balloons.length); b.balloons.slice(0, DROPS).forEach((q, i) => { o.position.set(q.x, q.y, q.z); o.rotation.set(t * 4, 0, t * 5); o.scale.set(1, 1.25, 1); o.updateMatrix(); this.balloons.setMatrixAt(i, o.matrix); }); this.balloons.instanceMatrix.needsUpdate = true;
     this.rings.count = b.splashes.length; b.splashes.forEach((s, i) => { o.position.set(s.x, 0.0058 + i * 0.00003, s.z); o.rotation.set(0, 0, 0); const k = s.age < 1.4 ? 0.02 + Math.min(1, s.age * 5) * 0.075 * (1 - Math.max(0, s.age - 0.9) * 2) : 0; o.scale.set(Math.max(0, k), 1, Math.max(0, k)); o.updateMatrix(); this.rings.setMatrixAt(i, o.matrix); }); this.rings.instanceMatrix.needsUpdate = true;

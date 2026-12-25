@@ -13,7 +13,7 @@ const M = HALL.mid, FLOOR = 0.076;
 const slab = (v0: number, v1: number, u0: number, u1: number, y0: number, y1: number, colour: string): Part => ({ size: [v1 - v0, y1 - y0, u1 - u0], at: [(v0 + v1) / 2, (y0 + y1) / 2, (u0 + u1) / 2], colour });
 
 /** Ganesh on his throne. x is to the side and z looks at the people. */
-function murti(): Part[] {
+export function murti(): Part[] {
   const skin = "#f0b07c", gold = "#f0b323", silk = "#e8541e", red = "#c4181f", k = 0.1, p = (size: [number, number, number], at: [number, number, number], colour: string, shape?: Part["shape"], taper?: [number, number]): Part => ({ size: [size[0] * k, size[1] * k, size[2] * k], at: [at[0] * k, at[1] * k, at[2] * k], colour, shape, taper });
   return [
     p([1.15, 0.16, 0.7], [0, 0.08, 0], red), p([1, 0.1, 0.6], [0, 0.2, 0], gold), p([0.72, 0.86, 0.08], [0, 0.72, -0.24], red, undefined, [0.75, 1]), p([0.8, 0.92, 0.04], [0, 0.72, -0.28], gold, undefined, [0.75, 1]), p([0.44, 0.44, 0.05], [0, 1.18, -0.26], gold, "ball"),
