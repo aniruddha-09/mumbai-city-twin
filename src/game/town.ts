@@ -2,6 +2,7 @@ import { STREET } from "../data/home";
 import { PLACES } from "../data/my-life";
 import { Bridges } from "./bridges";
 import { SIZE } from "./campus";
+import { House } from "./house";
 import { HALL, Society } from "./society";
 import { Track, type City } from "../sim/city";
 import { place } from "../sim/scenarios";
@@ -25,8 +26,8 @@ const LANE = 0.13, GROUND = 0.62;
 /** Everything about the city that a person on foot runs into: roads to follow, walls, platforms. */
 export class Town {
   readonly tracks: (Track | null)[]; readonly stops: Stop[] = [];
-  readonly lanes: Lane[] = []; /** Open pieces of ground next to a road, by the key of their place. Nothing is built on them. */ readonly grounds = new Map<string, Ground>(); /** The road in BEST Nagar. */ readonly society: Society | null = null;
-  readonly bridges: Bridges; private readonly high = new Set<number>(); private readonly roadsAt = new Map<number, number[]>(); private readonly wallsAt = new Map<number, number[]>(); /** Roads that meet at a junction: the far end, and the road. */ readonly out: [number, number][][];
+  readonly lanes: Lane[] = []; /** Open pieces of ground next to a road, by the key of their place. Nothing is built on them. */ readonly grounds = new Map<string, Ground>(); /** The road in BEST Nagar. */ readonly society: Society | null = null; /** The player's bungalow across the road from it. */ readonly villa: House | null = null;
+  readonly bridges: Bridges; /** Roads that go over on a bridge. */ readonly high = new Set<number>(); private readonly roadsAt = new Map<number, number[]>(); private readonly wallsAt = new Map<number, number[]>(); /** Roads that meet at a junction: the far end, and the road. */ readonly out: [number, number][][];
 
   /** blocks: x, z, width, depth, height, angle, kind for every building. solid lists the ones that are really drawn. */
   constructor(readonly city: City, private readonly blocks: Int32Array, solid?: number[]) {
@@ -54,6 +55,8 @@ export class Town {
     const [px, pz] = place(STREET.lon, STREET.lat), road = this.nearestRoad(px, pz); if (road.d < 3) {
       const [a, b] = city.roads[road.road], home = place(PLACES.goregaon.lon, PLACES.goregaon.lat), far = (i: number) => Math.hypot(n[i * 2] - home[0], n[i * 2 + 1] - home[1]), [i, j] = far(a) > far(b) ? [a, b] : [b, a], from = { x: n[i * 2], z: n[i * 2 + 1] }, dx = n[j * 2] - from.x, dz = n[j * 2 + 1] - from.z;
       const s = this.society = new Society(from, Math.atan2(dz, dx), dx * (pz - from.z) - dz * (px - from.x) > 0 ? 1 : -1); this.grounds.set("goregaon", { ...s.at(HALL.mid, 0.72), r: 0.42, gate: s.at(HALL.mid, this.half(road.road) + 0.05), out: s.out, own: true });
+      // The bungalow stands on the far side of the next road.
+      const spot = s.at(1.25, -0.6), k = this.nearestRoad(spot.x, spot.z), [p, q] = city.roads[k.road], way = Math.atan2(n[q * 2 + 1] - n[p * 2 + 1], n[q * 2] - n[p * 2]), right = (spot.z - k.z) * Math.cos(way) - (spot.x - k.x) * Math.sin(way) > 0; this.villa = new House({ x: k.x, z: k.z }, right ? way : way + Math.PI);
     }
     for (const [k, p] of Object.entries(PLACES)) if (p.ground && p.ground !== "hall") { const [x, z] = place(p.lon, p.lat); if (this.nearestRoad(x, z).road >= 0) this.grounds.set(k, p.ground === "beach" ? { x, z, r: GROUND, gate: { x: x + GROUND + 0.1, z }, out: Math.PI } : this.ground(x, z, p.ground === "college" ? SIZE : GROUND)); }
     const wall = (i: number) => { const o = i * 7, x = blocks[o] / 100, z = blocks[o + 1] / 100; if (this.onLane(x, z, Math.max(blocks[o + 2], blocks[o + 3]) / 200)) return; const r = Math.hypot(blocks[o + 2], blocks[o + 3]) / 200 + 0.05; for (let a = cell(x - r, 2); a <= cell(x + r, 2); a++) for (let b = cell(z - r, 2); b <= cell(z + r, 2); b++) put(this.wallsAt, key(a, b), i); };
@@ -64,7 +67,7 @@ export class Town {
   build(solid: number[]) { solid.forEach(this.wall); }
 
   /** Whether something of this size would stand in the way of a station lane or its bridge. */
-  onLane(x: number, z: number, r: number) { if (this.society?.covers(x, z, r)) return true; for (const g of this.grounds.values()) if (Math.hypot(x - g.x, z - g.z) < r + g.r) return true; for (const l of this.lanes) if (toLine(x, z, l.x0, l.z0, l.x1, l.z1).d < r + LANE || Math.hypot(x - l.x1, z - l.z1) < r + 0.4) return true; return this.stops.some((s) => { const k = r + 0.12; if (Math.abs(x - s.x) > 2.5 || Math.abs(z - s.z) > 2.5) return false; const [a, b] = this.across(s, x, z); return Math.abs(a) < PLATFORM.long + 0.3 + k && Math.abs(b) < BRIDGE.foot + 0.1 + k; }); }
+  onLane(x: number, z: number, r: number) { if (this.society?.covers(x, z, r) || this.villa?.covers(x, z, r)) return true; for (const g of this.grounds.values()) if (Math.hypot(x - g.x, z - g.z) < r + g.r) return true; for (const l of this.lanes) if (toLine(x, z, l.x0, l.z0, l.x1, l.z1).d < r + LANE || Math.hypot(x - l.x1, z - l.z1) < r + 0.4) return true; return this.stops.some((s) => { const k = r + 0.12; if (Math.abs(x - s.x) > 2.5 || Math.abs(z - s.z) > 2.5) return false; const [a, b] = this.across(s, x, z); return Math.abs(a) < PLATFORM.long + 0.3 + k && Math.abs(b) < BRIDGE.foot + 0.1 + k; }); }
   /** Position measured along the track at a stop, and across it. Platform 0 is on the positive side. */
   across(s: Stop, x: number, z: number): [number, number] { const dx = x - s.x, dz = z - s.z, c = Math.cos(s.angle), k = Math.sin(s.angle); return [dx * c + dz * k, dx * k - dz * c]; }
   spot(s: Stop, along: number, side: number): Point { const c = Math.cos(s.angle), k = Math.sin(s.angle); return { x: s.x + c * along + k * side, z: s.z + k * along - c * side }; }
@@ -122,9 +125,9 @@ export class Town {
     const p = { ...to }; if (!this.clear(p, r) || !this.clear(p, r) || !this.clear(p, r)) return p;
     return this.clear({ ...from }, r * 0.5) ? p : from;
   }
-  /** Moves a point out of any building it is inside. */
-  clear(p: Point, r: number) {
-    let hit = false; const s = this.society;
+  /** Moves a point out of any building it is inside. The camera looks over low walls. */
+  clear(p: Point, r: number, low = true) {
+    let hit = false; const s = this.society, h = this.villa; if (h && Math.abs(p.x - h.from.x) < 3 && Math.abs(p.z - h.from.z) < 3) for (const o of h.blocks) if ((low || !o.low) && push(p, o.x, o.z, o.w / 2 + r, o.d / 2 + r, o.angle)) hit = true;
     if (s && Math.abs(p.x - s.from.x) < 5 && Math.abs(p.z - s.from.z) < 5) for (const o of s.blocks) if (push(p, o.x, o.z, o.w / 2 + r, o.d / 2 + r, o.angle)) hit = true;
     for (const i of this.wallsAt.get(key(cell(p.x, 2), cell(p.z, 2))) ?? []) {
       const o = i * 7, b = this.blocks; if (push(p, b[o] / 100, b[o + 1] / 100, b[o + 2] / 200 + r, b[o + 3] / 200 + r, b[o + 5] / 1000)) hit = true;
@@ -201,7 +204,7 @@ function push(p: Point, x: number, z: number, w: number, d: number, angle: numbe
 }
 export const together = (a: Stop, b: Stop) => a.hub === b.hub && Math.hypot(a.x - b.x, a.z - b.z) < 0.15;
 const size = (l: Lane) => Math.hypot(l.x0 - l.x1, l.z0 - l.z1);
-function toLine(x: number, z: number, x0: number, z0: number, x1: number, z1: number) { const dx = x1 - x0, dz = z1 - z0, t = Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz || 1))); return { t, d: Math.hypot(x - x0 - dx * t, z - z0 - dz * t) }; }
+export function toLine(x: number, z: number, x0: number, z0: number, x1: number, z1: number) { const dx = x1 - x0, dz = z1 - z0, t = Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz || 1))); return { t, d: Math.hypot(x - x0 - dx * t, z - z0 - dz * t) }; }
 const cell = (v: number, size: number) => Math.floor(v / size), key = (a: number, b: number) => (a + 5000) * 10000 + b + 5000;
 
 export type Step = { kind: "train"; line: number; side: number; from: Stop; to: Stop } | { kind: "walk"; to: Spot };
