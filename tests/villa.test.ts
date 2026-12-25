@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { TOUR } from "../src/data/bungalow";
 import { GARAGE, type Kind } from "../src/data/garage";
 import { TALES } from "../src/data/my-life";
 import { MEMES } from "../src/data/memes";
@@ -12,11 +13,11 @@ const v = town.villa!, lines = city.lines.map((_, i) => i), view: View = { time:
 const still = { x: 0, y: 0, run: false, look: 0 };
 /** Follows the dots on foot or at the wheel. */
 function follow(j: Journey, until: () => boolean, seconds: number, dt = 0.05, run = false) {
-  let slow = 0, back = 0;
+  let slow = 0, back = 0, side = 1;
   for (let t = 0; t < seconds; t += dt) {
-    if (until()) return t; const p = j.path, near = j.mode === "drive" || j.mode === "scooty" ? 0.2 : 0.02; let i = 2; while (i < p.length - 2 && Math.hypot(p[i] - j.x, p[i + 1] - j.z) < near) i += 2; if (p.length < 4) { j.update(dt, still, view); continue; } const to = Math.atan2(p[i + 1] - j.z, p[i] - j.x);
+    if (until()) return t; if (j.mode === "drive" && j.pace < 0.12) j.press("road", view); const p = j.path, near = j.mode === "drive" || j.mode === "scooty" ? 0.2 : 0.02; let i = 2; while (i < p.length - 2 && Math.hypot(p[i] - j.x, p[i + 1] - j.z) < near) i += 2; if (p.length < 4) { j.update(dt, still, view); continue; } const to = Math.atan2(p[i + 1] - j.z, p[i] - j.x);
     // Goes back a little when it is stuck, as anybody would.
-    slow = j.mode === "drive" && j.pace < 0.12 ? slow + dt : 0; if (slow > 1.5) { slow = 0; back = 1; } if ((back -= dt) > 0) { j.update(dt, { ...still, y: -1 }, view); continue; }
+    slow = j.mode === "drive" && j.pace < 0.12 ? slow + dt : 0; if (slow > 1.5) { slow = 0; back = 1.4; side = -side; } if ((back -= dt) > 0) { j.update(dt, { ...still, y: -1, x: side * 0.8 }, view); continue; }
     if (j.mode === "drive" || j.mode === "scooty") { const off = turn(to - j.heading), left = Math.hypot(p[i] - j.x, p[i + 1] - j.z), bend = i < p.length - 2 ? Math.abs(turn(Math.atan2(p[i + 3] - p[i + 1], p[i + 2] - p[i]) - to)) : 0; j.update(dt, { x: Math.max(-1, Math.min(1, off * 2)), y: Math.abs(off) > 0.6 || (bend > 0.6 && left < 1) || j.far() < 0.8 ? 0.35 : 1, run: false, look: 0 }, view); }
     else { const off = turn(to - j.yaw); j.update(dt, { x: Math.sin(off), y: Math.cos(off), run, look: 0 }, view); }
   } return Infinity;
@@ -43,9 +44,9 @@ test("the dogs come and greet every time one comes home, and the guards salute",
 test.each(GARAGE.map((k) => [k]))("the whole day at the bungalow with the %s", { timeout: 60000 }, (kind: Kind) => {
   const j = new Roam(town, lines), clear = () => { const s = town.nearestRoad(j.x, j.z); return s.d < 3; }; expect(follow(j, () => j.stage === "ask", 60)).toBeLessThan(60); expect(follow(j, () => j.options(view)[0]?.id === "mummy", 60)).toBeLessThan(60); expect(j.press("mummy", view)).toBe(true); expect(j.stage).toBe("stall");
   const mount = () => { const g = j.garage.find((x) => x.kind === kind)!; j.x = g.x + Math.cos(g.heading) * 0.11; j.z = g.z + Math.sin(g.heading) * 0.11; expect(j.options(view)[0]?.id).toBe("mount"); expect(j.press("mount", view)).toBe(true); expect(j.mode).toBe("drive"); };
-  mount(); expect(follow(j, () => j.mode === "walk", 200)).toBeLessThan(200); expect(follow(j, () => j.options(view)[0]?.id === "jalebi", 30)).toBeLessThan(30); expect(j.press("jalebi", view)).toBe(true); expect(j.money).toBe(440);
+  mount(); expect(follow(j, () => j.mode === "walk", 200)).toBeLessThan(200); expect(follow(j, () => j.options(view)[0]?.id === "jalebi", 30)).toBeLessThan(30); expect(j.press("jalebi", view)).toBe(true); expect(j.money).toBe(4940);
   mount(); expect(follow(j, () => j.mode === "walk" || (v.onPlot(j) && j.far() < 0.6), 200)).toBeLessThan(200); if (j.mode === "drive") { for (let i = 0; i < 40; i++) j.update(0.05, { ...still, y: -0.05 }, view); expect(j.press("park", view)).toBe(true); }
-  expect(follow(j, () => j.options(view)[0]?.id === "mummy", 60)).toBeLessThan(60); expect(j.press("mummy", view)).toBe(true); expect(j.stage).toBe("tour"); expect(j.money).toBe(940); mount(); expect(follow(j, () => j.mode === "over", 900)).toBeLessThan(900); expect(j.late).toBe(false); expect(j.seenPlaces).toBe(5); expect(clear()).toBe(true); console.log(kind, "bumps", j.bumps, "stars", j.stars);
+  expect(follow(j, () => j.options(view)[0]?.id === "mummy", 60)).toBeLessThan(60); expect(j.press("mummy", view)).toBe(true); expect(j.stage).toBe("free"); expect(j.money).toBe(5440); mount(); for (const t of [...TOUR.map((p) => p.name), "gym"]) { j.goTo(t); expect(follow(j, () => j.visited.has(t), 400), t).toBeLessThan(400); if (t !== "gym") mount(); } expect(clear()).toBe(true);
 });
 test("a vehicle can be brought to any mission, and takes the place of the scooty", () => {
   const j = new Journey(town, lines, HOME, WORK, "normal"); j.bring("suv"); j.update(0.05, still, view); expect(j.options(view)[0]?.id).toBe("mount"); j.press("mount", view); expect(follow(j, () => j.mode === "over", 500)).toBeLessThan(500); expect(j.late).toBe(false);
