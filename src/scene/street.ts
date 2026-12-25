@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { MARATHI } from "../data/station-names";
 import type { Journey, Stand } from "../game/journey";
+import { outOfRound, SIZES, type Box } from "../game/solid";
 import { BRIDGE, PLATFORM, type Stop, type Town } from "../game/town";
 import { build, MODELS, type Part } from "./models";
 
@@ -33,7 +34,7 @@ class Many {
   done() { this.mesh.count = this.n; this.mesh.instanceMatrix.needsUpdate = true; if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true; }
 }
 /** A vehicle driving around the block. from is the end of the road it came from. */
-type Rider = { road: number; from: number; at: number; pace: number; kind: 0 | 1 | 2 | 3; x: number; z: number; angle: number; speed: number };
+type Rider = Box & { road: number; from: number; at: number; pace: number; kind: 0 | 1 | 2 | 3; x: number; z: number; angle: number; speed: number };
 type Walker = { ax: number; az: number; dx: number; dz: number; long: number; at: number; way: number; pace: number; shirt: number; angle: number };
 
 const shop = () => build([
@@ -121,6 +122,7 @@ export class Street {
   /** Lays out everything within reach. */
   private layout(x: number, z: number) {
     this.cx = x; this.cz = z; const { town } = this, n = town.city.roadNodes; for (const m of [this.paths, this.lanes, this.shops, this.awnings, this.lamps, this.trees, this.bed, this.sleepers, this.rails]) m.clear(); this.walkers.length = 0; const things = this.game.things = [] as Journey["things"];
+    const boxes: Box[] = this.game.solids = [];
     const free = (px: number, pz: number) => !town.onRoad(px, pz) && !town.onLane(px, pz, 0.05), stands = this.game.stands.filter((s) => Math.hypot(s.x - x, s.z - z) < REACH + 2), sides: Omit<Walker, "at" | "way" | "pace" | "shirt">[] = [], o = new THREE.Object3D(); let signs = 0;
     for (const r of town.roadsNear(x, z, REACH)) {
       const [a, b] = town.city.roads[r], ax = n[a * 2], az = n[a * 2 + 1], dx = n[b * 2] - ax, dz = n[b * 2 + 1] - az, long = Math.hypot(dx, dz); if (long < 0.3) continue; const ux = dx / long, uz = dz / long, turn = Math.atan2(uz, ux), w = town.half(r);
@@ -136,6 +138,10 @@ export class Street {
           if (i % 5 === 2) { const [lx, lz] = at(d, 0.01), gate = town.grounds.get("goregaon")?.gate; if (!gate || Math.hypot(gate.x - lx, gate.z - lz) > 0.42) this.lamps.add(lx, 0, lz, turn + (s > 0 ? 0 : Math.PI)); }
         }
       }
+    }
+    for (const t of stands) {
+      const road = town.nearestRoad(t.x, t.z), into = Math.atan2(road.z - t.z, road.x - t.x), put = (x: number, z: number, long: number, wide: number) => boxes.push({ x: t.x + Math.sin(into) * x + Math.cos(into) * z, z: t.z - Math.cos(into) * x + Math.sin(into) * z, long, wide, angle: into + Math.PI / 2 }); // the same places as in standModel
+      if (t.kind === "auto") for (const x of [-0.12, 0.02, 0.16]) put(x, 0.085, ...SIZES[t.z > 66 ? 1 : 0]); else if (t.kind === "bus") put(0, -0.06, 0.1, 0.012); else { put(0, -0.05, 0.047, 0.024); put(0, -0.09, 0.012, 0.012); }
     }
     for (const l of town.lanes) { const mx = (l.x0 + l.x1) / 2, mz = (l.z0 + l.z1) / 2, long = Math.hypot(l.x1 - l.x0, l.z1 - l.z0); if (Math.hypot(mx - x, mz - z) < REACH + long / 2) this.lanes.add(mx, 0, mz, Math.atan2(l.z1 - l.z0, l.x1 - l.x0), long); }
     this.signs.count = signs; this.signs.instanceMatrix.needsUpdate = true; this.cells.needsUpdate = true;
@@ -154,7 +160,7 @@ export class Street {
   /** Traffic. It keeps left, slows down where the simulation has a jam, and brakes for people. */
   private traffic(dt: number, flow: Float32Array | null, blocks: { x: number; z: number }[]) {
     const { town, game } = this, n = town.city.roadNodes, want = this.people.mesh.instanceMatrix.count > 100 ? 46 : 28; for (const f of this.fleet) f.clear(); const cabs: { x: number; z: number }[] = [];
-    if (this.riders.length < want) { const roads = town.roadsNear(game.x, game.z, 5).filter((r) => { const [a] = town.city.roads[r]; return Math.hypot(n[a * 2] - game.x, n[a * 2 + 1] - game.z) < 9; }); if (roads.length) { const k = this.turnNo++, road = roads[Math.floor(hash(k, 1) * roads.length)], [a, b] = town.city.roads[road], long = Math.hypot(n[a * 2] - n[b * 2], n[a * 2 + 1] - n[b * 2 + 1]), h = hash(k, 2); this.riders.push({ road, from: hash(k, 3) < 0.5 ? a : b, at: hash(k, 4) * long, pace: 0.5 + hash(k, 5) * 0.4, kind: h < 0.42 ? 0 : h < 0.86 ? 2 : 3, x: 0, z: 0, angle: NaN, speed: 0 }); } }
+    if (this.riders.length < want) { const roads = town.roadsNear(game.x, game.z, 5).filter((r) => { const [a] = town.city.roads[r]; return Math.hypot(n[a * 2] - game.x, n[a * 2 + 1] - game.z) < 9; }); if (roads.length) { const k = this.turnNo++, road = roads[Math.floor(hash(k, 1) * roads.length)], [a, b] = town.city.roads[road], long = Math.hypot(n[a * 2] - n[b * 2], n[a * 2 + 1] - n[b * 2 + 1]), h = hash(k, 2); this.riders.push({ road, from: hash(k, 3) < 0.5 ? a : b, at: hash(k, 4) * long, pace: 0.5 + hash(k, 5) * 0.4, kind: h < 0.42 ? 0 : h < 0.86 ? 2 : 3, x: 0, z: 0, angle: NaN, speed: 0, long: SIZES[h < 0.42 ? 0 : h < 0.86 ? 2 : 3][0], wide: SIZES[h < 0.42 ? 0 : h < 0.86 ? 2 : 3][1] }); } }
     for (let i = this.riders.length - 1; i >= 0; i--) {
       const v = this.riders[i], [a, b] = town.city.roads[v.road], to = v.from === a ? b : a, ax = n[v.from * 2], az = n[v.from * 2 + 1], dx = n[to * 2] - ax, dz = n[to * 2 + 1] - az, long = Math.hypot(dx, dz) || 1, ux = dx / long, uz = dz / long, lane = 0.035 + (i % town.city.roads[v.road][3]) * 0.05;
       const x = ax + ux * v.at + uz * lane, z = az + uz * v.at - ux * lane, ahead = (p: { x: number; z: number }, far: number, wide: number) => { const ex = p.x - x, ez = p.z - z, f = ex * ux + ez * uz; return f > 0 && f < far && Math.abs(ex * uz - ez * ux) < wide; };
@@ -175,13 +181,13 @@ export class Street {
     const shut = game.closed; this.traffic(dt, flow, shut ? [...blocks, shut] : blocks); this.people.clear();
     for (const [i, w] of this.walkers.entries()) {
       w.at += w.way * w.pace * dt; if (w.at < 0 || w.at > w.long) { w.way *= -1; w.at = Math.max(0, Math.min(w.long, w.at)); }
-      const side = (hash(i, 9) - 0.5) * 0.05, x = w.ax + w.dx * w.at - w.dz * side, z = w.az + w.dz * w.at + w.dx * side, step = t * w.pace * 90 + i; if (Math.hypot(x - game.x, z - game.z) < 0.03 && game.mode === "walk") continue; if (shut && Math.hypot(x - shut.x, z - shut.z) < shut.r) continue;
-      this.people.add(x, 0.007 + Math.abs(Math.sin(step)) * 0.0016, z, w.way > 0 ? w.angle : w.angle + Math.PI, PERSON * (0.9 + hash(i, 5) * 0.18), undefined, undefined, SHIRTS[w.shirt], Math.sin(step) * 0.05);
+      const side = (hash(i, 9) - 0.5) * 0.05, x = w.ax + w.dx * w.at - w.dz * side, z = w.az + w.dz * w.at + w.dx * side, step = t * w.pace * 90 + i, p = { x, z }; if (game.mode === "walk") outOfRound(p, game, 0.04); /* steps aside */ if (shut && Math.hypot(x - shut.x, z - shut.z) < shut.r) continue;
+      this.people.add(p.x, 0.007 + Math.abs(Math.sin(step)) * 0.0016, p.z, w.way > 0 ? w.angle : w.angle + Math.PI, PERSON * (0.9 + hash(i, 5) * 0.18), undefined, undefined, SHIRTS[w.shirt], Math.sin(step) * 0.05);
     }
     this.people.done(); this.waiting.clear();
     for (const s of this.near) {
       const all = this.town.city.stations.findIndex((x) => x.name === s.hub), here = Math.min(90, 14 + (queues[all] ?? 0));
-      for (let i = 0; i < here; i++) { const side = i % 2, a = (hash(i, all) - 0.5) * 2.2, off = PLATFORM.off - 0.045 + hash(i, all + 7) * 0.08, p = this.town.spot(s, a, off * (side ? -1 : 1)); if (Math.hypot(p.x - game.x, p.z - game.z) < 0.035) continue; this.waiting.add(p.x, PLATFORM.height, p.z, s.angle + (side ? -1 : 1) * Math.PI / 2 + (hash(i, 4) - 0.5), PERSON * (0.92 + hash(i, 6) * 0.14), undefined, undefined, SHIRTS[(i * 3) % SHIRTS.length]); }
+      for (let i = 0; i < here; i++) { const side = i % 2, a = (hash(i, all) - 0.5) * 2.2, off = PLATFORM.off - 0.045 + hash(i, all + 7) * 0.08, p = this.town.spot(s, a, off * (side ? -1 : 1)); outOfRound(p, game, 0.038); this.waiting.add(p.x, PLATFORM.height, p.z, s.angle + (side ? -1 : 1) * Math.PI / 2 + (hash(i, 4) - 0.5), PERSON * (0.92 + hash(i, 6) * 0.14), undefined, undefined, SHIRTS[(i * 3) % SHIRTS.length]); }
     }
     this.waiting.done();
     // Yellow dots lead the way.
