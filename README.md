@@ -2,7 +2,9 @@
 
 **Live: [mumbai-city-twin.vercel.app](https://mumbai-city-twin.vercel.app)**
 
-A live 3D Mumbai where 30,000 simulated people commute. Shut a station or flood a road, and watch the crowd find another way and see which areas get stuck.
+A game in a live 3D Mumbai where 30,000 simulated people commute. Live ten days up to visarjan, fight a gang war, find a missing friend on the cameras, or just get to work on time. Or leave the games and break the city itself: shut a station, flood a road, and see which areas get stuck.
+
+![The first screen, with Goregaon in the evening behind the menu](docs/title.jpg)
 
 ![Eight flooded places in the morning rush. Violet vehicles changed route and red ones are stuck.](docs/cloudburst.jpg)
 
@@ -22,7 +24,7 @@ The rules are in [`src/game/saga.ts`](src/game/saga.ts) without any drawing. The
 
 ## The game: reach work on time
 
-Press **Play the game** and you are one person on the street. It is 8:30 am, you have ₹200 and an office to reach.
+Pick **Reach work on time** and you are one person on the street. It is 8:30 am, you have ₹200 and an office to reach.
 
 ![Inside a packed Virar local](docs/game.jpg)
 
@@ -35,7 +37,7 @@ Walk with the arrow keys or WASD, or with the stick on a phone. The view can be 
 
 ### My life
 
-The game opens on seven days from my own life:
+**One day of my life** has seven days to pick from:
 
 ![Cutting chai on the Malad back road with Krish, Anand and Vedant](docs/chai.jpg)
 
