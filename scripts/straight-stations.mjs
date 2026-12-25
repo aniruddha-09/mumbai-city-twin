@@ -14,9 +14,11 @@ for (const l of locals) for (const s of l.stops) if (s.hub === "Sandhurst Road")
 // One straight line for every station. Lines that stop next to each other share it.
 const boxes = []; for (const l of locals) for (const s of l.stops) {
   const w = ways.get(l), a = w.point(s.at - LONG), b = w.point(s.at + LONG), angle = Math.atan2(b[1] - a[1], b[0] - a[0]), mid = [0, 0]; let n = 0; for (let k = -LONG; k <= LONG; k += 0.1) { const p = w.point(s.at + k); mid[0] += p[0]; mid[1] += p[1]; n++; } mid[0] /= n; mid[1] /= n;
-  const same = boxes.find((q) => q.hub === s.hub && Math.hypot(q.x - mid[0], q.z - mid[1]) < 1 && Math.abs(Math.sin(q.angle - angle)) < 0.8); if (same) { same.stops.push([l, s]); continue; }
+  const same = boxes.find((q) => Math.hypot(q.x - mid[0], q.z - mid[1]) < 1 && q.hub === s.hub && Math.abs(Math.sin(q.angle - angle)) < 0.8); if (same) { same.stops.push([l, s]); continue; }
   boxes.push({ hub: s.hub, x: mid[0], z: mid[1], angle, stops: [[l, s]] });
 }
+// Two stations that nearly touch, like Parel and Prabhadevi, lie on one line.
+for (const a of boxes) for (const b of boxes) if (a !== b && Math.hypot(a.x - b.x, a.z - b.z) < 2 * LONG && Math.hypot(a.x - b.x, a.z - b.z) > 1.5) { const way = Math.atan2(b.z - a.z, b.x - a.x); a.angle = Math.cos(way - a.angle) > 0 ? way : way + Math.PI; }
 // Twice, because stations that are close bend each other's track.
 for (let round2 = 0; round2 < 2; round2++) for (const b of boxes) for (const l of locals) {
   const w = ways.get(l), near = w.nearest(b.x, b.z); if (near.d > NEAR && !b.stops.some(([x]) => x === l)) continue; const c = Math.cos(b.angle), k0 = Math.sin(b.angle), k = k0, along = ([x, z]) => (x - b.x) * c + (z - b.z) * k;

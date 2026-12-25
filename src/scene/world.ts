@@ -24,7 +24,7 @@ import { Sky } from "./sky";
 import { Crowd } from "./crowd";
 import { Ground, OUTSIDE } from "./ground";
 import { clearings, makeSights } from "./sights";
-import { LANDMARKS, makeLandmarks, Planes } from "./landmarks";
+import { LANDMARKS, makeLandmarks, MAP_ONLY, Planes } from "./landmarks";
 import { Incidents } from "./incidents";
 import type { Seat } from "../data/sights";
 import { Ribbons, widen } from "./ribbon";
@@ -139,6 +139,7 @@ export class World {
     const on = !!journey, sun = this.weather.sun; this.overlay.style.display = on ? "none" : ""; this.controls.enabled = !on; this.flight = null; this.ground.plain = on; if (this.roadFlow) this.ground.setRoads(this.roadFlow);
     if (this.crowd) { this.crowd.plain = on; this.crowd.group.visible = !on; } this.dome.mesh.visible = on; this.buildings.close.value = on ? 1 : 0; if (this.trains) this.trains.street = journey; if (this.crowd) { this.crowd.lift.value = on ? 0.002 : 0.02; if (this.last && this.now) this.crowd.show(this.last, this.now); }
     sun.shadow.normalBias = on ? 0.0015 : 0.02; sun.shadow.bias = on ? -0.00004 : -0.0006; this.weather.close = on;
+    const houses = this.scene.getObjectByName(MAP_ONLY); if (houses) houses.visible = !on;
     const marker = this.scene.getObjectByName(NAME.short); if (marker) marker.visible = !(journey instanceof Story && journey.college); // the real building is drawn instead
     if (!journey) { this.camera.near = 1; this.resize(); this.camera.position.set(-330, 330, 420); this.controls.target.set(-20, 0, 0); this.overview(2.4); return; }
     const street = new Street(this.town, journey, this.small), player = new Player(this.town, journey), cast = new Cast(this.town, journey), college = journey instanceof Story && journey.college ? new College(journey.college, journey) : null, students = journey instanceof Story && journey.life ? new Students(journey.life, journey) : null; if (students) this.scene.add(students.group); if (college) this.scene.add(college.group); this.scene.add(street.group, player.group, cast.group);

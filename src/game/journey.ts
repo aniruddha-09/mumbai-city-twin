@@ -154,7 +154,8 @@ export class Journey {
     }
     const own = this.level(); if (own !== null) { this.height = own; return; }
     if (!up || this.town.onDeck(this)) up = this.town.deck(this.x, this.z, this.height);
-    this.height += (up - this.height) * Math.min(1, dt * 14);
+    const stones = !up && this.town.stops.some((s) => { if (Math.abs(s.x - this.x) > 2.6 || Math.abs(s.z - this.z) > 2.6) return false; const [a, b] = this.town.across(s, this.x, this.z); return Math.abs(a) < 1.5 && Math.abs(b) < 0.14; }) ? 0.017 : 0; // the bed of the tracks
+    this.height += (up + stones - this.height) * Math.min(1, dt * 14);
     if (!this.nearly && !up && !this.town.onRoad(this.x, this.z)) for (let t = 0; t < this.trainLines.length; t++) {
       if (view.trains[t * 3] < 0 || !this.town.tracks[this.trainLines[t]] || this.halted[t]) continue; const at = view.place(t); if (Math.abs(at[0] - this.x) > 1.2 || Math.abs(at[1] - this.z) > 1.2) continue;
       const dx = this.x - at[0], dz = this.z - at[1], c = Math.cos(at[2]), s = Math.sin(at[2]), side = dx * s - dz * c, mid = view.trains[t * 3 + 1] ? -0.06 : 0.06;

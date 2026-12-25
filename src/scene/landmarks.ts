@@ -23,6 +23,8 @@ export const LANDMARKS: [name: string, lon: number, lat: number][] = [
 ];
 
 /** Hand-made models, drawn larger than life so that they can be found from high up. */
+/** The name of what is hidden while somebody walks in the street. */
+export const MAP_ONLY = "station houses";
 export function makeLandmarks(city: City) {
   const group = new THREE.Group(), material = new THREE.MeshLambertMaterial({ vertexColors: true });
   const put = (parts: Solid[], x: number, z: number, turn = 0, size = 1) => { const m = new THREE.Mesh(solid(parts), material); m.position.set(x, 0, z); m.rotation.y = turn; m.scale.setScalar(size); m.castShadow = true; group.add(m); return m; };
@@ -47,8 +49,8 @@ export function makeLandmarks(city: City) {
   put([[tube(1.1, 0.14, 1), 0, -0.1, 0, "#cdbf9f"], [block(0.75, 0.42, 0.75), 0, 0.04, 0, "#ffffff"], [dome(0.3, 1.25), 0, 0.46, 0, "#ffffff"], [tube(0.09, 1.05, 0.06, 8), 0.65, 0.04, 0.4, "#ffffff"], [dome(0.1, 1.5), 0.65, 1.09, 0.4, "#ffffff"], [block(3.6, 0.05, 0.12), 2.4, -0.02, 0, "#cdbf9f"]], ...place(72.809, 18.9828));
   put([[block(3.6, 0.32, 1.1), 0, 0, 0, "#f4f4f0"], [block(3.9, 0.06, 1.5), 0, 0.32, 0, "#ffffff"], [block(0.24, 1.1, 0.24), 2.4, 0, 0.8, "#e8e6de"], [block(0.42, 0.22, 0.42), 2.4, 1.1, 0.8, "#4d6470"]], ...place(72.8745, 19.0975));
 
-  // Station buildings: a long roof over the platforms, lined up with the track.
-  const roofs: Solid[] = [];
+  // Station buildings: a long roof over the platforms, lined up with the track. Only for the map, down on the street there are real platforms.
+  const roofs: Solid[] = [], piers: Solid[] = [];
   for (const line of city.lines) {
     if (line.underground) continue;
     const track = new Track(line.path), out = [0, 0, 0], y = trackHeight(line), local = line.kind === "local";
@@ -56,9 +58,9 @@ export function makeLandmarks(city: City) {
       track.point(s.at, out); const side = local ? 0.44 : 0.3, nx = -Math.sin(out[2]), nz = Math.cos(out[2]);
       for (const k of [-1, 1]) roofs.push([block(local ? 2.4 : 1.4, 0.05, 0.22), out[0] + nx * side * k, y, out[1] + nz * side * k, "#d9d2c4", -out[2]], [block(local ? 2 : 1.3, 0.035, 0.26), out[0] + nx * side * k, y + 0.24, out[1] + nz * side * k, local ? "#93a7ab" : "#dfe5e4", -out[2]]);
     }
-    if (!local) for (let d = 0.6; d < track.length; d += 1.1) { track.point(d, out); roofs.push([block(0.07, y, 0.07), out[0], 0, out[1], "#c9c3b6", -out[2]]); }
+    if (!local) for (let d = 0.6; d < track.length; d += 1.1) { track.point(d, out); piers.push([block(0.07, y, 0.07), out[0], 0, out[1], "#c9c3b6", -out[2]]); }
   }
-  const stations = new THREE.Mesh(solid(roofs), material); stations.castShadow = true; group.add(stations);
+  const stations = new THREE.Mesh(solid(roofs), material), under = new THREE.Mesh(solid(piers), material); stations.name = MAP_ONLY; stations.castShadow = under.castShadow = true; group.add(stations, under);
   return group;
 }
 

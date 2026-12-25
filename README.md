@@ -139,9 +139,9 @@ The simulation runs in a Web Worker and takes about 2 ms per step. The page only
 
 | At 10 am | People stuck |
 | --- | --- |
-| Normal day | 523 |
-| Western line stopped at 8:42 | 706 |
-| Cloudburst at 8:42 | 1,685 |
+| Normal day | 433 |
+| Western line stopped at 8:42 | 927 |
+| Cloudburst at 8:42 | 1,601 |
 
 ### The game
 
@@ -149,7 +149,7 @@ The game runs inside the same simulation. The trains you ride, how full they are
 
 - **Vehicles** keep to their lane, keep their distance, stop at red lights and curve round corners.
 - **People** keep left on the footpath, walk alone or in pairs, and cross when the road is free.
-- **Roads never cross the tracks.** Where a road meets the railway it goes over on a flyover. `scripts/clear-tracks.mjs` moved the junctions that sat too close to the rails.
+- **Roads never cross the tracks.** Where a road meets the railway it goes over on a flyover. `scripts/clear-tracks.mjs` moved the junctions that sat too close to the rails, and `scripts/straight-stations.mjs` laid the tracks straight along every platform.
 
 ## What is real and what is not
 
