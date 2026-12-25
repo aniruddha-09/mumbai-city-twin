@@ -42,7 +42,7 @@ export type Scooter = Point & { heading: number; /** Names of who sits on it, th
 export type Start = { time: number; money: number; deadline: number; /** Nothing blocks the way. */ quiet: boolean };
 
 export type Vehicle = Box & { speed: number };
-export type Noise = "horn" | "thud" | "hit" | "whistle" | "coin" | "paper" | "bark" | "engine" | "beep" | "bell" | "dhol";
+export type Noise = "horn" | "thud" | "hit" | "whistle" | "coin" | "paper" | "bark" | "engine" | "beep" | "bell" | "dhol" | "splash";
 
 /** One morning as one person: from the front door to work. Only rules live here, no drawing. */
 export class Journey {
@@ -61,7 +61,7 @@ export class Journey {
 
   /** What stands in the garage of the bungalow, or wherever it was left. */ readonly garage: Scooter[] = []; wheels: Scooter | null = null; protected speed = 0; protected scrape = 0; private fastFor = 0; private noRoad = 0; /** How long the vehicle has been away from every road. */ private lost = 0; bumps = 0; private knocked = 0;
   /** The ground floor or upstairs in the bungalow. */ storey: 0 | 1 = 0; /** The people and dogs of the bungalow. */ readonly household: Household | null = null;
-  meme: Meme | null = null; private memeLeft = 0; private memeRest = 6; private readonly told = new Map<Mood, number>(); private idle = 0; private fell = false; /** Nothing pops up in the middle of a scene. */ protected get busy() { return !!this.talk; }
+  meme: Meme | null = null; private memeLeft = 0; private memeRest = 60; private readonly told = new Map<Mood, number>(); private idle = 0; private fell = false; /** Nothing pops up in the middle of a scene. */ protected get busy() { return !!this.talk; }
 
   constructor(readonly town: Town, readonly trainLines: number[], readonly home: Spot, public work: Spot, readonly day: DayKind, start?: Start) {
     this.people = town.city; const door = town.kerb(home.x, home.z), end = town.kerb(work.x, work.z); this.x = door.x; this.z = door.z; this.work = { name: work.name, x: end.x, z: end.z }; this.gates = [home, this.work]; if (start) { this.time = start.time; this.money = start.money; }
@@ -247,7 +247,7 @@ export class Journey {
   /** Something funny for what has just happened. Not too often, and never over somebody who is speaking. */
   fun(mood: Mood, now = false) {
     if (!now && (this.memeRest > 0 || this.busy || this.speaking)) return; const list = MEMES.filter((m) => m.mood === mood); if (!list.length) return; const i = this.told.get(mood) ?? Math.floor(Math.random() * list.length); this.told.set(mood, i + 1);
-    this.meme = list[i % list.length]; this.memeLeft = 3.4; this.memeRest = 16; if (!this.busy) this.voice = this.meme.line;
+    this.meme = list[i % list.length]; this.memeLeft = 3.4; this.memeRest = 150; if (!this.busy) this.voice = this.meme.line;
   }
   private feelings(dt: number, input: Input) {
     this.memeRest -= dt; if (this.meme && ((this.memeLeft -= dt) < 0 || this.busy)) this.meme = null; const still = this.mode === "walk" && Math.hypot(input.x, input.y) < 0.1; this.idle = still ? this.idle + dt : 0; if (this.idle > 22) { this.idle = -30; this.fun("idle"); }

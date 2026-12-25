@@ -8,5 +8,5 @@ export function MemeCard({ meme, still, own }: { meme: Pick<Meme, "face" | "top"
   const at = useRef<HTMLCanvasElement>(null);
   useEffect(() => { if (at.current) drawMeme(at.current, meme); }, [meme]);
   if (own) return <figure className="meme own">{own.type.startsWith("video") ? <video src={own.url} autoPlay playsInline loop /> : <img src={own.url} alt={own.name} />}</figure>;
-  return <figure className={`meme ${still ? "still" : ""}`}><canvas ref={at} width={600} height={340} role="img" aria-label={`${meme.top} ${meme.bottom}`} /><figcaption>{meme.line.en}</figcaption></figure>;
+  return <figure className={`meme ${still ? "still" : ""}`}><canvas ref={at} width={600} height={340} role="img" aria-label={`${meme.top} ${meme.bottom}`} /></figure>;
 }
