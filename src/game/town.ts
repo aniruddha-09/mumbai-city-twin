@@ -3,6 +3,8 @@ import { PLACES } from "../data/my-life";
 import { Bridges } from "./bridges";
 import { SIZE } from "./campus";
 import { House } from "./house";
+import { PLACES_OF_MINE } from "../data/goregaon";
+import { Lot, PLANS } from "./lots";
 import { HALL, Society } from "./society";
 import { Track, type City } from "../sim/city";
 import { place } from "../sim/scenarios";
@@ -26,7 +28,7 @@ const LANE = 0.13, GROUND = 0.62;
 /** Everything about the city that a person on foot runs into: roads to follow, walls, platforms. */
 export class Town {
   readonly tracks: (Track | null)[]; readonly stops: Stop[] = [];
-  readonly lanes: Lane[] = []; /** Open pieces of ground next to a road, by the key of their place. Nothing is built on them. */ readonly grounds = new Map<string, Ground>(); /** The road in BEST Nagar. */ readonly society: Society | null = null; /** The player's bungalow across the road from it. */ readonly villa: House | null = null;
+  readonly lanes: Lane[] = []; /** Open pieces of ground next to a road, by the key of their place. Nothing is built on them. */ readonly grounds = new Map<string, Ground>(); /** The road in BEST Nagar. */ readonly society: Society | null = null; /** The player's bungalow across the road from it. */ readonly villa: House | null = null; /** The colony, the club, the cafes and the shops. */ readonly lots: Lot[] = [];
   readonly bridges: Bridges; /** Roads that go over on a bridge. */ readonly high = new Set<number>(); private readonly roadsAt = new Map<number, number[]>(); private readonly wallsAt = new Map<number, number[]>(); /** Roads that meet at a junction: the far end, and the road. */ readonly out: [number, number][][];
 
   /** blocks: x, z, width, depth, height, angle, kind for every building. solid lists the ones that are really drawn. */
@@ -59,6 +61,7 @@ export class Town {
       const spot = s.at(1.25, -0.6), k = this.nearestRoad(spot.x, spot.z), [p, q] = city.roads[k.road], way = Math.atan2(n[q * 2 + 1] - n[p * 2 + 1], n[q * 2] - n[p * 2]), right = (spot.z - k.z) * Math.cos(way) - (spot.x - k.x) * Math.sin(way) > 0; this.villa = new House({ x: k.x, z: k.z }, right ? way : way + Math.PI);
     }
     for (const [k, p] of Object.entries(PLACES)) if (p.ground && p.ground !== "hall") { const [x, z] = place(p.lon, p.lat); if (this.nearestRoad(x, z).road >= 0) this.grounds.set(k, p.ground === "beach" ? { x, z, r: GROUND, gate: { x: x + GROUND + 0.1, z }, out: Math.PI } : this.ground(x, z, p.ground === "college" ? SIZE : GROUND)); }
+    for (const p of PLACES_OF_MINE) { const l = this.lot(p); if (l) this.lots.push(l); }
     const wall = (i: number) => { const o = i * 7, x = blocks[o] / 100, z = blocks[o + 1] / 100; if (this.onLane(x, z, Math.max(blocks[o + 2], blocks[o + 3]) / 200)) return; const r = Math.hypot(blocks[o + 2], blocks[o + 3]) / 200 + 0.05; for (let a = cell(x - r, 2); a <= cell(x + r, 2); a++) for (let b = cell(z - r, 2); b <= cell(z + r, 2); b++) put(this.wallsAt, key(a, b), i); };
     this.wall = wall; if (solid) this.build(solid); else for (let i = 0; i < blocks.length / 7; i++) wall(i);
   }
@@ -67,7 +70,7 @@ export class Town {
   build(solid: number[]) { solid.forEach(this.wall); }
 
   /** Whether something of this size would stand in the way of a station lane or its bridge. */
-  onLane(x: number, z: number, r: number) { if (this.society?.covers(x, z, r) || this.villa?.covers(x, z, r)) return true; for (const g of this.grounds.values()) if (Math.hypot(x - g.x, z - g.z) < r + g.r) return true; for (const l of this.lanes) if (toLine(x, z, l.x0, l.z0, l.x1, l.z1).d < r + LANE || Math.hypot(x - l.x1, z - l.z1) < r + 0.4) return true; return this.stops.some((s) => { const k = r + 0.12; if (Math.abs(x - s.x) > 2.5 || Math.abs(z - s.z) > 2.5) return false; const [a, b] = this.across(s, x, z); return Math.abs(a) < PLATFORM.long + 0.3 + k && Math.abs(b) < BRIDGE.foot + 0.1 + k; }); }
+  onLane(x: number, z: number, r: number) { if (this.society?.covers(x, z, r) || this.villa?.covers(x, z, r) || this.lots.some((l) => Math.abs(l.from.x - x) < 9 && Math.abs(l.from.z - z) < 9 && l.covers(x, z, r))) return true; for (const g of this.grounds.values()) if (Math.hypot(x - g.x, z - g.z) < r + g.r) return true; for (const l of this.lanes) if (toLine(x, z, l.x0, l.z0, l.x1, l.z1).d < r + LANE || Math.hypot(x - l.x1, z - l.z1) < r + 0.4) return true; return this.stops.some((s) => { const k = r + 0.12; if (Math.abs(x - s.x) > 2.5 || Math.abs(z - s.z) > 2.5) return false; const [a, b] = this.across(s, x, z); return Math.abs(a) < PLATFORM.long + 0.3 + k && Math.abs(b) < BRIDGE.foot + 0.1 + k; }); }
   /** Position measured along the track at a stop, and across it. Platform 0 is on the positive side. */
   across(s: Stop, x: number, z: number): [number, number] { const dx = x - s.x, dz = z - s.z, c = Math.cos(s.angle), k = Math.sin(s.angle); return [dx * c + dz * k, dx * k - dz * c]; }
   spot(s: Stop, along: number, side: number): Point { const c = Math.cos(s.angle), k = Math.sin(s.angle); return { x: s.x + c * along + k * side, z: s.z + k * along - c * side }; }
@@ -109,6 +112,26 @@ export class Town {
     return { x: n[a * 2] + dx * t - (dz / l) * off * side, z: n[a * 2 + 1] + dz * t + (dx / l) * off * side, angle: Math.atan2(dz, dx) };
   }
 
+  /** The nearest piece of roadside where a place fits: off every other road, off the tracks, and not on top of something else. */
+  private lot(info: (typeof PLACES_OF_MINE)[number]): Lot | null {
+    const [x, z] = place(info.lon, info.lat), plan = PLANS[info.kind], w = plan.w, d = plan.d, n = this.city.roadNodes; let best: Lot | null = null, least = Infinity;
+    for (const r of this.roadsNear(x, z, 9)) {
+      const [a, b] = this.city.roads[r], ax = n[a * 2], az = n[a * 2 + 1], dx = n[b * 2] - ax, dz = n[b * 2 + 1] - az, l = Math.hypot(dx, dz), ux = dx / l, uz = dz / l; if (l < w * 0.7 || this.high.has(r)) continue; const off = this.half(r) + 0.09;
+      for (let t = w * 0.35; t <= l - w * 0.35; t += 0.15) for (const side of [1, -1]) {
+        const from = { x: ax + ux * t - uz * off * side, z: az + uz * t + ux * off * side }, far = Math.hypot(from.x - x, from.z - z); if (far >= least || far > 14) continue; const lot = new Lot(info, from, Math.atan2(uz, ux) + (side > 0 ? 0 : Math.PI));
+        if (info.kind === "beach" && Math.cos(lot.out) > -0.6) continue; if (this.fits(lot, r, w, d)) { least = far; best = lot; }
+      }
+    }
+    return best;
+  }
+  private fits(lot: Lot, own: number, w: number, d: number) {
+    const n = this.city.roadNodes, mid = lot.at(0, d / 2), size = Math.hypot(w, d) / 2, near = this.roadsNear(mid.x, mid.z, size + 0.6).filter((r) => r !== own).map((r) => { const [a, b] = this.city.roads[r]; return [n[a * 2], n[a * 2 + 1], n[b * 2], n[b * 2 + 1], this.half(r) + 0.09]; });
+    for (const l of this.city.lines) if (!l.underground) for (let i = 0; i + 3 < l.path.length; i += 2) if (toLine(mid.x, mid.z, l.path[i], l.path[i + 1], l.path[i + 2], l.path[i + 3]).d < size + 0.5) near.push([l.path[i], l.path[i + 1], l.path[i + 2], l.path[i + 3], l.kind === "local" ? 0.42 : 0.12]);
+    const s = this.society, v = this.villa, nu = Math.ceil(d / 0.14), nv = Math.ceil(w / 0.14);
+    for (let i = 0; i <= nv; i++) for (let k = 0; k <= nu; k++) { const p = lot.at(-w / 2 + (w * i) / nv, (d * k) / nu); if (near.some((q) => toLine(p.x, p.z, q[0], q[1], q[2], q[3]).d < q[4]) || s?.covers(p.x, p.z, 0.05) || v?.covers(p.x, p.z, 0.08) || this.onLane(p.x, p.z, 0.03)) return false; }
+    return true;
+  }
+
   /** The best place for an open piece of ground near a point: beside a road, away from other roads and from the tracks. */
   private ground(x: number, z: number, size: number): Ground {
     const near = this.nearestRoad(x, z), [a, b] = this.city.roads[near.road], n = this.city.roadNodes, dx = n[b * 2] - n[a * 2], dz = n[b * 2 + 1] - n[a * 2 + 1], l = Math.hypot(dx, dz), ux = dx / l, uz = dz / l, half = this.half(near.road); let best: Ground | null = null, most = -Infinity;
@@ -129,6 +152,7 @@ export class Town {
   clear(p: Point, r: number, low = true) {
     let hit = false; const s = this.society, h = this.villa; if (h && Math.abs(p.x - h.from.x) < 3 && Math.abs(p.z - h.from.z) < 3) for (const o of h.blocks) if ((low || !o.low) && push(p, o.x, o.z, o.w / 2 + r, o.d / 2 + r, o.angle)) hit = true;
     if (s && Math.abs(p.x - s.from.x) < 5 && Math.abs(p.z - s.from.z) < 5) for (const o of s.blocks) if (push(p, o.x, o.z, o.w / 2 + r, o.d / 2 + r, o.angle)) hit = true;
+    for (const l of this.lots) if (Math.abs(p.x - l.from.x) < 3.2 && Math.abs(p.z - l.from.z) < 3.2) { if (r > 0.025 && l.bar && push(p, l.bar.x, l.bar.z, l.bar.w / 2 + r, l.bar.d / 2 + r, l.bar.angle)) hit = true; for (const o of l.blocks) if ((low || !o.low) && push(p, o.x, o.z, o.w / 2 + r, o.d / 2 + r, o.angle)) hit = true; }
     for (const i of this.wallsAt.get(key(cell(p.x, 2), cell(p.z, 2))) ?? []) {
       const o = i * 7, b = this.blocks; if (push(p, b[o] / 100, b[o + 1] / 100, b[o + 2] / 200 + r, b[o + 3] / 200 + r, b[o + 5] / 1000)) hit = true;
     }

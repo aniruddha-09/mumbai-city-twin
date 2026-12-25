@@ -1,0 +1,70 @@
+import type { Kind, PlaceInfo } from "../data/goregaon";
+import type { Point } from "./town";
+
+/** From, to along v, and from, to along u. low is something that one can look over. */
+export type Piece = [number, number, number, number, low?: boolean];
+/** Something to do. at is where one stands, seat is where one sits. */
+export type Spot = { id: string; v: number; u: number; r?: number };
+export type Block = Point & { w: number; d: number; angle: number; low: boolean };
+type Plan = { w: number; d: number; pieces: Piece[]; /** Where one comes in from the footpath. */ gate: number; /** Doors on the way to a spot inside a room. */ door?: { v: number; u: number }; room?: Piece; spots: Spot[]; /** Room that is kept free of buildings, if it is more. */ wide?: number; deep?: number };
+
+const T = 0.006;
+/** Four walls with one door in the front. */
+const walls = ([a, b, c, d]: Piece, door: number, half = 0.055): Piece[] => [[a, door - half, c - T, c + T], [door + half, b, c - T, c + T], [a, b, d - T, d + T], [a - T, a + T, c, d], [b - T, b + T, c, d]];
+const tables = (vs: number[], u: number): Piece[] => vs.map((v): Piece => [v - 0.018, v + 0.018, u - 0.018, u + 0.018, true]);
+
+/** The pool of the club, and everything else in it. One length of the pool is one lap. */
+export const POOL = { v0: -1.6, v1: 0.2, u0: 0.42, u1: 1.18, lanes: 8 }, lane = (i: number) => POOL.u0 + ((i + 0.5) * (POOL.u1 - POOL.u0)) / POOL.lanes;
+export const TENNIS = { u: 1.18, v: [0.98, 1.4], long: 0.115, wide: 0.064 }, COURT = { u: 0.56, v: [0.86, 1.22], long: 0.42, wide: 0.19 }, CARROM = { v: 1.55, u: [0.42, 0.66] }, FLOOR: Piece = [0.36, 1.62, 1.62, 2.4], BOOTH: Piece = [0.86, 1.12, 2.28, 2.33, true], BAR: Piece = [1.48, 1.52, 1.72, 2.16, true];
+export const FOOD = { u: 2.02, at: [-1.38, -1, -0.62, -0.24], tables: [-1.38, -1, -0.62, -0.24], tableU: 1.68 };
+export const GYM: Piece = [-0.47, 0.47, 0.14, 0.8], THINGS = { bench: { v: -0.26, u: 0.56 }, mill: { v: 0.27, u: 0.6 }, rack: { v: 0, u: 0.74 }, bag: { v: 0.36, u: 0.3 } };
+export const KATTA = { v: 0.42, u: 0.52 }, HOUSES: Piece[] = [[-1.34, -0.24, 0.8, 1.12], [-1.34, -0.24, 1.36, 1.68], [-1.34, -0.24, 1.9, 2.22], [0.24, 1.34, 1.02, 1.34], [0.24, 1.34, 1.56, 1.88], [0.5, 1.34, 2.04, 2.24]];
+export const SEA = 1.55;
+export const TERRACE = { u: 0.19, v: [-0.25, 0, 0.25] };
+
+export const PLANS: Record<Kind, Plan> = {
+  eat: { w: 0.84, d: 0.66, gate: 0, pieces: [[-0.38, 0.38, 0.36, 0.64], ...tables(TERRACE.v, TERRACE.u)], spots: [{ id: "eat", v: 0.125, u: 0.3, r: 0.17 }] },
+  cafe: { w: 0.84, d: 0.66, gate: 0.125, pieces: [[-0.38, 0.38, 0.36, 0.64], ...tables(TERRACE.v, TERRACE.u)], spots: [{ id: "eat", v: 0.125, u: 0.3, r: 0.17 }] },
+  shop: { w: 0.46, d: 0.4, gate: 0, pieces: [[-0.2, 0.2, 0.2, 0.38], [-0.17, -0.05, 0.13, 0.17, true], [0.05, 0.17, 0.13, 0.17, true]], spots: [{ id: "buy", v: 0, u: 0.12, r: 0.12 }] },
+  home: { w: 0.6, d: 0.56, gate: 0, pieces: [[-0.24, 0.24, 0.22, 0.52]], spots: [{ id: "door", v: 0, u: 0.16 }] },
+  temple: { w: 0.7, d: 0.66, gate: 0, pieces: [[-0.17, 0.17, 0.26, 0.6]], spots: [{ id: "pray", v: 0, u: 0.2 }] },
+  studio: { w: 1.1, d: 0.74, gate: 0, pieces: [[-0.46, -0.13, 0.08, 0.14], [0.13, 0.46, 0.08, 0.14], [-0.46, 0.46, 0.4, 0.7]], spots: [{ id: "film", v: 0, u: 0.28 }] },
+  hall: { w: 1.8, d: 1.2, gate: 0.4, pieces: [[-0.84, 0.02, 0.4, 1.06]], spots: [{ id: "play", v: 0.45, u: 0.5, r: 0.2 }] },
+  gym: { w: 1.02, d: 0.86, gate: 0, room: GYM, door: { v: 0, u: GYM[2] }, pieces: [...walls(GYM, 0), [-0.3, -0.22, 0.6, 0.72, true], [0.23, 0.31, 0.64, 0.76, true], [-0.12, 0.12, 0.75, 0.79, true], [0.345, 0.375, 0.285, 0.315]], spots: [{ id: "bench", v: -0.26, u: 0.56 }, { id: "mill", v: 0.27, u: 0.6 }, { id: "rack", v: 0, u: 0.7 }] },
+  club: { w: 3.5, d: 2.55, gate: 0.45, room: FLOOR, door: { v: 0.6, u: FLOOR[2] }, pieces: [
+    [-1.72, 0.45 - 0.15, 0.03, 0.05, true], [0.45 + 0.15, 1.72, 0.03, 0.05, true], [-1.72, 1.72, 2.48, 2.5, true], [-1.73, -1.71, 0.03, 2.5, true], [1.71, 1.73, 0.03, 2.5, true],
+    ...TENNIS.v.map((v): Piece => [v - TENNIS.wide / 2, v + TENNIS.wide / 2, TENNIS.u - TENNIS.long / 2, TENNIS.u + TENNIS.long / 2, true]), ...COURT.v.map((v): Piece => [v - COURT.wide / 2, v + COURT.wide / 2, COURT.u - 0.003, COURT.u + 0.003, true]),
+    ...tables([CARROM.v], CARROM.u[0]), ...tables([CARROM.v], CARROM.u[1]), [-1.58, -0.04, 2.08, 2.36], ...tables(FOOD.tables, FOOD.tableU), ...walls(FLOOR, 0.6), BOOTH, BAR],
+    spots: [{ id: "swim", v: 0.28, u: 0.8, r: 0.16 }, ...TENNIS.v.map((v, i) => ({ id: `tennis:${i}`, v, u: TENNIS.u - 0.1 })), ...COURT.v.map((v, i) => ({ id: `badminton:${i}`, v, u: COURT.u - 0.27, r: 0.1 })), ...CARROM.u.map((u, i) => ({ id: `carrom:${i}`, v: CARROM.v - 0.05, u })), { id: "eat", v: -0.8, u: 1.9, r: 0.75 }, { id: "dance", v: 0.99, u: 1.98, r: 0.2 }] },
+  colony: { w: 2.9, d: 2.36, gate: 0, pieces: [...HOUSES, ...[-1.4, -1.1, -0.8, -0.5, 0.2, 0.5, 0.8, 1.1].map((v): Piece => [v, v + 0.28, 0.14, 0.34]), [1.0, 1.18, 0.62, 0.8], [KATTA.v - 0.1, KATTA.v + 0.1, KATTA.u + 0.045, KATTA.u + 0.065, true]], spots: [{ id: "eat", v: -1.26, u: 0.09, r: 0.12 }, { id: "pray", v: 1.09, u: 0.56 }] },
+  beach: { w: 3.4, d: 1.8, gate: 0, wide: 6, deep: 6, pieces: [[-0.72, -0.56, 0.5, 0.6], [-1.9, 1.9, SEA + 0.17, SEA + 0.2, true]], spots: [{ id: "eat", v: -0.64, u: 0.44 }, { id: "sit", v: 0.2, u: SEA - 0.3, r: 0.3 }] },
+};
+
+/** One of the places of the roleplay, next to its road. v runs along the road, and u away from it, from the footpath. Rules only, no drawing. */
+export class Lot {
+  readonly plan: Plan; readonly blocks: Block[]; readonly gate: Point; private readonly c: number; private readonly s: number;
+  constructor(readonly info: PlaceInfo, readonly from: Point, readonly angle: number) { this.plan = PLANS[info.kind]; this.c = Math.cos(angle); this.s = Math.sin(angle); this.blocks = this.plan.pieces.map(([a, b, c, d, low]) => ({ ...this.at((a + b) / 2, (c + d) / 2), w: b - a, d: d - c, angle, low: !!low })); this.gate = this.at(this.plan.gate, -0.04); }
+  /** Posts along the front that keep vehicles out. Only the lane of the colony is open to them. */ get bar(): Block | null { return this.kind === "colony" ? null : (this.stop ??= { ...this.at(0, 0.02), w: this.plan.w, d: 0.02, angle: this.angle, low: true }); } private stop: Block | null = null;
+  get id() { return this.info.id; }
+  get kind() { return this.info.kind; }
+  /** Away from the road. */ get out() { return this.angle + Math.PI / 2; }
+  at(v: number, u: number): Point { return { x: this.from.x + this.c * v - this.s * u, z: this.from.z + this.s * v + this.c * u }; }
+  local(p: Point) { const dx = p.x - this.from.x, dz = p.z - this.from.z; return { v: dx * this.c + dz * this.s, u: dz * this.c - dx * this.s }; }
+  /** Whether something of this size would stand on it. */
+  covers(x: number, z: number, r: number) { const { v, u } = this.local({ x, z }), w = (this.plan.wide ?? this.plan.w) / 2, d = this.plan.deep ?? this.plan.d; return v > -w - r && v < w + r && u > -0.02 - r && u < d + r; }
+  on(p: Point, r = 0) { const { v, u } = this.local(p); return Math.abs(v) < this.plan.w / 2 + r && u > -r && u < this.plan.d + r; }
+  /** In the room of the gym, or on the dance floor. */
+  inside(p: Point) { const k = this.plan.room; if (!k) return false; const { v, u } = this.local(p); return v > k[0] && v < k[1] && u > k[2] && u < k[3]; }
+  /** In the water. */
+  wet(p: Point) { const { v, u } = this.local(p); return this.kind === "club" ? v > POOL.v0 && v < POOL.v1 && u > POOL.u0 && u < POOL.u1 : this.kind === "beach" && u > SEA + 0.02 && Math.abs(v) < 3; }
+  spot(id: string) { const s = this.plan.spots.find((x) => x.id === id)!; return this.at(s.v, s.u); }
+  /** The spot that somebody is at. */
+  near(p: Point): Spot | null { const { v, u } = this.local(p); let best: Spot | null = null, least = Infinity; for (const s of this.plan.spots) { const d = Math.hypot(v - s.v, u - s.u); if (d < (s.r ?? 0.075) && d < least) { least = d; best = s; } } return best; }
+  /** The way over the lot, through its gate and its door. */
+  way(from: Point, to: Point): Point[] {
+    const out: Point[] = [from], here = this.on(from), there = this.on(to), door = this.plan.door, in0 = this.inside(from), in1 = this.inside(to), sill = (k: number) => this.at(door!.v, door!.u + k);
+    if (!here && there) { if (Math.hypot(from.x - this.gate.x, from.z - this.gate.z) > 0.08) out.push(this.gate); out.push(this.at(this.plan.gate, 0.08)); }
+    if (in0 && !in1) out.push(sill(0.05), sill(-0.07)); if (here && !there) out.push(this.at(this.plan.gate, 0.08), this.gate); if (!in0 && in1) out.push(sill(-0.07), sill(0.05)); out.push(to);
+    while (out.length > 2 && Math.hypot(from.x - out[1].x, from.z - out[1].z) < 0.03) out.splice(1, 1); return out;
+  }
+}
