@@ -116,8 +116,8 @@ export class Town {
   private lot(info: (typeof PLACES_OF_MINE)[number]): Lot | null {
     const [x, z] = place(info.lon, info.lat), plan = PLANS[info.kind], w = plan.w, d = plan.d, n = this.city.roadNodes; let best: Lot | null = null, least = Infinity;
     for (const r of this.roadsNear(x, z, 9)) {
-      const [a, b] = this.city.roads[r], ax = n[a * 2], az = n[a * 2 + 1], dx = n[b * 2] - ax, dz = n[b * 2 + 1] - az, l = Math.hypot(dx, dz), ux = dx / l, uz = dz / l; if (l < w * 0.7 || this.high.has(r)) continue; const off = this.half(r) + 0.09;
-      for (let t = w * 0.35; t <= l - w * 0.35; t += 0.15) for (const side of [1, -1]) {
+      const [a, b] = this.city.roads[r], ax = n[a * 2], az = n[a * 2 + 1], dx = n[b * 2] - ax, dz = n[b * 2 + 1] - az, l = Math.hypot(dx, dz), ux = dx / l, uz = dz / l; if (l < Math.min(1.6, w * 0.7) || this.high.has(r)) continue; const off = this.half(r) + 0.09;
+      const edge = Math.min(0.5, w * 0.35); for (let t = edge; t <= l - edge; t += 0.15) for (const side of [1, -1]) {
         const from = { x: ax + ux * t - uz * off * side, z: az + uz * t + ux * off * side }, far = Math.hypot(from.x - x, from.z - z); if (far >= least || far > 14) continue; const lot = new Lot(info, from, Math.atan2(uz, ux) + (side > 0 ? 0 : Math.PI));
         if (info.kind === "beach" && Math.cos(lot.out) > -0.6) continue; if (this.fits(lot, r, w, d)) { least = far; best = lot; }
       }
@@ -152,7 +152,7 @@ export class Town {
   clear(p: Point, r: number, low = true) {
     let hit = false; const s = this.society, h = this.villa; if (h && Math.abs(p.x - h.from.x) < 3 && Math.abs(p.z - h.from.z) < 3) for (const o of h.blocks) if ((low || !o.low) && push(p, o.x, o.z, o.w / 2 + r, o.d / 2 + r, o.angle)) hit = true;
     if (s && Math.abs(p.x - s.from.x) < 5 && Math.abs(p.z - s.from.z) < 5) for (const o of s.blocks) if (push(p, o.x, o.z, o.w / 2 + r, o.d / 2 + r, o.angle)) hit = true;
-    for (const l of this.lots) if (Math.abs(p.x - l.from.x) < 3.2 && Math.abs(p.z - l.from.z) < 3.2) { if (r > 0.025 && l.bar && push(p, l.bar.x, l.bar.z, l.bar.w / 2 + r, l.bar.d / 2 + r, l.bar.angle)) hit = true; for (const o of l.blocks) if ((low || !o.low) && push(p, o.x, o.z, o.w / 2 + r, o.d / 2 + r, o.angle)) hit = true; }
+    for (const l of this.lots) if (Math.abs(p.x - l.from.x) < l.reach && Math.abs(p.z - l.from.z) < l.reach) { if (r > 0.025 && l.bar && push(p, l.bar.x, l.bar.z, l.bar.w / 2 + r, l.bar.d / 2 + r, l.bar.angle)) hit = true; for (const o of l.blocks) if ((low || !o.low) && push(p, o.x, o.z, o.w / 2 + r, o.d / 2 + r, o.angle)) hit = true; }
     for (const i of this.wallsAt.get(key(cell(p.x, 2), cell(p.z, 2))) ?? []) {
       const o = i * 7, b = this.blocks; if (push(p, b[o] / 100, b[o + 1] / 100, b[o + 2] / 200 + r, b[o + 3] / 200 + r, b[o + 5] / 1000)) hit = true;
     }

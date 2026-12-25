@@ -1,4 +1,5 @@
 import type { Kind, PlaceInfo } from "../data/goregaon";
+import { RIVER } from "./slides";
 import type { Point } from "./town";
 
 /** From, to along v, and from, to along u. low is something that one can look over. */
@@ -21,6 +22,12 @@ export const GYM: Piece = [-0.47, 0.47, 0.14, 0.8], THINGS = { bench: { v: -0.26
 export const KATTA = { v: 0.42, u: 0.52 }, HOUSES: Piece[] = [[-1.34, -0.24, 0.8, 1.12], [-1.34, -0.24, 1.36, 1.68], [-1.34, -0.24, 1.9, 2.22], [0.24, 1.34, 1.02, 1.34], [0.24, 1.34, 1.56, 1.88], [0.5, 1.34, 2.04, 2.24]];
 export const SEA = 1.55;
 export const TERRACE = { u: 0.19, v: [-0.25, 0, 0.25] };
+/** Ani's Beach: a cafe on the sand, and the big heart at the water. */
+export const SHACK: Piece = [-1.12, -0.42, 0.6, 0.86], SANDS = { u: 1.2, v: [-1.02, -0.7, -0.38] }, HEART = { v: 0.12, u: 1.46 };
+/** Ani's Waterpark. */
+export const COUNTER: Piece = [-2.36, -1.42, 0.74, 0.98], LAWN = { u: 0.4, v: [-2.26, -1.98, -1.7, -1.42] }, RAIN: Piece = [1.46, 2.34, 0.3, 0.92], VOLLEY = { v: 0.78, u: 0.66, long: 0.46, wide: 0.3 }, FIGHT = { v: -0.74, me: 0.42, they: 0.9, half: 0.26, walls: [-0.18, 0, 0.18] }, SPLASH: Piece = [-0.78, 0.78, 1.38, 1.9], WAVES: Piece = [-2.42, -1.18, 1.44, 3.1];
+/** Where people sit down to eat. */
+export const TABLES: Partial<Record<Kind, { v: number[]; u: number; /** Where one gets up. */ up: number }>> = { eat: { ...TERRACE, up: 0.1 }, cafe: { ...TERRACE, up: 0.1 }, club: { v: FOOD.tables, u: FOOD.tableU, up: 0.12 }, beach: { ...SANDS, up: -0.12 }, park: { ...LAWN, up: 0.12 } };
 
 export const PLANS: Record<Kind, Plan> = {
   eat: { w: 0.84, d: 0.66, gate: 0, pieces: [[-0.38, 0.38, 0.36, 0.64], ...tables(TERRACE.v, TERRACE.u)], spots: [{ id: "eat", v: 0.125, u: 0.3, r: 0.17 }] },
@@ -37,7 +44,11 @@ export const PLANS: Record<Kind, Plan> = {
     ...tables([CARROM.v], CARROM.u[0]), ...tables([CARROM.v], CARROM.u[1]), [-1.58, -0.04, 2.08, 2.36], ...tables(FOOD.tables, FOOD.tableU), ...walls(FLOOR, 0.6), BOOTH, BAR],
     spots: [{ id: "swim", v: 0.28, u: 0.8, r: 0.16 }, ...TENNIS.v.map((v, i) => ({ id: `tennis:${i}`, v, u: TENNIS.u - 0.1 })), ...COURT.v.map((v, i) => ({ id: `badminton:${i}`, v, u: COURT.u - 0.27, r: 0.1 })), ...CARROM.u.map((u, i) => ({ id: `carrom:${i}`, v: CARROM.v - 0.05, u })), { id: "eat", v: -0.8, u: 1.9, r: 0.75 }, { id: "dance", v: 0.99, u: 1.98, r: 0.2 }] },
   colony: { w: 2.9, d: 2.36, gate: 0, pieces: [...HOUSES, ...[-1.4, -1.1, -0.8, -0.5, 0.2, 0.5, 0.8, 1.1].map((v): Piece => [v, v + 0.28, 0.14, 0.34]), [1.0, 1.18, 0.62, 0.8], [KATTA.v - 0.1, KATTA.v + 0.1, KATTA.u + 0.045, KATTA.u + 0.065, true]], spots: [{ id: "eat", v: -1.26, u: 0.09, r: 0.12 }, { id: "pray", v: 1.09, u: 0.56 }] },
-  beach: { w: 3.4, d: 1.8, gate: 0, wide: 6, deep: 6, pieces: [[-0.72, -0.56, 0.5, 0.6], [-1.9, 1.9, SEA + 0.17, SEA + 0.2, true]], spots: [{ id: "eat", v: -0.64, u: 0.44 }, { id: "sit", v: 0.2, u: SEA - 0.3, r: 0.3 }] },
+  beach: { w: 3.4, d: 1.8, gate: 0, wide: 6, deep: 6, pieces: [SHACK, ...tables(SANDS.v, SANDS.u), [HEART.v - 0.04, HEART.v + 0.04, HEART.u - 0.02, HEART.u + 0.02, true], [-1.9, 1.9, SEA + 0.17, SEA + 0.2, true]], spots: [{ id: "eat", v: -0.77, u: 0.95, r: 0.15 }, { id: "photo", v: HEART.v, u: HEART.u - 0.1, r: 0.12 }, { id: "sit", v: 0.8, u: SEA - 0.2, r: 0.22 }] },
+  park: { w: 5.2, d: 3.6, gate: 0, pieces: [
+    [-2.58, -0.2, 0.03, 0.05, true], [0.2, 2.58, 0.03, 0.05, true], [-2.58, 2.58, 3.53, 3.55, true], [-2.59, -2.57, 0.03, 3.55, true], [2.57, 2.59, 0.03, 3.55, true],
+    COUNTER, ...tables(LAWN.v, LAWN.u), ...FIGHT.walls.map((v): Piece => [FIGHT.v + v - 0.035, FIGHT.v + v + 0.035, 0.84, 0.86, true]), [-0.95, 0.98, 1.96, 3.42, true], [WAVES[0], WAVES[1], WAVES[3], WAVES[3] + 0.06, true], [RIVER.v - RIVER.a + 0.14, RIVER.v + RIVER.a - 0.14, RIVER.u - RIVER.b + 0.2, RIVER.u + RIVER.b - 0.2, true]],
+    spots: [{ id: "eat", v: -1.88, u: 0.64, r: 0.16 }, { id: "slide:0", v: -0.5, u: 1.28, r: 0.1 }, { id: "slide:1", v: 0, u: 1.28, r: 0.1 }, { id: "slide:2", v: 0.5, u: 1.28, r: 0.1 }, { id: "volley", v: VOLLEY.v, u: 0.28, r: 0.1 }, { id: "balloon", v: FIGHT.v, u: 0.3, r: 0.1 }, { id: "waves", v: -1.8, u: 1.32, r: 0.1 }, { id: "tubes", v: RIVER.v, u: 1.2, r: 0.1 }, { id: "rain", v: 1.9, u: 0.6, r: 0.16 }] },
 };
 
 /** One of the places of the roleplay, next to its road. v runs along the road, and u away from it, from the footpath. Rules only, no drawing. */
@@ -55,8 +66,9 @@ export class Lot {
   on(p: Point, r = 0) { const { v, u } = this.local(p); return Math.abs(v) < this.plan.w / 2 + r && u > -r && u < this.plan.d + r; }
   /** In the room of the gym, or on the dance floor. */
   inside(p: Point) { const k = this.plan.room; if (!k) return false; const { v, u } = this.local(p); return v > k[0] && v < k[1] && u > k[2] && u < k[3]; }
+  /** How far away from the gate it still matters. */ get reach() { return Math.hypot(this.plan.w / 2, this.plan.d) + 0.4; }
   /** In the water. */
-  wet(p: Point) { const { v, u } = this.local(p); return this.kind === "club" ? v > POOL.v0 && v < POOL.v1 && u > POOL.u0 && u < POOL.u1 : this.kind === "beach" && u > SEA + 0.02 && Math.abs(v) < 3; }
+  wet(p: Point) { const { v, u } = this.local(p); if (this.kind === "park") { const pool = ([a, b, c, d]: Piece) => v > a && v < b && u > c && u < d, ring = Math.hypot((v - RIVER.v) / RIVER.a, (u - RIVER.u) / RIVER.b); return pool(SPLASH) || pool(WAVES) || pool([VOLLEY.v - VOLLEY.wide / 2 - 0.04, VOLLEY.v + VOLLEY.wide / 2 + 0.04, VOLLEY.u - VOLLEY.long / 2 - 0.05, VOLLEY.u + VOLLEY.long / 2 + 0.05]) || Math.abs(ring - 1) < RIVER.half / 0.68; } return this.kind === "club" ? v > POOL.v0 && v < POOL.v1 && u > POOL.u0 && u < POOL.u1 : this.kind === "beach" && u > SEA + 0.02 && Math.abs(v) < 3; }
   spot(id: string) { const s = this.plan.spots.find((x) => x.id === id)!; return this.at(s.v, s.u); }
   /** The spot that somebody is at. */
   near(p: Point): Spot | null { const { v, u } = this.local(p); let best: Spot | null = null, least = Infinity; for (const s of this.plan.spots) { const d = Math.hypot(v - s.v, u - s.u); if (d < (s.r ?? 0.075) && d < least) { least = d; best = s; } } return best; }
