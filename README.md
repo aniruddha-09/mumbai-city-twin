@@ -32,26 +32,30 @@ Two stories in chapters, in Hindi and Marathi as friends really talk, with Engli
 - **One crore.** Vedant finds a bag in a rickshaw. Krish wants a DJ set, Anand wants the police, Vedant has a loan nobody knows about, and Jugaad wants the bag back. The friend you listen to least is the one who disappears with it.
 - **What you do.** Follow somebody without being noticed, run from people on foot, ride with somebody behind you, talk your way out, and fight at the end. A chapter that goes wrong costs trust and is played again. Five endings each.
 - **Everything is solid.** Nobody walks through buses, autos, cars, standing trains, stalls or people. Drivers have something to say about it.
-- **Sound.** Horns, engines, rain, trains and dhol are made in the browser. The voices are 387 small files, made with `scripts/voices.py`.
+- **Sound.** Horns, engines, rain, trains and dhol are made in the browser. The voices are 447 small files, made with `scripts/voices.py`.
 
-## My Goregaon
+## Ani's Life
 
-The free roleplay. Ani's Villa is a house of two floors next to the society in Goregaon, with a pool, two guards, Mummy resting inside and two dogs who run to the door every time you come home.
+The free roleplay, without missions. Ani's Villa is a house of two floors next to the society in Goregaon, with a pool, two guards, Mummy and two dogs. The day is yours: drive, meet people, go on dates, play.
 
 ![The gate of Ani's Villa, with the garage behind it](docs/bungalow.jpg)
 
-- **The garage.** A black SUV, an orange supercar, a Bullet, a racing bike and an off-road bike. Each has its own speed, grip and sound. The off-road bike is the only one that does not mind the ground beside the road.
-- **Take one on any mission.** Pick it before you start, and it waits next to you.
-- **The radio.** Three stations play while you drive. The songs are made in the browser.
-- **Memes.** Bump into something, miss a train or win a fight, and a meme comes up with its own sound and voice. More of them hang over the big roads. The words are the ones that went viral in India from 2023 to 2026. The pictures are drawn for this game, and the voice is its own. Players can add pictures and clips of their own, which never leave their device.
-- **The day.** Greet Nora and Simba, bring Mummy hot jalebi, and then the day is free.
-- **The phone.** Press P to pick a place, call friends, read the diary, play songs, or add memes. Hearts, money and the diary are kept in the browser for the next day.
+- **Take anyone along.** Stand next to anybody and say "Come with me", or call them from the phone: Bot, Mummy, the guards, seven friends from Goregaon, five from college and everyone at the club. Up to four walk, ride and play with you.
+- **Ani's Beach.** A private beach near Goregaon with a big red heart of roses, dolphins in the sea and a cafe on the sand. Eat by the water, and take a photo at the heart.
+- **Ani's Waterpark.** Three big slides you really go down, into the pool. A wave pool, a tube race, water volleyball, a balloon fight and a rain dance. And a food court.
+- **Dates with Bot.** At the beach, the waterpark or any of the cafes, with flowers and gifts from the shops.
 - **Ani's Club.** A swimming race over two lengths, table tennis, badminton, carrom with real collisions, a dance floor on the beat, and a kitchen with eight cuisines. **Ani's Gym** has a bench, dumbbells and a treadmill.
-- **Bot and the friends.** Seven friends from Goregaon and five from college can come along, up to four at a time. Take Bot to eight cafes across the city or to the beach, buy flowers and gifts, and introduce Bot to everybody.
+- **The garage.** A black SUV, an orange supercar, a Bullet, a racing bike and an off-road bike. Each has its own speed, grip and sound. Any of them can come along on a mission.
+- **Songs while you drive.** Five Hindi songs, written for this game in the style of film songs and made with [`scripts/songs.py`](scripts/songs.py). Players can add songs from their own device, which stay there.
+- **Memes.** Now and then, when you bump into something, miss a train or win. More of them hang over the big roads. The pictures are drawn for this game. Players can add their own, which never leave their device.
+- **The phone.** Press P for places, people, the diary, songs and memes. Hearts, money and the diary are kept in the browser for the next day.
 - **BEST Colony and around.** The colony with its shops, Vasu's Sandwich, Tatu's, Sai Kripa, Prabodhan, Filmistan and the Ayyappa temple. They are drawn after what is public about them and are not copies of the buildings.
-- **Real songs.** They play in the player of YouTube, or from the player's own files. The game holds no copy.
 
-The rules are in [`src/game/house.ts`](src/game/house.ts) and [`src/game/roam.ts`](src/game/roam.ts). The places are in [`src/data/goregaon.ts`](src/data/goregaon.ts) and the sports in [`src/game/sports.ts`](src/game/sports.ts). The tests walk up the stairs, drive with all five vehicles, reach every place, play every sport and take Bot on a date.
+![A date at Ani's Beach](docs/beach.jpg)
+
+![Down the big slide at Ani's Waterpark](docs/waterpark.jpg)
+
+The rules are in [`src/game/house.ts`](src/game/house.ts) and [`src/game/roam.ts`](src/game/roam.ts). The places are in [`src/data/goregaon.ts`](src/data/goregaon.ts) and the sports in [`src/game/sports.ts`](src/game/sports.ts). The tests walk up the stairs, drive with all five vehicles, reach every place, ride every slide, win and lose every game, ask every person along and take Bot on a date.
 
 ![A swimming race in Ani's Club](docs/club.jpg)
 
@@ -114,7 +118,7 @@ Win the matter and Malad is yours. Win the revenge night and the rest of the cit
 
 The war is saved in the browser. All gangs, leaders and nicknames are made up.
 
-## Krish is missing
+## Finding friend
 
 Krish went out in the evening and did not come back. The game records all of Mumbai from 7 to 11 pm, every person and every train, and hides one kidnapping in it. You have until the first local to find him.
 
@@ -122,7 +126,7 @@ Krish went out in the evening and did not come back. The game records all of Mum
 
 - **Rewind the city** and watch any of 139 cameras. The crowd and the trains in a video are the ones that were really there.
 - **Follow the trail** by train, auto, tempo and car. Send friends to ask around, let the traffic police look for a number, and bring Nora and Simba once.
-- **Do not trust everybody.** Some people are paid to lie, some cameras are dead and some number plates are full of mud. A video makes a liar talk.
+- **Do not trust everybody.** At the higher levels people are paid to lie, cameras are dead and number plates are full of mud. A video makes a liar talk. The game always says what to do next, and whether Krish is on the video you watch.
 - **Name the house and the kidnapper.** Krish calls once, and the sounds behind his voice fit only one house. A wrong house warns them.
 - **Get him out** in a fight on their ground.
 
