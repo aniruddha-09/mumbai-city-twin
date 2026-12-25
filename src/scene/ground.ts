@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { City } from "../sim/city";
+import { grainy } from "./grain";
 import { Ribbons } from "./ribbon";
 
 const shape = (ring: number[], holes: number[][] = []) => {
@@ -12,13 +13,14 @@ const ROAD = new THREE.Color("#b7b4ad"), BIG_ROAD = new THREE.Color("#8b8a89"), 
 export class Ground {
   readonly group = new THREE.Group();
   readonly sea: THREE.Mesh;
+  /** Pale paper on the map, dusty earth on the street. */ private readonly soil = grainy(new THREE.MeshLambertMaterial({ color: "#f1ebdc" }), 190, 0.2) as THREE.MeshLambertMaterial;
   private readonly wards: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[] = [];
   private readonly glow: number[]; private readonly goal: number[];
   /** On the street a road is grey, however full it is, and areas do not glow. */
   private street = false; private tracks: THREE.Mesh | null = null;
   get plain() { return this.street; }
   /** The coloured line on the tracks goes under the rails that are laid on the street. */
-  set plain(on: boolean) { this.street = on; const m = this.tracks?.material as THREE.Material | undefined; if (m) { m.polygonOffset = !on; m.needsUpdate = true; } }
+  set plain(on: boolean) { this.street = on; this.soil.color.set(on ? "#cdbd9c" : "#f1ebdc"); const m = this.tracks?.material as THREE.Material | undefined; if (m) { m.polygonOffset = !on; m.needsUpdate = true; } }
   private reach = false; private readonly dashes: THREE.LineSegments; private readonly roads: THREE.Mesh; private readonly city: City;
 
   constructor(city: City) {
@@ -31,7 +33,7 @@ export class Ground {
 
     // Land is a thick slab, so the coast reads as the edge of a model.
     const slab = new THREE.ExtrudeGeometry(city.land.map(([outer, ...holes]) => shape(outer, holes)), { depth: 0.55, bevelEnabled: false }); flat(slab); slab.translate(0, -0.55, 0);
-    const land = new THREE.Mesh(slab, [new THREE.MeshLambertMaterial({ color: "#f1ebdc" }), new THREE.MeshLambertMaterial({ color: "#c9b793" })]); land.receiveShadow = true; layer(land, 0);
+    const land = new THREE.Mesh(slab, [this.soil, new THREE.MeshLambertMaterial({ color: "#c9b793" })]); land.receiveShadow = true; layer(land, 0);
 
     // Tidal flats and mangroves in the far corners would look bare, so parks get a second, darker tone.
     const green = layer(new THREE.Mesh(flat(new THREE.ShapeGeometry(city.green.map((g) => shape(g.ring)))), painted("#b3cf8e", 1)), 1); green.receiveShadow = true;
@@ -49,7 +51,7 @@ export class Ground {
 
     const roads = new Ribbons();
     city.roads.forEach(([a, b, , lanes, , name]) => roads.add([city.roadNodes[a * 2], city.roadNodes[a * 2 + 1], city.roadNodes[b * 2], city.roadNodes[b * 2 + 1]], 0.05 + lanes * 0.05, name >= 0 ? BIG_ROAD : ROAD, 0.0, 0.05));
-    this.roads = layer(roads.mesh({ depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5, limit: 3 }), 5); this.roads.receiveShadow = true;
+    this.roads = layer(roads.mesh({ depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5, limit: 3 }), 5); this.roads.receiveShadow = true; grainy(this.roads.material as THREE.Material, 300, 0.16);
 
     // White dashes down the middle of the road, for when you are close enough to see them.
     const marks: number[] = [], n = city.roadNodes;
@@ -92,7 +94,7 @@ export class Ground {
     const colour = this.roads.geometry.getAttribute("color") as THREE.BufferAttribute, c = new THREE.Color();
     for (let r = 0; r < speeds.length; r++) {
       const s = speeds[r], own = this.city.roads[r][5] >= 0 ? BIG_ROAD : ROAD;
-      if (this.plain) c.set("#77777a"); else if (s < 0) c.copy(s < -1.5 ? CLOSED : WATER); else if (s > 0.6) c.copy(own); else if (s > 0.3) c.copy(SLOW).lerp(own, (s - 0.3) / 0.3); else c.copy(JAMMED).lerp(SLOW, Math.max(0, (s - 0.1) / 0.2));
+      if (this.plain) c.set("#7c7d81"); else if (s < 0) c.copy(s < -1.5 ? CLOSED : WATER); else if (s > 0.6) c.copy(own); else if (s > 0.3) c.copy(SLOW).lerp(own, (s - 0.3) / 0.3); else c.copy(JAMMED).lerp(SLOW, Math.max(0, (s - 0.1) / 0.2));
       for (let v = 0; v < 4; v++) colour.setXYZ(r * 4 + v, c.r, c.g, c.b);
     }
     colour.needsUpdate = true;
@@ -100,8 +102,8 @@ export class Ground {
 
   /** Street lights come on with the dark. */
   update(dt: number, night: number, distance: number) {
-    this.dashes.visible = distance < 24;
-    (this.roads.material as THREE.MeshLambertMaterial).emissive.set("#c98a3c").multiplyScalar(night * 0.55);
+    this.dashes.visible = distance < 24 && !this.plain;
+    (this.roads.material as THREE.MeshLambertMaterial).emissive.set(this.plain ? "#a08e78" : "#c98a3c").multiplyScalar(night * (this.plain ? 0.13 : 0.55));
     this.wards.forEach((w, i) => { const held = i < this.city.wards.length ? this.owners?.[i] : null; if (held) { if (this.glow[i] < 0.02) w.material.color.copy(held); else w.material.color.lerp(held, Math.min(1, dt * 2.2)); } const goal = this.owners ? (held ? 0.66 : 0) : this.goal[i]; this.glow[i] += (goal - this.glow[i]) * Math.min(1, dt * 2.5); w.material.opacity = this.glow[i]; w.visible = this.glow[i] > 0.01 && !this.plain; });
     for (const { m, i } of this.outside) { const c = this.owners?.[i], k = m.material; if (c) { if (k.opacity < 0.02) k.color.copy(c); else k.color.lerp(c, Math.min(1, dt * 2.2)); } k.opacity += ((c ? 0.66 : 0) - k.opacity) * Math.min(1, dt * 2.5); m.visible = k.opacity > 0.01 && !this.plain; }
   }
@@ -115,6 +117,6 @@ function clip(ring: number[], b: { x0: number; x1: number; z0: number; z1: numbe
 }
 const STUCK = new THREE.Color("#e0202c");
 /** The metro runs on a viaduct, except Metro 3, which is underground and drawn flat. */
-export const trackHeight = (line: { kind: string; underground: boolean }) => (line.kind === "metro" && !line.underground ? 0.22 : 0.012);
+export const trackHeight = (line: { kind: string; underground: boolean }) => (line.kind === "metro" && !line.underground ? 0.42 : 0.012);
 /** Under 30 minutes, under an hour, under an hour and a half, longer. The same colours are in the legend. */
 const REACH = ["#12805c", "#7cbf3f", "#f0a81c", "#c0392b"].map((c) => new THREE.Color(c));

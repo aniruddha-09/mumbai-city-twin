@@ -2,12 +2,14 @@ import * as THREE from "three";
 import { Track, type City } from "../sim/city";
 import { trackHeight } from "./ground";
 import { MODELS } from "./models";
+import { paint, REAL } from "./real";
 
 /** Trains bend along their track one coach at a time. */
 export class Trains {
   readonly group = new THREE.Group(); /** The train whose middle coaches are drawn from the inside instead. */ hollow = -1; /** No other train is drawn right here, where it would stand in front of the camera. */ clear: { x: number; z: number } | null = null;
   private readonly tracks: Track[]; private readonly height: number[]; readonly lines: number[]; private readonly coaches: number[];
-  private readonly coach: THREE.InstancedMesh; private readonly cab: THREE.InstancedMesh;
+  /** Where the player is. Trains near them have doors, windows and wheels. */ street: { x: number; z: number } | null = null;
+  /** Coaches and cabs: as on the map, close by, and further down the line. */ private readonly rakes: [THREE.InstancedMesh, THREE.InstancedMesh][];
   private last: Float32Array; private now: Float32Array;
   private readonly at = [0, 0, 0]; private readonly m = new THREE.Matrix4(); private readonly q = new THREE.Quaternion(); private readonly p = new THREE.Vector3(); private readonly s = new THREE.Vector3();
 
@@ -15,8 +17,8 @@ export class Trains {
     this.tracks = city.lines.map((l) => new Track(l.path)); this.height = city.lines.map(trackHeight); this.lines = lines;
     this.coaches = lines.map((l) => (city.lines[l].kind === "local" ? 7 : 4));
     this.last = new Float32Array(lines.length * 3).fill(-1); this.now = this.last.slice();
-    const make = (g: THREE.BufferGeometry, n: number) => { const mesh = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }), n); mesh.frustumCulled = false; mesh.castShadow = true; mesh.count = 0; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.setColorAt(0, new THREE.Color()); this.group.add(mesh); return mesh; };
-    this.coach = make(MODELS.coach(), lines.length * 5); this.cab = make(MODELS.cab(), lines.length * 2);
+    const make = (g: THREE.BufferGeometry, n: number, m: THREE.Material = new THREE.MeshLambertMaterial({ vertexColors: true })) => { const mesh = new THREE.InstancedMesh(g, m, n); mesh.frustumCulled = false; mesh.castShadow = true; mesh.count = 0; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.setColorAt(0, new THREE.Color()); this.group.add(mesh); return mesh; };
+    this.rakes = [[make(MODELS.coach(), lines.length * 5), make(MODELS.cab(), lines.length * 2)], [make(REAL.coach(), 60, paint()), make(REAL.cab(), 30, paint())], [make(REAL.coach(true), lines.length * 5, paint()), make(REAL.cab(true), lines.length * 2, paint())]];
     this.colours = city.lines.map((l) => new THREE.Color(l.colour).lerp(new THREE.Color("#ffffff"), 0.1));
   }
   private readonly colours: THREE.Color[];
@@ -31,7 +33,7 @@ export class Trains {
   place(t: number, mix: number) { const d = this.distance(t, mix); this.tracks[this.lines[t]].point(Math.max(0, d), this.at); return this.at; }
 
   update(mix: number, size: number) {
-    let cabs = 0, coaches = 0; const up = new THREE.Vector3(0, 1, 0);
+    const count = this.rakes.map(() => [0, 0]), up = new THREE.Vector3(0, 1, 0);
     for (let t = 0; t < this.lines.length; t++) {
       const d = this.distance(t, mix); if (d < 0) continue;
       const l = this.lines[t], way = this.now[t * 3 + 1] ? -1 : 1, n = this.coaches[t], long = size * (n > 4 ? 1 : 0.8);
@@ -42,11 +44,11 @@ export class Trains {
         const end = k === 0 || k === n - 1, facing = (way > 0 ? 0 : Math.PI) + (k === n - 1 ? Math.PI : 0), side = size * 0.2 * way;
         this.p.set(this.at[0] + Math.sin(this.at[2]) * side, this.height[l], this.at[1] - Math.cos(this.at[2]) * side);
         this.q.setFromAxisAngle(up, -this.at[2] + facing); this.s.setScalar(long); this.s.y = this.s.z = size; this.m.compose(this.p, this.q, this.s);
-        const mesh = end ? this.cab : this.coach, i = end ? cabs++ : coaches++;
+        const away = this.street ? Math.hypot(this.at[0] - this.street.x, this.at[1] - this.street.z) : 0; if (away > 40) continue;
+        const set = !this.street ? 0 : away < 2.6 ? 1 : 2, kind = end ? 1 : 0, mesh = this.rakes[set][kind]; if (count[set][kind] >= mesh.instanceMatrix.count) continue; const i = count[set][kind]++;
         mesh.setMatrixAt(i, this.m); mesh.setColorAt(i, this.colours[l]);
       }
     }
-    this.coach.count = coaches; this.cab.count = cabs;
-    for (const m of [this.coach, this.cab]) { m.instanceMatrix.needsUpdate = true; m.instanceColor!.needsUpdate = true; }
+    this.rakes.forEach((pair, set) => pair.forEach((m, kind) => { m.count = count[set][kind]; m.instanceMatrix.needsUpdate = true; m.instanceColor!.needsUpdate = true; }));
   }
 }
