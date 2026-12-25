@@ -15,6 +15,8 @@ CAST = {
     "Hawaldar Patil": (MAN, 0.94, 1.1), "Bunty": (MAN, 1.22, 0.9), "Pakya": (MAN, 1.13, 0.84), "Seth": (MAN, 0.92, 1.02), "Ramu kaka": (MAN, 0.86, 1.16), "Kadam kaka": (MAN, 0.82, 1.2), "Jugaad": (MAN, 1.02, 0.84), "Kalia": (MAN, 0.8, 0.92),
     "Chhotu": (MAN, 1.26, 0.9), "Unknown": (MAN, 0.74, 1.1), "Driver": (MAN, 0.96, 0.84), "Rickshaw": (MAN, 1.06, 0.86), "Didi": (WOMAN, 1.04, 0.95), "Doctor": (WOMAN, 0.97, 0.95), "Mummy": (WOMAN, 0.92, 1.02), "Naik aunty": (WOMAN, 0.88, 0.96),
     "Meme": (MAN, 1.1, 0.88), "Guard Sawant": (MAN, 0.9, 0.98), "Guard More": (MAN, 0.98, 1.0),
+    "Bot": (WOMAN, 1.12, 0.94), "Neel": (MAN, 1.06, 0.92), "Shahbuddin": (MAN, 0.95, 0.94), "Prathamesh": (MAN, 1.02, 0.9), "Prashil": (MAN, 1.18, 0.92), "Rishiraj": (MAN, 1.08, 0.94), "Keshav": (MAN, 0.97, 0.98), "Ashish": (MAN, 1.13, 0.96), "Santosh": (MAN, 0.91, 0.95), "Sahil": (MAN, 1.2, 0.9),
+    "DJ Bunty": (MAN, 0.93, 0.84), "Trainer Rocky": (MAN, 0.83, 0.92), "Coach Rane": (MAN, 0.89, 0.94),
 }
 lines, models, out = json.load(open(sys.argv[1])), sys.argv[2], sys.argv[3]
 os.makedirs(out, exist_ok=True)
