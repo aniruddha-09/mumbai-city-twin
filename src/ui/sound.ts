@@ -1,9 +1,18 @@
 import { voiceOf, type Line } from "../game/lines";
+import type { Sting } from "../data/memes";
 import type { Noise } from "../game/journey";
 
 /** Which background can be heard, and how loud, from 0 to 1. */
 export type Bed = { street: number; rain: number; engine: number; /** 0 is standing, 1 is full speed. */ revs: number; train: number; drums: number; heart: number };
 const KEY = "sound", SILENT: Bed = { street: 0, rain: 0, engine: 0, revs: 0, train: 0, drums: 0, heart: 0 };
+
+type Song = { name: string; bpm: number; /** How late every second note comes. */ swing: number; /** The lowest note of each bar. */ roots: number[]; minor: boolean; scale: number[]; /** Sixteen steps to a bar. A dot is a rest, a digit a note. */ kick: string; snare: string; hat: string; bass: string; tune: string[]; lead: OscillatorType; long: number; bright: number; dhol?: boolean };
+/** Three songs written for this game. */
+const SONGS: Song[] = [
+  { name: "Dhol FM", bpm: 116, swing: 0.12, roots: [50, 50, 55, 50], minor: false, scale: [0, 2, 4, 7, 9, 12, 14, 16], kick: "x..x..x.x..x..x.", snare: "..x..x.x..x.xx.x", hat: "x.x.x.x.x.x.x.x.", bass: "0..0..0.7..7..0.", tune: ["5.4.3.4.5..43...", "3.2.1.2.3..21...", "4.5.6.5.4.3.2...", "2.3.4.32.1.0...."], lead: "sawtooth", long: 1.7, bright: 1100, dhol: true },
+  { name: "Night Drive", bpm: 104, swing: 0, roots: [45, 41, 48, 43], minor: false, scale: [0, 2, 4, 7, 9, 12, 14, 16], kick: "x...x...x...x...", snare: "....x.......x...", hat: "..x...x...x...x.", bass: "0.00.00.0.00.0c.", tune: ["5...4...3...2...", "4.....3.2.......", "5...6...7...5...", "3..4..5........."], lead: "square", long: 3.4, bright: 900 },
+  { name: "Radio Tapri", bpm: 82, swing: 0.3, roots: [48, 45, 50, 43], minor: true, scale: [0, 3, 5, 7, 10, 12, 15, 17], kick: "x.....x...x.....", snare: "....x.......x..x", hat: "x.x.x.x.x.x.x.x.", bass: "0.....7...5...3.", tune: ["..3...4.5...4...", "3.....2.1.......", "..4.5...7...5...", "4...3...2...0..."], lead: "triangle", long: 3, bright: 700 },
+];
 
 /** Every sound of the game is made here in the browser, except the voices, which are small files. */
 class Sound {
@@ -25,6 +34,20 @@ class Sound {
 
   private tone(f: number, to: number, at: number, long: number, loud: number, type: OscillatorType = "sine") { const c = this.ctx!, o = c.createOscillator(), g = c.createGain(), t = c.currentTime + at; o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(to, t + long); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(loud, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0008, t + long); o.connect(g).connect(this.out); o.start(t); o.stop(t + long + 0.02); }
   private puff(f: number, at: number, long: number, loud: number, kind: BiquadFilterType = "lowpass") { const c = this.ctx!, s = c.createBufferSource(), q = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime + at; s.buffer = this.air; q.type = kind; q.frequency.value = f; g.gain.setValueAtTime(loud, t); g.gain.exponentialRampToValueAtTime(0.0008, t + long); s.connect(q).connect(g).connect(this.out); s.start(t, Math.random()); s.stop(t + long + 0.02); }
+  /** The sound that comes with a meme. */
+  sting(s: Sting) {
+    if (this.muted || !this.ctx) return;
+    switch (s) {
+      case "boom": this.puff(140, 0, 0.9, 0.8); this.tone(88, 26, 0, 1.1, 0.75); this.tone(44, 24, 0.05, 1.2, 0.5, "triangle"); break;
+      case "sad": [466, 440, 415].forEach((f, i) => this.tone(f, f * 0.98, i * 0.26, 0.26, 0.12, "sawtooth")); this.tone(392, 330, 0.78, 0.8, 0.13, "sawtooth"); break;
+      case "scratch": this.puff(1900, 0, 0.12, 0.6, "bandpass"); this.puff(900, 0.12, 0.2, 0.6, "bandpass"); this.tone(900, 120, 0.02, 0.28, 0.14, "sawtooth"); break;
+      case "fanfare": [392, 392, 523, 659].forEach((f, i) => this.tone(f, f, [0, 0.12, 0.24, 0.42][i], i === 3 ? 0.5 : 0.13, 0.13, "square")); this.tone(784, 784, 0.42, 0.5, 0.1, "square"); break;
+      case "crickets": for (let k = 0; k < 3; k++) for (let i = 0; i < 4; i++) this.tone(4300, 4250, k * 0.42 + i * 0.045, 0.03, 0.06); break;
+      case "bell": this.tone(1240, 1235, 0, 0.9, 0.16); this.tone(2480, 2470, 0, 0.5, 0.07); break;
+      case "rise": this.tone(160, 1100, 0, 0.55, 0.12, "sawtooth"); this.puff(2600, 0.1, 0.5, 0.2, "highpass"); break;
+      case "boing": this.tone(180, 620, 0, 0.12, 0.25, "triangle"); this.tone(620, 210, 0.12, 0.16, 0.22, "triangle"); this.tone(210, 420, 0.28, 0.12, 0.14, "triangle"); break;
+    }
+  }
   play(kind: Noise | "ting" | "win" | "lose" | "dhol") {
     if (this.muted || !this.ctx) return;
     switch (kind) {
@@ -32,6 +55,9 @@ class Sound {
       case "thud": this.puff(260, 0, 0.22, 0.7); this.tone(110, 45, 0, 0.2, 0.5); break;
       case "hit": this.puff(1300, 0, 0.09, 0.5, "bandpass"); this.tone(190, 60, 0, 0.12, 0.4); break;
       case "whistle": for (const t of [0, 0.3]) this.tone(2350, 2250, t, 0.24, 0.1); break;
+      case "bark": for (const t of [0, 0.17]) { this.tone(520, 210, t, 0.1, 0.26, "sawtooth"); this.puff(900, t, 0.09, 0.3, "bandpass"); } break;
+      case "engine": this.puff(500, 0, 0.3, 0.3, "bandpass"); for (let i = 0; i < 5; i++) this.tone(70, 60, i * 0.09, 0.08, 0.3, "sawtooth"); this.tone(60, 170, 0.45, 0.5, 0.22, "sawtooth"); break;
+      case "beep": for (const f of [392, 494]) this.tone(f, f, 0, 0.32, 0.1, "square"); break;
       case "coin": this.tone(1560, 1550, 0, 0.16, 0.13); this.tone(2090, 2080, 0.07, 0.3, 0.12); break;
       case "paper": this.puff(3200, 0, 0.12, 0.2, "highpass"); break;
       case "ting": this.tone(880, 878, 0, 0.13, 0.12); this.tone(1320, 1318, 0.1, 0.28, 0.12); break;
@@ -50,7 +76,28 @@ class Sound {
     if (b.train > 0.4 && (i % 4 === 0 || i % 4 === 1)) this.puff(520, 0, 0.07, 0.2 * b.train, "bandpass"); if (b.drums) { const k = i % 8; if (k === 0 || k === 3 || k === 6) this.drum(0, true); if (k === 2 || k === 4 || k === 5 || k === 7) this.drum(0, false); if (k === 5) this.drum(0.125, false); }
     if (b.heart && i % 4 === 0) { this.tone(62, 44, 0, 0.16, 0.5 * b.heart); this.tone(56, 40, 0.22, 0.16, 0.35 * b.heart); } if (b.street > 0.5 && Math.random() < 0.014) { const f = 330 + Math.random() * 180; this.tone(f, f, 0, 0.3, 0.018, "square"); }
   }
-  quiet() { this.hear(SILENT); this.hush(); }
+  quiet() { this.hear(SILENT); this.hush(); this.radio(false); }
+
+  // ---- The radio of the car. All three songs are played here, note by note. -----------------------------------------
+  /** Which station is on, or -1 for none. */ station = (() => { try { const n = Number(localStorage.getItem("radio") ?? 0); return n >= -1 && n < SONGS.length ? n : 0; } catch { return 0; } })(); private speaker: GainNode | null = null; private at = 0; private note = 0;
+  get stationName() { return this.station < 0 ? "off" : SONGS[this.station].name; }
+  /** The next station. After the last one it is off. */
+  tune() { this.station = this.station + 1 >= SONGS.length ? -1 : this.station + 1; this.note = 0; this.at = 0; try { localStorage.setItem("radio", String(this.station)); } catch { /* private window */ } }
+  /** Called again and again. Plans the notes of the next moment. */
+  radio(on: boolean) {
+    const c = this.ctx; if (!c) return; if (!this.speaker) { this.speaker = c.createGain(); this.speaker.gain.value = 0; this.speaker.connect(this.out); } const play = on && this.station >= 0 && !this.muted; this.speaker.gain.setTargetAtTime(play ? (this.speaking ? 0.22 : 0.62) : 0, c.currentTime, 0.12); if (!play) { this.at = 0; return; }
+    const s = SONGS[this.station], step = 60 / s.bpm / 4; if (this.at < c.currentTime) this.at = c.currentTime + 0.05;
+    while (this.at < c.currentTime + 0.35) { const i = this.note++, bar = Math.floor(i / 16), k = i % 16, t = this.at + (k % 2 ? step * s.swing : 0), hz = (n: number) => 440 * 2 ** ((n - 69) / 12), root = s.roots[bar % s.roots.length], part = bar % 16;
+      if (s.kick[k] !== ".") this.beatOf("kick", t); if (part > 1 && s.snare[k] !== ".") this.beatOf(s.dhol ? "slap" : "snare", t); if (s.hat[k] !== ".") this.beatOf("hat", t);
+      const b = s.bass[k]; if (part > 0 && b !== ".") this.pluck(hz(root - 12 + Number.parseInt(b, 16)), t, step * 1.8, 0.2, "triangle", 420);
+      if (k === 0) for (const n of s.minor ? [0, 3, 7, 10] : [0, 4, 7, 9]) this.pluck(hz(root + 12 + n), t, step * 15, 0.028, "sawtooth", s.bright, 0.12);
+      if (part > 3) { const n = s.tune[(bar % s.tune.length)][k]; if (n !== ".") this.pluck(hz(root + 24 + s.scale[Number.parseInt(n, 16)]), t, step * s.long, 0.07, s.lead, s.bright * 2.4); } this.at += step; }
+  }
+  private pluck(f: number, t: number, long: number, loud: number, type: OscillatorType, cut: number, soft = 0.008) { const c = this.ctx!, o = c.createOscillator(), q = c.createBiquadFilter(), g = c.createGain(); o.type = type; o.frequency.value = f; q.type = "lowpass"; q.frequency.value = cut; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(loud, t + soft); g.gain.exponentialRampToValueAtTime(0.0006, t + long); o.connect(q).connect(g).connect(this.speaker!); o.start(t); o.stop(t + long + 0.02); }
+  private beatOf(kind: "kick" | "snare" | "slap" | "hat", t: number) {
+    const c = this.ctx!; if (kind === "kick" || kind === "slap") { const o = c.createOscillator(), g = c.createGain(), hi = kind === "slap"; o.frequency.setValueAtTime(hi ? 300 : 130, t); o.frequency.exponentialRampToValueAtTime(hi ? 170 : 45, t + 0.11); g.gain.setValueAtTime(hi ? 0.24 : 0.5, t); g.gain.exponentialRampToValueAtTime(0.0008, t + (hi ? 0.12 : 0.24)); o.connect(g).connect(this.speaker!); o.start(t); o.stop(t + 0.3); if (!hi) return; }
+    const s = c.createBufferSource(), q = c.createBiquadFilter(), g = c.createGain(), long = kind === "hat" ? 0.04 : 0.13; s.buffer = this.air; q.type = kind === "hat" ? "highpass" : "bandpass"; q.frequency.value = kind === "hat" ? 7000 : 1700; g.gain.setValueAtTime(kind === "hat" ? 0.07 : 0.24, t); g.gain.exponentialRampToValueAtTime(0.0008, t + long); s.connect(q).connect(g).connect(this.speaker!); s.start(t, Math.random()); s.stop(t + long + 0.02);
+  }
 
   private file(id: string) { let p = this.files.get(id); if (!p) { p = fetch(`${import.meta.env.BASE_URL}voice/${id}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error("no voice")))).then((b) => this.ctx!.decodeAudioData(b)).catch(() => null); this.files.set(id, p); } return p; }
   /** Fetches a voice before it is needed. */
