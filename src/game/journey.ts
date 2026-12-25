@@ -15,7 +15,7 @@ import { BRIDGE, PLATFORM, planTrip, together, type Point, type Spot, type Step,
 export type Input = { x: number; y: number; run: boolean; look: number };
 /** What the city looks like right now. */
 export type View = { time: number; trains: Float32Array; place: (train: number) => ArrayLike<number>; roads: Float32Array | null; scenes: Scene[] };
-export type Mode = "walk" | "auto" | "bus" | "wait" | "train" | "scooty" | /** In or on something from the garage. */ "drive" | "act" | "cricket" | "fight" | "festival" | "brawl" | "over";
+export type Mode = "walk" | "auto" | "bus" | "wait" | "train" | "scooty" | /** In or on something from the garage. */ "drive" | "act" | "cricket" | "fight" | "festival" | "brawl" | /** A game at the club or in the gym. */ "sport" | "over";
 export type Trouble = { floods: Flood[]; incidents: Incident[]; /** Closed for everyone. */ roads?: number[] };
 export type DayKind = "normal" | "bad" | "rain";
 export const DAYS: { id: DayKind; name: string; note: string }[] = [
@@ -37,12 +37,12 @@ export const metres = (d: number) => (d < 9.5 ? `${Math.max(10, Math.round(d * 1
 export type Stand = Point & { kind: "auto" | "bus" | "food"; angle: number; name: string };
 
 /** A friend or a dog. pose is 0 standing, 1 sitting on a scooty, 2 sitting on the ground, 3 sitting on a bench, 4 lying on the ground. */
-export type Actor = Point & { name: string; dog: boolean; heading: number; pace: number; stride: number; pose: 0 | 1 | 2 | 3 | 4; ball: boolean; /** Arms that do something else than swing: 0 hangs down, 1.6 points ahead, 3 is up. */ arms?: [number, number] | null; /** Holds a stick. */ stick?: boolean; /** Clothes, for people who are not in the lists of friends. */ look?: { shirt: string; trousers: string }; /** On the other side. */ rival?: boolean; /** Leads the other side. */ chief?: boolean; lean?: number; /** Inside the college: how high the floor is, and which floor. */ y?: number; floor?: number };
+export type Actor = Point & { name: string; dog: boolean; heading: number; pace: number; stride: number; pose: 0 | 1 | 2 | 3 | 4; ball: boolean; /** Arms that do something else than swing: 0 hangs down, 1.6 points ahead, 3 is up. */ arms?: [number, number] | null; /** Holds a stick. */ stick?: boolean; /** Clothes, for people who are not in the lists of friends. */ look?: { shirt: string; trousers: string; woman?: boolean }; /** Walks along with the player, and steps aside. */ soft?: boolean; /** On the other side. */ rival?: boolean; /** Leads the other side. */ chief?: boolean; lean?: number; /** Inside the college: how high the floor is, and which floor. */ y?: number; floor?: number };
 export type Scooter = Point & { heading: number; /** Names of who sits on it, the driver first. An empty name is the player. */ on: string[]; /** A scooty if nothing is said. */ kind?: Kind };
 export type Start = { time: number; money: number; deadline: number; /** Nothing blocks the way. */ quiet: boolean };
 
 export type Vehicle = Box & { speed: number };
-export type Noise = "horn" | "thud" | "hit" | "whistle" | "coin" | "paper" | "bark" | "engine" | "beep";
+export type Noise = "horn" | "thud" | "hit" | "whistle" | "coin" | "paper" | "bark" | "engine" | "beep" | "bell" | "dhol";
 
 /** One morning as one person: from the front door to work. Only rules live here, no drawing. */
 export class Journey {
@@ -50,7 +50,7 @@ export class Journey {
   mode: Mode = "walk"; energy = 100; money = PURSE; time = START_TIME; deadline: number; stars = 0; late = false; arrivedAt = 0;
   readonly steps: Step[]; step = 0; train = -1; push = 0; news = ""; private newsLeft = 0; rate = RATE.street;
   /** On a chair or bench. */ sitting = false;
-  arms: [number, number] | null = null; fallen = false; stick = false;
+  arms: [number, number] | null = null; fallen = false; stick = false; /** Leans forward, for swimming. */ lean = 0;
   readonly cast: Actor[] = []; readonly scooters: Scooter[] = []; ball: (Point & { y: number }) | null = null; talk: Hud["talk"] = null; /** Places with a name board. */ gates: Spot[];
   /** The inside of the train, while in it, and the way it goes. */ coach: Coach | null = null; coachAt = { x: 0, z: 0, angle: 0 }; private missed = false; /** How many times the train went on with the player still inside. */ carried = 0; private chatter = 0;
   path: number[] = []; readonly stands: Stand[] = []; trouble: Trouble = { floods: [], incidents: [] }; /** A piece of road that is kept free of traffic and passers-by. */ closed: { x: number; z: number; r: number } | null = null;
@@ -59,7 +59,7 @@ export class Journey {
   protected ticket = false; private boarding = -1; private need = 5; private bus = 0; protected replan = 0; /** The city as it was last seen. */ protected sight!: View; private stoppedFor = 0; private lastAt = new Float32Array(0); private lastTime = 0; private readonly halted: Uint8Array; private legs = 0; private broke = false; private nearly = 0;
   private readonly people: City; /** Roads that the person has seen to be blocked. */ private readonly shut = new Set<number>(); private readonly seen = new Set<number>(); /** Round things in the street that cannot be walked through. */ things: { x: number; z: number; r: number }[] = []; /** Empty autos and taxis driving past. */ cabs: Point[] = []; /** Everything that drives past. */ vehicles: Vehicle[] = []; /** Parked autos, stalls and shelters. */ solids: Box[] = []; /** The line that is being said, for the voice. */ voice: Line | null = null; /** Somebody is still speaking. */ speaking = false; /** Things that were just heard. */ readonly noises: Noise[] = []; private honked = 0; private weave = 0;
 
-  /** What stands in the garage of the bungalow, or wherever it was left. */ readonly garage: Scooter[] = []; wheels: Scooter | null = null; protected speed = 0; protected scrape = 0; private fastFor = 0; private noRoad = 0; bumps = 0; private knocked = 0;
+  /** What stands in the garage of the bungalow, or wherever it was left. */ readonly garage: Scooter[] = []; wheels: Scooter | null = null; protected speed = 0; protected scrape = 0; private fastFor = 0; private noRoad = 0; /** How long the vehicle has been away from every road. */ private lost = 0; bumps = 0; private knocked = 0;
   /** The ground floor or upstairs in the bungalow. */ storey: 0 | 1 = 0; /** The people and dogs of the bungalow. */ readonly household: Household | null = null;
   meme: Meme | null = null; private memeLeft = 0; private memeRest = 6; private readonly told = new Map<Mood, number>(); private idle = 0; private fell = false; /** Nothing pops up in the middle of a scene. */ protected get busy() { return !!this.talk; }
 
@@ -203,7 +203,7 @@ export class Journey {
     for (const b of this.rakes(view)) if (same() && !b.moving && outOf(p, b, BODY)) hit = true;
     for (const s of this.scooters) if (same(this.town.deck(s.x, s.z, this.height)) && outOf(p, { ...s, long: 0.03, wide: 0.01, angle: s.heading }, BODY)) hit = true;
     for (const g of this.garage) if (same(this.town.deck(g.x, g.z, this.height)) && Math.abs(g.x - p.x) < 0.2 && Math.abs(g.z - p.z) < 0.2 && outOf(p, boxOf(g), BODY)) hit = true;
-    for (const a of this.cast) if (!a.dog && a.floor === undefined && a.pose !== 1 && outOfRound(p, a, 0.034)) hit = true;
+    for (const a of this.cast) if (!a.dog && !a.soft && a.floor === undefined && a.pose !== 1 && outOfRound(p, a, 0.034)) hit = true;
     if (!hit) return; const free = this.atVilla ? this.town.villa!.slide(p, 0, BODY) : this.town.slide(this, p, BODY); this.x = free.x; this.z = free.z;
   }
   // ---- Driving ---------------------------------------------------------------------------------------------------
@@ -226,7 +226,7 @@ export class Journey {
     const g = this.wheels!, s = SPECS[g.kind!]; this.knocked = Math.max(0, this.knocked - dt); this.energy = Math.min(100, this.energy + dt * 2);
     if (this.roll(dt, input, s, view) && !this.knocked) { this.knocked = 1.5; this.bumps++; this.fun("bump"); }
     g.x = this.x; g.z = this.z; g.heading = this.heading; const road = this.town.onRoad(this.x, this.z), home = !!this.town.villa?.onPlot(this, 0.1);
-    this.noRoad = road || home || s.off === 1 ? 0 : this.noRoad + dt; if (this.noRoad > 2.5) { this.noRoad = -12; this.fun("offroad"); } this.fastFor = this.pace > s.top * 1.12 ? this.fastFor + dt : 0; if (this.fastFor > 4) { this.fastFor = -15; this.fun("fast"); }
+    this.lost = road || home ? 0 : this.lost + dt; this.noRoad = road || home || s.off === 1 ? 0 : this.noRoad + dt; if (this.noRoad > 2.5) { this.noRoad = -12; this.fun("offroad"); } this.fastFor = this.pace > s.top * 1.12 ? this.fastFor + dt : 0; if (this.fastFor > 4) { this.fastFor = -15; this.fun("fast"); }
     if (!this.quietGoal && !this.stays && this.steps[this.step].kind === "walk" && this.far() < 0.3 && Math.abs(this.speed) < 0.75) { this.dismount(); const t = this.target(); if (this.far() < 0.45) { this.x = t.x; this.z = t.z; } }
   }
   /** One moment behind the wheel or on a saddle: forward and back for speed, left and right to steer. Tells whether something was hit hard. */
@@ -338,7 +338,7 @@ export class Journey {
     if (this.mode === "auto" || this.mode === "bus") return this.ride!.blocked && this.mode === "auto" ? [{ id: "around", text: "Ask the driver to go around" }, { id: "out", text: "Get out" }] : [{ id: "out", text: "Get out here" }, null];
     const door = this.atDoor(view);
     if (door >= 0) { const l = this.trainLines[door], name = this.destination(l, view.trains[door * 3 + 1]); return [{ id: "board", text: this.need > 6 ? `Push into the ${name} train` : `Get on the ${name} train`, off: !this.ticket && this.money < TICKET ? "No money for a ticket" : undefined }, null]; }
-    if (this.mode === "drive") return [{ id: "park", text: Math.abs(this.speed) > 0.5 ? "Slow down to get out" : "Get out", off: Math.abs(this.speed) > 0.5 ? "Too fast" : undefined }, { id: "horn", text: "Horn" }];
+    if (this.mode === "drive") return [{ id: "park", text: Math.abs(this.speed) > 0.5 ? "Slow down to get out" : "Get out", off: Math.abs(this.speed) > 0.5 ? "Too fast" : undefined }, this.lost > 4 ? { id: "road", text: "Back to the road" } : { id: "horn", text: "Horn" }];
     const out: Option[] = [], own = this.nearWheels(); if (own) out.push({ id: "mount", text: `${SPECS[own.kind!].car ? "Drive" : "Ride"} the ${SPECS[own.kind!].name}` }); const visit = this.household?.option(); if (visit && visit.id !== "pat") out.push(visit);
     if (this.far() > 1.5) {
       if (this.at("bus")) out.push({ id: "bus", text: `Wait for the bus to ${this.targetName()}, ${rupees(BUS)}`, off: this.money < BUS ? "Not enough money" : undefined });
@@ -354,6 +354,7 @@ export class Journey {
     switch (id) {
       case "mount": this.mount(this.nearWheels()!); break;
       case "park": this.dismount(); break;
+      case "road": { const r = this.town.nearestRoad(this.x, this.z), [a, b] = this.people.roads[r.road], n = this.people.roadNodes, w = Math.atan2(n[b * 2 + 1] - n[a * 2 + 1], n[b * 2] - n[a * 2]), i = this.path.findIndex((_, k) => k > 1 && k % 2 === 0 && Math.hypot(this.path[k] - r.x, this.path[k + 1] - r.z) > 0.4), to = i < 0 ? w : Math.atan2(this.path[i + 1] - r.z, this.path[i] - r.x); this.x = r.x; this.z = r.z; this.heading = this.yaw = Math.cos(to - w) >= 0 ? w : w + Math.PI; this.speed = this.lost = 0; this.height = this.town.deck(r.x, r.z, this.height); this.replan = 0; break; }
       case "horn": this.noises.push("beep"); break;
       case "mummy": case "guard": case "pat": this.household!.press(id); break;
       case "eat": this.money -= SNACK; this.energy = Math.min(100, this.energy + SNACK_ENERGY); this.say("One vada pav, extra chutney."); this.fun("food"); break;
