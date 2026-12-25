@@ -6,6 +6,20 @@ A live 3D Mumbai where 30,000 simulated people commute. Shut a station or flood 
 
 ![Eight flooded places in the morning rush. Violet vehicles changed route and red ones are stuck.](docs/cloudburst.jpg)
 
+## Ten days to visarjan
+
+One story that joins all the games. Ganpati has come, and in ten days everyone takes Bappa to the sea. Every morning and every evening there is one choice, and nothing can be done twice.
+
+![Bappa on the way into the sea at Aksa beach, with everybody who came](docs/visarjan.jpg)
+
+- **People remember.** Rishiraj comes to your fights if you were at college. Skip the office and Boss comes for you. Leave the dogs alone for too long and they will not help you search.
+- **Leaders remember too.** After a fight, invite the leader to the visarjan or make them say sorry in front of everyone. The angry ones attack your areas, and one of them takes Krish.
+- **The city gets in the way.** On rainy days the low roads are under water, on others the trains break down, and you may have to ride through it to a fight. Come late, and there are more of them.
+- **Your areas help you.** People there never lie to you in the search for Krish, and the cameras work.
+- **The last day.** Everyone you helped walks with Bappa, in their own colour. Everyone who is still angry comes to the beach to stop it. There are seven endings, and every new story has other weather and other enemies.
+
+The rules are in [`src/game/saga.ts`](src/game/saga.ts) without any drawing. The tests play more than a thousand whole stories to check that none gets stuck and that every ending can happen.
+
 ## The game: reach work on time
 
 Press **Play the game** and you are one person on the street. It is 8:30 am, you have ₹200 and an office to reach.
