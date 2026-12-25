@@ -244,6 +244,17 @@ kbd { font: 700 16px/1 Mukta, system-ui, sans-serif; background: var(--ink); col
 @media (max-width: 899px) { .talk.both span { font-size: 17.5px; } .talk.both small { font-size: 15px; } }
 @media (min-width: 900px), (max-height: 520px) and (min-width: 560px) { .missions li:not(.open) .what { padding: 60px 0 22px; display: flex; } .missions li:not(.open) .what b { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; font-size: clamp(22px, 1.9vw, 34px); margin-left: calc(50% - var(--s) / 2 - .5em); line-height: 1; } .missions li:not(.open) .what { background: linear-gradient(transparent, rgb(0 0 0 / .55)); top: 0; align-items: flex-end; } }
 @media (max-height: 520px) and (min-width: 560px) { .missions li:not(.open) .what b { font-size: 18px; } .missions li:not(.open) .what { padding: 10px 0 12px; } }
-@media (max-width: 899px) and (min-height: 521px) { .missions ul { min-height: 820px; } }
+@media (max-width: 899px) and (min-height: 521px) { .missions ul { min-height: 920px; } }
 @media (min-width: 900px) { .talk.both:has(~ .answers) { bottom: 206px; } }
 @media (max-width: 899px) and (min-height: 521px) { .watch { top: 84px; left: 12px; transform: none; width: calc(100% - 144px); } .talk.both:has(~ .watch) { bottom: 336px; } .talk.both:has(~ .answers) { bottom: 282px; } }
+
+/* Memes, and the vehicles of the garage */
+.meme { position: absolute; z-index: 2; left: 16px; top: 104px; width: 300px; margin: 0; border: 4px solid var(--ink); border-radius: 8px; overflow: hidden; background: var(--ink); box-shadow: 0 6px 18px rgb(0 0 0 / .35); transform: rotate(-2deg); animation: meme .32s cubic-bezier(.2, 1.7, .4, 1); pointer-events: none; } .meme canvas { display: block; width: 100%; height: auto; } .meme figcaption { color: #fff; font-size: 14.5px; font-weight: 600; line-height: 1.25; padding: 5px 10px 4px; } @keyframes meme { from { transform: rotate(9deg) scale(.4); opacity: 0; } }
+.meme.still { position: static; width: 100%; max-width: 280px; margin: 0 0 12px; box-shadow: none; }
+.rides button::first-letter { text-transform: uppercase; } .rides { border: 0; margin: 12px 0 4px; padding: 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; } .rides legend { font-weight: 700; font-size: 16px; margin-bottom: 6px; padding: 0; } .rides button { border: 1.5px solid var(--ink); border-radius: 5px; padding: 8px 10px 6px; text-align: left; font-size: 16px; } .rides button[aria-pressed="true"] { background: var(--yellow); }
+.acts.wheel { grid-auto-flow: column; bottom: 24px; } @media (min-width: 900px) { .acts.wheel { left: max(50%, 540px); } } .acts.wheel .act { margin: 0; }
+@media (max-width: 899px) and (orientation: portrait) { .acts.wheel { bottom: 238px; } } @media (max-height: 520px) and (min-width: 560px) { .acts.wheel { bottom: 12px; } }
+@media (max-width: 1199px) { .meme { width: 216px; } }
+@media (max-width: 899px) and (orientation: portrait) { .meme { top: 96px; left: 12px; width: 210px; } .say { top: 304px; } .meme.still { width: 200px; margin-bottom: 8px; } .meme figcaption { font-size: 13px; } }
+@media (max-height: 520px) and (min-width: 560px) { .meme { top: 84px; width: 170px; } .meme.still { display: none; } .meme figcaption { display: none; } }
+@media (prefers-reduced-motion: reduce) { .meme { animation: none; } }

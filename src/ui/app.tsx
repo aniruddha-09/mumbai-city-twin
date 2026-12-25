@@ -166,7 +166,7 @@ export function App() {
   /** The game always starts at half past eight on a fresh day. */
   const begin = (c: Choice) => {
     const w = world.current; if (!w) return; if (!c.rescue) { setHunt(false); setNight0(null); } replay.current = false; w.setWar(null); setWarOpen(false); setDiary(false); setDrama(null); w.play(null); setGame(null); tidy(); setSpot(null); setAround(null); w.setPlace(null); setStation(null); setTool("look"); setBrowse(""); setTour(-1); w.setSpin(false); setSetup(""); setHome(false); setChoice(c); started.current = null;
-    const j = c.tale ? w.makeStory(c.tale) : w.makeJourney(c.home, c.work, c.day), from = j.time, shut = { ...OPEN_CITY, roads: j.trouble.roads ?? [], floods: j.trouble.floods, incidents: j.trouble.incidents }; setClosures(shut); setPerson(null); setWind({ done: 0, time: 5 * 3600, to: from });
+    const j = c.villa ? w.makeRoam() : c.tale ? w.makeStory(c.tale) : w.makeJourney(c.home, c.work, c.day), from = j.time, shut = { ...OPEN_CITY, roads: j.trouble.roads ?? [], floods: j.trouble.floods, incidents: j.trouble.incidents }; setClosures(shut); setPerson(null); setWind({ done: 0, time: 5 * 3600, to: from });
     tell({ type: "speed", speed: 0 }); tell({ type: "jump", run: ++run.current, to: from, closures: shut, quick: from > 12 * 3600 }); if (c.saga && j instanceof Story) started.current = j; if (j instanceof Story && j.battle && !c.rescue && !c.saga) { const id = areaOf(c.tale!.id)!; j.last = !hasWon(war) && hasWon(after(war, id, true).war); } setGame({ journey: j, world: w, run: run.current });
   };
   /** Shows the city in the colours of the gangs. from is how it looked before the last fight. */
@@ -177,7 +177,7 @@ export function App() {
   const goHome = () => { setHome(true); setPlaying(true); if (night.current) morning(); };
   /** From the first screen to the live city. */
   const explore = () => { setHome(false); world.current?.setWar(null); world.current?.overview(); };
-  const playItem = (i: Item) => { if (i === "undercover" || i === "crore") openDrama(i); else if (i === "story") openDiary(); else if (i === "war") openWar(); else if (i === "krish") startHunt(); else if (i === "city") explore(); else setSetup(i); };
+  const playItem = (i: Item) => { if (i === "villa") { const z = { name: places[0][0], x: places[0][1], z: places[0][2] }; begin({ home: z, work: z, day: "normal", villa: true }); } else if (i === "undercover" || i === "crore") openDrama(i); else if (i === "story") openDiary(); else if (i === "war") openWar(); else if (i === "krish") startHunt(); else if (i === "city") explore(); else setSetup(i); };
   /** Most of an evening is skipped, so the city starts a new day after it. */
   const morning = () => { night.current = false; setWind({ done: 0, time: 5 * 3600, to: 8.7 * 3600 }); tell({ type: "jump", run: ++run.current, to: 8.7 * 3600, closures: OPEN_CITY }); world.current?.overview(); };
   const fight = (id: string) => { const b = battleFor(war, id), z = { name: places[0][0], x: places[0][1], z: places[0][2] }; begin({ home: z, work: z, day: "normal", war: true, tale: "tale" in b ? TALES.find((t) => t.id === b.tale)! : battleTale(id, b.defend, attacker(war, id).id) }); };

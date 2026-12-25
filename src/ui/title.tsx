@@ -5,7 +5,7 @@ import { GANGS } from "../data/gangs";
 import type { War } from "../game/war";
 import type { Saga } from "../game/saga";
 
-export type Item = "undercover" | "crore" | "story" | "war" | "krish" | "life" | "trip" | "city";
+export type Item = "villa" | "undercover" | "crore" | "story" | "war" | "krish" | "life" | "trip" | "city";
 
 /** One picture of the poster: which drawing, the shape it is cut to, and where the drawing lies behind it. */
 type Cut = [art: string, shape: string, x: number, y: number, height: number];
@@ -60,6 +60,7 @@ export function Missions({ saga, war, level, dramas, onPlay, onBack }: { saga: S
   const list = useRef<HTMLUListElement>(null), [open, setOpen] = useState<Item>("story"), going = saga && !saga.end && (saga.day > 1 || saga.part !== "morning");
   const items: { id: Item; art: string; name: string; note: string; state: string }[] = [
     { id: "story", art: "bappa", name: "Ten days to visarjan", note: "College, office, friends, dogs, fights. Everything you do comes back on the last day.", state: going ? `Go on: day ${saga.day} of ${DAYS_LEFT}, ${WEEK[saga.day - 1]}` : "New story" },
+    { id: "villa", art: "house", name: "My bungalow", note: "Two floors, two dogs, Mummy, and a garage with an SUV, a Lambu Gini and three bikes. Take one and see Mumbai.", state: "Free drive with music" },
     { id: "undercover", art: "undercover", name: "Undercover", note: "Raka's gang by day, Inspector Jadhav by night. Both have to trust you. In Hindi and Marathi, with voices.", state: chapterOf(dramas.undercover) },
     { id: "crore", art: "crore", name: "One crore", note: "Four friends find a khoka in a rickshaw. Seven days, and everybody wants something else. In Hindi and Marathi, with voices.", state: chapterOf(dramas.crore) },
     { id: "war", art: "boss", name: "Gang war", note: "Twelve gangs hold Mumbai. Take it back, one area after the other.", state: `${war.own.length} of ${GANGS.length} areas are yours` },

@@ -1,3 +1,6 @@
+import { MEMES, type Meme } from "../data/memes";
+import { MemeCard } from "./meme";
+import { sound } from "./sound";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { gangOf, GANGS } from "../data/gangs";
 import { MOTIVES } from "../data/missing";
@@ -28,8 +31,9 @@ function legsOf(night: Night, city: City, upTo: (i: number) => boolean): Leg[] {
 
 /** The search for Krish: the city of this evening on the map, and everything his friends can do about it. */
 export function Detective({ night, world, city, places, areas, seats, listen, story, onFight, onAgain, onClose }: { night: Night; world: World; city: City; places: Place[]; areas: string[]; seats: Seat[]; /** Hears what is clicked on the map. */ listen: (f: ((kind: "station" | "sight" | "mark" | "train", id: number | string) => void) | null) => void; /** A night of the ten days: it counts once. */ story: boolean; onFight: (area: string, against: string) => void; onAgain: () => void; onClose: () => void }) {
-  const { mystery: m, tape } = night, [, redraw] = useReducer((n: number) => n + 1, 0), [tab, setTab] = useState<Tab>("notes"), [cam, setCam] = useState(m.first[0]), [time, setTime] = useState(night.leftHome), [playing, setPlaying] = useState(false), [run, setRun] = useState<{ run: Run; from: number } | null>(null), [video, setVideo] = useState<{ cam: number; slot: number } | null>(null), [who, setWho] = useState(""), [house, setHouse] = useState(-1), [brief, setBrief] = useState(night.notes.length <= 3 && !night.watched.size), [read, setRead] = useState(night.notes.length), [quit, setQuit] = useState(false), [tip, setTip] = useState("");
+  const { mystery: m, tape } = night, [oops, setOops] = useState<Meme | null>(null), [, redraw] = useReducer((n: number) => n + 1, 0), [tab, setTab] = useState<Tab>("notes"), [cam, setCam] = useState(m.first[0]), [time, setTime] = useState(night.leftHome), [playing, setPlaying] = useState(false), [run, setRun] = useState<{ run: Run; from: number } | null>(null), [video, setVideo] = useState<{ cam: number; slot: number } | null>(null), [who, setWho] = useState(""), [house, setHouse] = useState(-1), [brief, setBrief] = useState(night.notes.length <= 3 && !night.watched.size), [read, setRead] = useState(night.notes.length), [quit, setQuit] = useState(false), [tip, setTip] = useState("");
   const slot = slotAt(time), spot = night.cam(cam), body = useRef<HTMLDivElement>(null), latest = night.notes[night.notes.length - 1], fresh = night.notes.length - read, over = night.phase !== "search";
+  useEffect(() => { if (!oops) return; sound.wake(); sound.sting(oops.sting); const a = setTimeout(() => void sound.say(oops.line), 420), b = setTimeout(() => setOops(null), 4200); return () => { clearTimeout(a); clearTimeout(b); }; }, [oops]);
   const act = (f: () => void) => { f(); setTip(""); redraw(); }, turn = (t: Tab) => { setTab(t); setRead(night.notes.length); body.current?.scrollTo({ top: 0 }); };
   const go = useCallback((c: number, at?: number, close = true) => { const p = night.cam(c); setCam(c); setTab("place"); if (at !== undefined) setTime(at); world.flyTo(p.x, p.z, close ? 34 : 70, 1.6); body.current?.scrollTo({ top: 0 }); }, [night, world]);
 
@@ -60,6 +64,7 @@ export function Detective({ night, world, city, places, areas, seats, listen, st
   const share = Math.max(0, Math.min(1, night.left / (5 * 3600)));
   return (
     <>
+      {oops && <MemeCard meme={oops} />}
       <aside className="war-room hunt card" aria-label="Krish is missing">
         <header><h2>{night.phase === "home" ? "Krish is home" : "Krish is missing"}</h2><button type="button" className="x" aria-label="Stop searching" onClick={() => setQuit(true)}><Cross /></button></header>
         <div className={`dawn ${night.left < 3600 ? "short" : ""}`}><b>{hm(night.now)}</b><span>{night.phase === "home" || night.phase === "late" ? "" : `${minutes(night.left)} until they leave`}</span><button type="button" disabled={over} onClick={() => act(() => night.wait())}>Wait</button><i><em style={{ width: `${share * 100}%` }} /></i></div>
@@ -91,7 +96,7 @@ export function Detective({ night, world, city, places, areas, seats, listen, st
             <p className="lead">They walked <b>{end.out.kind === "walk" ? end.out.way : ""}</b> from {night.cam(end.cam).name}{night.distance && end.out.kind === "walk" ? (end.out.far ? ", more than a kilometre" : ", less than a kilometre") : ""}. {night.sounds ? <>Behind his voice: <b>{near(night.sounds)}</b>, and nothing else.</> : "Krish has not called yet."}</p>
             <ul className="houses">{m.hideouts.map((h, i) => <li key={h.name}><button type="button" aria-pressed={house === i} disabled={night.tried.has(i)} onClick={() => { setHouse(i); world.flyTo(h.x, h.z, 45, 1.2); }}><em>{i + 1}</em><b>{h.name}</b><small>{night.tried.has(i) ? (over ? "He is here" : "Empty") : `Close to: ${near(h.near)}`}</small></button></li>)}</ul>
             <h4>Who is at the door?</h4><div className="names">{m.suspects.map((s) => <button key={s.id} type="button" aria-pressed={who === s.id} className={night.out.has(s.id) || night.claims.get(s.id) === "true" ? "off" : ""} onClick={() => setWho(s.id)}>{s.name}</button>)}</div>
-            <button type="button" className="follow" disabled={over || house < 0 || !who || night.tried.has(house)} onClick={() => act(() => { night.raid(house, who); setHouse(-1); })}>{house < 0 ? "Pick a house" : !who ? "Pick a name" : <>Everybody go in <small>{night.raidTime(house)} min</small></>}</button><p className="fine">A wrong house warns them, and they leave {COST.warned} minutes earlier.</p></>)}
+            <button type="button" className="follow" disabled={over || house < 0 || !who || night.tried.has(house)} onClick={() => act(() => { const wrong = night.wrong; night.raid(house, who); setHouse(-1); if (night.wrong > wrong) setOops(MEMES.filter((x) => x.mood === "fail")[0]); })}>{house < 0 ? "Pick a house" : !who ? "Pick a name" : <>Everybody go in <small>{night.raidTime(house)} min</small></>}</button><p className="fine">A wrong house warns them, and they leave {COST.warned} minutes earlier.</p></>)}
         </div>
       </aside>
       {!video && !over && fresh > 0 && tab !== "notes" && latest && <button type="button" className="flash card" onClick={() => turn("notes")}><b>{latest.who}</b>{latest.text}</button>}

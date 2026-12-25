@@ -1,4 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import { GARAGE, SPECS, type Kind } from "../data/garage";
+import { MEMES } from "../data/memes";
+import { Roam } from "../game/roam";
+import { MemeCard } from "./meme";
 import { DAYS, type DayKind, type Hud, type Journey } from "../game/journey";
 import type { Spot } from "../game/town";
 import { TALES, type Tale } from "../data/my-life";
@@ -21,12 +25,15 @@ import { Cross } from "./person-card";
 import { Search } from "./places";
 import { sound } from "./sound";
 
+/** On foot, or with something from the garage. */
+const RIDES: (Kind | "")[] = ["", ...GARAGE];
+
 /** With a tale it is one of the player's own days, and the rest does not matter. */
-export type Choice = { home: Spot; work: Spot; day: DayKind; tale?: Tale; /** Started from the map of the gang war. */ war?: boolean; /** The fight at the end of the search for Krish, and the time of the night. */ rescue?: number; /** The card of the ten days that is being played. */ saga?: string; /** One of the stories in chapters. */ drama?: DramaId };
+export type Choice = { home: Spot; work: Spot; day: DayKind; tale?: Tale; /** Started from the map of the gang war. */ war?: boolean; /** The fight at the end of the search for Krish, and the time of the night. */ rescue?: number; /** The card of the ten days that is being played. */ saga?: string; /** One of the stories in chapters. */ drama?: DramaId; /** A day at the bungalow. */ villa?: boolean };
 const at = (name: string, lon: number, lat: number): Spot => { const [x, z] = place(lon, lat); return { name, x, z }; };
 const HOMES = ["Oshiwara BEST Colony"], WORK = [at("Lower Parel office", 72.8268, 18.9975), at("BKC office", 72.8655, 19.0635), at("Nariman Point office", 72.8238, 18.9262), at("Andheri MIDC office", 72.8712, 19.1175)];
 const best = { read: (k: string) => { try { return Number(localStorage.getItem(k)) || 0; } catch { return 0; } }, write: (k: string, v: number) => { try { localStorage.setItem(k, String(v)); } catch { /* private window */ } } };
-const record = (c: Choice) => c.tale ? `stars:my:${c.tale.id}` : `stars:${c.home.name}>${c.work.name}:${c.day}`;
+const record = (c: Choice) => c.villa ? "stars:villa" : c.tale ? `stars:my:${c.tale.id}` : `stars:${c.home.name}>${c.work.name}:${c.day}`;
 const Stars = ({ n }: { n: number }) => <span className="stars" role="img" aria-label={`${n} of 3 stars`}>{[1, 2, 3].map((i) => <i key={i} className={i <= n ? "won" : ""}>★</i>)}</span>;
 
 /** Who you are this morning: where you live, where you work, and what kind of day it is. */
@@ -59,7 +66,7 @@ const KEYS: Record<string, [number, number]> = { ArrowUp: [0, 1], KeyW: [0, 1], 
 
 /** Everything on the screen while playing, and the controls. */
 export function Game({ world, journey, choice, tell, onTrouble, onOver, onWar, onAgain, onChange, onLeave }: { world: World; journey: Journey; choice: Choice; tell: (m: ToWorker) => void; onTrouble: (i: Incident[]) => void; /** The day is over, won or lost. */ onOver: (won: boolean) => void; onWar: () => void; onAgain: () => void; onChange: () => void; onLeave: () => void }) {
-  const [hud, setHud] = useState<Hud | null>(null), [help, setHelp] = useState(true), [paused, setPaused] = useState(false), [run, setRun] = useState(false), map = useRef<HTMLCanvasElement>(null), look = useRef<HTMLDivElement>(null);
+  const [hud, setHud] = useState<Hud | null>(null), [help, setHelp] = useState(true), [paused, setPaused] = useState(false), [run, setRun] = useState(false), [ride, setRide] = useState<Kind | "">(""), [song, setSong] = useState(sound.stationName), [meme] = useState(() => ["win", "lose"].map((m) => { const l = MEMES.filter((x) => x.mood === m); return l[Math.floor(Math.random() * l.length)]; })), map = useRef<HTMLCanvasElement>(null), look = useRef<HTMLDivElement>(null);
   const held = useRef(new Set<string>()), stick = useRef({ x: 0, y: 0 }), latest = useRef<Hud | null>(null), stop = useRef(false), jog = useRef(false), trouble = useRef(onTrouble);
   const touch = window.matchMedia("(pointer: coarse)").matches;
   useEffect(() => { trouble.current = onTrouble; }, [onTrouble]);
@@ -72,12 +79,12 @@ export function Game({ world, journey, choice, tell, onTrouble, onOver, onWar, o
       if (stop.current) x = y = 0; world.steer(x, y, jog.current || down.has("ShiftLeft") || down.has("ShiftRight"));
       if (journey.trouble.incidents.length > seen) { trouble.current(journey.trouble.incidents.slice(seen)); seen = journey.trouble.incidents.length; }
     };
-    let hits = 0; const show = () => { const h = world.gameHud(); latest.current = h; setHud(h); if (h) hits = listen(journey, h, stop.current, hits); if (map.current) drawMap(map.current, world, journey); };
+    let hits = 0; sound.radio(false); const show = () => { const h = world.gameHud(); latest.current = h; setHud(h); if (h) hits = listen(journey, h, stop.current, hits); if (map.current) drawMap(map.current, world, journey); };
     const a = setInterval(tick, 30), b = setInterval(show, 100); show();
     const touch = () => sound.wake(); window.addEventListener("pointerdown", touch); sound.wake();
     const key = (e: KeyboardEvent) => {
       sound.wake(); if ((e.target as HTMLElement).matches("input")) return; if (KEYS[e.code] || e.code === "Space") e.preventDefault(); down.add(e.code); if (e.repeat || stop.current) return;
-      const h = latest.current; if (h?.lift && /^(Digit|Numpad)[0-9]$/.test(e.code)) world.press(`floor:${e.code.slice(-1)}`); if (h?.lift && e.code === "KeyG") world.press("floor:0"); if ((e.code === "KeyE" || e.code === "Space") && h?.main) world.press(h.main.id); if (e.code === "KeyQ" && h?.other) world.press(h.other.id); if (e.code === "KeyV") world.changeEyes();
+      const h = latest.current; if (h?.lift && /^(Digit|Numpad)[0-9]$/.test(e.code)) world.press(`floor:${e.code.slice(-1)}`); if (h?.lift && e.code === "KeyG") world.press("floor:0"); if ((e.code === "KeyE" || e.code === "Space") && h?.main) world.press(h.main.id); if (e.code === "KeyQ" && h?.other) world.press(h.other.id); if (e.code === "KeyV") world.changeEyes(); if (e.code === "KeyM") { sound.tune(); setSong(sound.stationName); }
     };
     const up = (e: KeyboardEvent) => { down.delete(e.code); }, away = () => down.clear();
     window.addEventListener("keydown", key); window.addEventListener("keyup", up); window.addEventListener("blur", away);
@@ -92,8 +99,8 @@ export function Game({ world, journey, choice, tell, onTrouble, onOver, onWar, o
   }, [world]);
   const over = hud?.mode === "over", won = hud && over && !hud.late;
   useEffect(() => { if (!choice.saga && won && hud.stars > best.read(record(choice))) best.write(record(choice), hud.stars); }, [won, hud?.stars, choice]);
-  const done = useRef(false), ended = useRef(onOver); useEffect(() => { if (over && !done.current) { done.current = true; ended.current(!!won); sound.play(won ? "win" : "lose"); } }, [over, won]);
-  const story = journey instanceof Story ? journey : null, rescue = !!choice.rescue, saga = !!choice.saga, war = !!(story?.battle || story?.matter), left = hud ? Math.max(0, Math.ceil((hud.deadline - hud.time) / 60)) : 0;
+  const done = useRef(false), ended = useRef(onOver); useEffect(() => { if (over && !done.current) { done.current = true; ended.current(!!won); const m = meme[won ? 0 : 1]; sound.play(won ? "win" : "lose"); const a = setTimeout(() => sound.sting(m.sting), 700), b = setTimeout(() => void sound.say(m.line), 1200); return () => { clearTimeout(a); clearTimeout(b); }; } }, [over, won, meme]);
+  const story = journey instanceof Story ? journey : null, roam = journey instanceof Roam ? journey : null, garage = !roam && !!journey.town.villa && (!story || story.canBring), rescue = !!choice.rescue, saga = !!choice.saga, war = !!(story?.battle || story?.matter), left = hud ? Math.max(0, Math.ceil((hud.deadline - hud.time) / 60)) : 0;
   return (
     <div className="game">
       <div className="look" ref={look} />
@@ -101,7 +108,8 @@ export function Game({ world, journey, choice, tell, onTrouble, onOver, onWar, o
         <section className="task" aria-live="polite"><h2>{hud.task}</h2><p>{[hud.far, hud.riding].filter(Boolean).join(" · ")}</p></section>
         <dl className="stats"><div className={hud.deadline > 0 && left <= 10 ? "late" : ""}><dt>Time</dt><dd>{clock(choice.rescue ? (choice.rescue + hud.time - 21 * 3600) % 86400 : hud.time)}</dd><dd className="sub">{hud.deadline < 0 ? (story?.act ? "do not stop" : "police behind") : hud.deadline ? (left ? `${left} min left` : "late") : story?.battle ? "tonight" : "no hurry"}</dd></div><div><dt>Money</dt><dd>₹{hud.money}</dd></div><div className="energy"><dt>Energy</dt><dd><progress value={hud.energy} max={100} aria-label="Energy" /></dd></div></dl>
         <canvas className="minimap" ref={map} width={320} height={320} aria-label="Small map" role="img" />
-        <div className="menu"><button type="button" onClick={() => world.changeEyes()}>Change view</button><SoundButton /><button type="button" onClick={() => setPaused(true)}>Pause</button></div>
+        <div className="menu"><button type="button" onClick={() => world.changeEyes()}>Change view</button><SoundButton />{music(hud.mode) && <button type="button" onClick={() => { sound.wake(); sound.tune(); setSong(sound.stationName); }}>Music: {song}</button>}<button type="button" onClick={() => setPaused(true)}>Pause</button></div>
+        {hud.meme && <MemeCard key={hud.meme.top} meme={hud.meme} />}
         {hud.talk && <p className={`talk ${hud.talk.en ? "both" : ""}`} role="status"><b>{hud.talk.who}</b><span lang={hud.talk.en ? "hi-Latn" : undefined}>{hud.talk.text}</span>{hud.talk.en && <small>{hud.talk.en}</small>}</p>}
         {hud.news && !hud.talk && !hud.big && <p className="say" role="status">{hud.news}</p>}
         {hud.lift && <div className="lift" role="group" aria-label="Lift buttons">{hud.lift.names.map((n, i) => <button key={n} type="button" className={i === hud.lift!.to && hud.lift!.to !== hud.lift!.at ? "lit" : ""} aria-pressed={i === hud.lift!.at} aria-label={i ? `Floor ${n}` : "Ground floor"} onClick={() => world.press(`floor:${i}`)}>{n}</button>)}</div>}
@@ -109,30 +117,36 @@ export function Game({ world, journey, choice, tell, onTrouble, onOver, onWar, o
         {hud.meter && story && <Meter key={hud.meter} story={story} kind={hud.meter} touch={touch} />}
         {hud.watch && <div className={`duel watch ${hud.watch.warn ? "warn" : ""}`}><label>{hud.watch.name}<progress value={hud.watch.value} max={100} /></label></div>}
         {hud.duel && <div className={`duel ${hud.duel.warn ? "warn" : ""}`}>{([["You", hud.duel.mine], [hud.duel.name, hud.duel.theirs]] as const).map(([n, v]) => <label key={n}>{n}<progress value={v} max={100} /></label>)}</div>}
-        <div className={`acts ${hud.mode === "act" ? "answers" : hud.mode === "cricket" || hud.mode === "fight" || hud.mode === "festival" || hud.mode === "brawl" ? "moves" : ""}`}>
+        <div className={`acts ${hud.mode === "drive" ? "wheel" : ""} ${hud.mode === "act" ? "answers" : hud.mode === "cricket" || hud.mode === "fight" || hud.mode === "festival" || hud.mode === "brawl" ? "moves" : ""}`}>
           {hud.main && <button type="button" className="act" disabled={!!hud.main.off} onPointerDown={(e) => { e.preventDefault(); world.press(hud.main!.id); }} onClick={(e) => { if (e.detail === 0) world.press(hud.main!.id); }}>{!touch && <kbd>E</kbd>}<span>{hud.main.text}{hud.main.note && !hud.main.off && <small className="means">{hud.main.note}</small>}{hud.main.off && <small>{hud.main.off}</small>}</span>{hud.push > 0 && <i style={{ width: `${hud.push * 100}%` }} />}</button>}
           {hud.other && <button type="button" className="act second" disabled={!!hud.other.off} onPointerDown={(e) => { e.preventDefault(); world.press(hud.other!.id); }} onClick={(e) => { if (e.detail === 0) world.press(hud.other!.id); }}>{!touch && <kbd>Q</kbd>}<span>{hud.other.text}{hud.other.note && <small className="means">{hud.other.note}</small>}{hud.other.off && <small>{hud.other.off}</small>}</span></button>}
         </div>
-        {touch && (hud.mode === "walk" || hud.mode === "wait" || hud.mode === "scooty" || hud.mode === "cricket" || hud.mode === "train" || hud.mode === "brawl") && <><Stick onMove={(x, y) => { stick.current = { x, y }; }} />{hud.mode !== "cricket" && hud.mode !== "train" && hud.mode !== "brawl" && <button type="button" className="run" aria-pressed={run} onClick={() => setRun(!run)}>{hud.mode === "scooty" ? "Fast" : "Run"}</button>}</>}
+        {touch && (hud.mode === "walk" || hud.mode === "wait" || hud.mode === "scooty" || hud.mode === "drive" || hud.mode === "cricket" || hud.mode === "train" || hud.mode === "brawl") && <><Stick onMove={(x, y) => { stick.current = { x, y }; }} />{hud.mode !== "cricket" && hud.mode !== "train" && hud.mode !== "brawl" && <button type="button" className="run" aria-pressed={run} onClick={() => setRun(!run)}>{hud.mode === "scooty" || hud.mode === "drive" ? "Fast" : "Run"}</button>}</>}
       </>}
-      {help && !over && <div className="over"><section className="card setup short" role="dialog" aria-label="How to play"><h2>{story?.battle || choice.drama ? story!.tale.name : "Follow the yellow dots"}</h2>{choice.drama && <p className="intro">{story!.tale.note}</p>}
+      {help && !over && <div className="over"><section className="card setup short" role="dialog" aria-label="How to play"><h2>{roam ? "Welcome home" : story?.battle || choice.drama ? story!.tale.name : "Follow the yellow dots"}</h2>{choice.drama && <p className="intro">{story!.tale.note}</p>}
         <ul className="how">{touch ? <><li><b>Stick</b>Walk</li>{!story?.battle && <li><b>Run</b>Faster, but it uses energy</li>}<li><b>Drag</b>Look around</li></> : <><li><b>Arrow keys or WASD</b>Walk</li><li><b>Shift</b>Run</li>{!story?.battle && <li><b>E</b>Take an auto, push in the train, eat</li>}<li><b>V</b>See through your own eyes</li><li><b>Mouse drag</b>Look around</li></>}</ul>
-        {story?.battle ? <p>{story.battle instanceof Visarjan && story.battle.calm ? "Nobody is angry with you. Press the button, shout with everyone, and take Bappa to the sea." : story.battle instanceof Revenge ? "First the terrace: move the yellow ring to where they are going to be, and throw. Then hold the gate." : story.battle instanceof Visarjan ? "Whoever you made angry is on the beach. Keep them away from Bappa, then beat the angriest one." : "Knock them all down, then beat the leader."} {!(story.battle instanceof Visarjan && story.battle.calm) && <>{touch ? "Hit with the stick or throw from a distance." : "E hits, Q throws."} When a red ring shows around the leader, step out of it, then hit back. Three times on the ground and it is lost.</>}</p> : <>{story?.tale.stages[0].scooty && <p>On the scooty, forward is the accelerator, back is the brake, and left and right steer.</p>}<p>Be at {journey.work.name} by <b>{clock(journey.deadline)}</b>. Stay off the tracks.</p></>}<button type="button" className="follow" autoFocus onClick={() => setHelp(false)}>Go</button></section></div>}
+        {story?.battle ? <p>{story.battle instanceof Visarjan && story.battle.calm ? "Nobody is angry with you. Press the button, shout with everyone, and take Bappa to the sea." : story.battle instanceof Revenge ? "First the terrace: move the yellow ring to where they are going to be, and throw. Then hold the gate." : story.battle instanceof Visarjan ? "Whoever you made angry is on the beach. Keep them away from Bappa, then beat the angriest one." : "Knock them all down, then beat the leader."} {!(story.battle instanceof Visarjan && story.battle.calm) && <>{touch ? "Hit with the stick or throw from a distance." : "E hits, Q throws."} When a red ring shows around the leader, step out of it, then hit back. Three times on the ground and it is lost.</>}</p> : <>{story?.tale.stages[0].scooty && <p>On the scooty, forward is the accelerator, back is the brake, and left and right steer.</p>}{roam ? <><p>Your bungalow is right here. The dogs, Mummy and five vehicles are waiting.</p><p>When you drive, forward is the accelerator, back is the brake, and left and right steer. {touch ? "The Music button" : "M"} changes the station.</p></> : <p>Be at {journey.work.name} by <b>{clock(journey.deadline)}</b>. Stay off the tracks.</p>}</>}
+        {garage && <fieldset className="rides"><legend>Take something from your garage?</legend>{RIDES.map((k) => <button key={k} type="button" aria-pressed={ride === k} onClick={() => setRide(k)}><b>{k ? SPECS[k].name : story?.tale.stages[0].scooty ? "The scooty" : "No, on foot"}</b></button>)}</fieldset>}
+        <button type="button" className="follow" autoFocus onClick={() => { if (ride) journey.bring(ride); setHelp(false); }}>Go</button></section></div>}
       {paused && !over && <div className="over"><section className="card setup short" role="dialog" aria-label="Paused"><h2>Paused</h2><button type="button" className="follow" autoFocus onClick={() => setPaused(false)}>Keep going</button><button type="button" className="follow light" onClick={onAgain}>Start again</button><button type="button" className="follow light" onClick={onLeave}>{rescue ? "Back to the map" : saga ? "Back to the story" : "Back to the menu"}</button></section></div>}
-      {over && hud && <div className="over"><section className="card setup short end" role="dialog" aria-label="Result"><h2>{story?.failed ? "Gadbad!" : story?.matter?.phase === "caught" ? "Caught!" : story?.battle?.phase === "lost" ? "Lost!" : story ? story.tale.done : won ? "You made it!" : "Half day!"}</h2>{won && <Stars n={hud.stars} />}
-        <p>{story ? result(story) : won ? `You reached ${journey.work.name} at ${clock(journey.arrivedAt)}, ${left} min early, with ₹${hud.money} left.` : `It is ${clock(journey.deadline)} and you are not at ${journey.work.name}. The boss has marked a half day.`}</p>
-        {won && hud.stars < 3 && <p className="fine">Three stars: {story?.battle ? `${story.battle.brawl.gate ? "never go down, and " : ""}${story.tale.third}.` : story ? `be on time everywhere, and ${story.tale.third}.` : "arrive 10 minutes early with at least ₹120 left."}</p>}
-        {saga ? <button type="button" className="follow" autoFocus onClick={onWar}>Go on</button> : <>{war && won && <button type="button" className="follow" autoFocus onClick={onWar}>{rescue ? "Take Krish home" : "See the gang war map"}</button>}{!rescue && <><button type="button" className={war && won ? "follow light" : "follow"} autoFocus={!(war && won)} onClick={onAgain}>{won ? "Play again" : "Try again"}</button>{war && !won && <button type="button" className="follow light" onClick={onWar}>See the gang war map</button>}</>}{rescue && !won && <button type="button" className="follow" autoFocus onClick={onWar}>Get up again</button>}{!rescue && <><button type="button" className="follow light" onClick={onChange}>{story ? "Pick another day" : "Change home, work or day"}</button><button type="button" className="follow light" onClick={onLeave}>Back to the menu</button></>}</>}</section></div>}
+      {over && hud && <div className="over"><section className="card setup short end" role="dialog" aria-label="Result"><MemeCard still meme={meme[won ? 0 : 1]} /><h2>{roam ? "What a day!" : story?.failed ? "Gadbad!" : story?.matter?.phase === "caught" ? "Caught!" : story?.battle?.phase === "lost" ? "Lost!" : story ? story.tale.done : won ? "You made it!" : "Half day!"}</h2>{won && <Stars n={hud.stars} />}
+        <p>{roam ? `Hot jalebi for Mummy, ${roam.seenPlaces} places seen, ${roam.bumps} bump${roam.bumps === 1 ? "" : "s"}. ₹${hud.money} left for petrol.` : story ? result(story) : won ? `You reached ${journey.work.name} at ${clock(journey.arrivedAt)}, ${left} min early, with ₹${hud.money} left.` : `It is ${clock(journey.deadline)} and you are not at ${journey.work.name}. The boss has marked a half day.`}</p>
+        {won && hud.stars < 3 && <p className="fine">Three stars: {roam ? "no more than 5 bumps on the whole drive." : story?.battle ? `${story.battle.brawl.gate ? "never go down, and " : ""}${story.tale.third}.` : story ? `be on time everywhere, and ${story.tale.third}.` : "arrive 10 minutes early with at least ₹120 left."}</p>}
+        {saga ? <button type="button" className="follow" autoFocus onClick={onWar}>Go on</button> : <>{war && won && <button type="button" className="follow" autoFocus onClick={onWar}>{rescue ? "Take Krish home" : "See the gang war map"}</button>}{!rescue && <><button type="button" className={war && won ? "follow light" : "follow"} autoFocus={!(war && won)} onClick={onAgain}>{won ? "Play again" : "Try again"}</button>{war && !won && <button type="button" className="follow light" onClick={onWar}>See the gang war map</button>}</>}{rescue && !won && <button type="button" className="follow" autoFocus onClick={onWar}>Get up again</button>}{!rescue && <>{!roam && <button type="button" className="follow light" onClick={onChange}>{story ? "Pick another day" : "Change home, work or day"}</button>}<button type="button" className="follow light" onClick={onLeave}>Back to the menu</button></>}</>}</section></div>}
     </div>
   );
 }
 
+/** Where the radio plays. */
+const music = (m: Hud["mode"]) => m === "drive" || m === "scooty" || m === "auto";
+let shown: Hud["meme"] = null;
 /** Hands everything that can be heard to the speakers. Returns the number of hits so far. */
 function listen(j: Journey, h: Hud, paused: boolean, hits: number) {
-  const s = j instanceof Story ? j : null, m = h.mode; if (paused || m === "over") { sound.hear({ street: 0, rain: 0, engine: 0, revs: 0, train: 0, drums: 0, heart: 0 }); if (paused) sound.hush(); return hits; }
-  if (j.voice) { void sound.say(j.voice); j.voice = null; } j.speaking = sound.busy; for (const n of new Set(j.noises.splice(0))) sound.play(n);
+  const s = j instanceof Story ? j : null, m = h.mode; if (paused || m === "over") { sound.hear({ street: 0, rain: 0, engine: 0, revs: 0, train: 0, drums: 0, heart: 0 }); sound.radio(false); if (paused) sound.hush(); return hits; }
+  sound.radio(music(m)); if (h.meme !== shown) { shown = h.meme; if (shown) sound.sting(shown.sting); }
+  if (j.voice) { const v = j.voice; j.voice = null; if (v === h.meme?.line) setTimeout(() => { if (!j.voice) void sound.say(v); }, 380); else void sound.say(v); } j.speaking = sound.busy; for (const n of new Set(j.noises.splice(0))) sound.play(n);
   const fight = s?.battle?.brawl ?? null, now = (fight?.hits ?? s?.matter?.hits ?? 0) + (fight?.downs ?? 0); if (now > hits) sound.play("hit");
-  sound.hear({ street: m === "train" ? 0.2 : s?.indoors ? 0.3 : 1, rain: j.day === "rain" ? 1 : 0, engine: m === "scooty" || m === "auto" || m === "bus" ? 1 : 0, revs: m === "scooty" ? Math.min(1, j.pace) : m === "auto" || m === "bus" ? 0.45 : 0, train: m === "train" ? 1 : 0, drums: m === "brawl" || m === "festival" ? 1 : 0, heart: h.watch?.warn ? 1 : 0 }); return now;
+  sound.hear({ street: m === "train" ? 0.2 : s?.indoors ? 0.3 : 1, rain: j.day === "rain" ? 1 : 0, engine: m === "scooty" || m === "drive" || m === "auto" || m === "bus" ? 1 : 0, revs: m === "scooty" || m === "drive" ? Math.min(1.4, j.pace * 0.8) : m === "auto" || m === "bus" ? 0.45 : 0, train: m === "train" ? 1 : 0, drums: m === "brawl" || m === "festival" ? 1 : 0, heart: h.watch?.warn ? 1 : 0 }); return now;
 }
 
 /** What else happened at college. */
