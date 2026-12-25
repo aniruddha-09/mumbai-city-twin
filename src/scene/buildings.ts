@@ -10,7 +10,7 @@ const TALLER = 1.7;
 /** About 77,000 boxes, split into tiles so that only the ones in view are drawn. */
 export class Buildings {
   readonly group = new THREE.Group();
-  readonly night = { value: 0 };
+  readonly night = { value: 0 }; /** Down on the street: storeys as high as people, with frames, sills and balconies. */ readonly close = { value: 0 };
   /** Numbers of the buildings that are drawn. */
   readonly shown: number[] = [];
 
@@ -21,18 +21,34 @@ export class Buildings {
     box.setIndex([...(box.index!.array as Uint16Array)].filter((_, i) => Math.floor(i / 6) !== 3)); // nobody sees the floor
     const material = new THREE.MeshLambertMaterial();
     material.onBeforeCompile = (s) => {
-      s.uniforms.uNight = this.night;
-      s.vertexShader = `attribute vec3 aSize; varying vec3 vLocal; varying vec3 vSide; varying float vSeed;\n${s.vertexShader}`.replace("#include <begin_vertex>", "#include <begin_vertex>\nvLocal = position * aSize; vSide = normal; vSeed = fract(aSize.x * 91.7 + aSize.y * 37.3 + aSize.z * 53.1);");
-      s.fragmentShader = `uniform float uNight; varying vec3 vLocal; varying vec3 vSide; varying float vSeed;
+      s.uniforms.uNight = this.night; s.uniforms.uClose = this.close;
+      s.vertexShader = `attribute vec3 aSize; varying vec3 vLocal; varying vec3 vSide; flat varying float vSeed;\n${s.vertexShader}`.replace("#include <begin_vertex>", "#include <begin_vertex>\nvLocal = position * aSize; vSide = normal; vSeed = fract(aSize.x * 91.7 + aSize.y * 37.3 + aSize.z * 53.1);");
+      s.fragmentShader = `uniform float uNight; uniform float uClose; varying vec3 vLocal; varying vec3 vSide; flat varying float vSeed;
         float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }\n${s.fragmentShader}`.replace("#include <color_fragment>", `#include <color_fragment>
         float lit = 0.0;
         if (vSide.y < 0.5) {
-          vec2 uv = vec2(abs(vSide.x) > 0.5 ? vLocal.z : vLocal.x, vLocal.y) / vec2(0.045, 0.036) + 0.5;
+          vec2 uv = vec2(abs(vSide.x) > 0.5 ? vLocal.z : vLocal.x, vLocal.y) / mix(vec2(0.045, 0.036), vec2(0.085, 0.082), uClose) + vec2(0.5, 0.5 - 0.5 * uClose);
           vec2 cell = floor(uv), f = fract(uv), w = fwidth(uv);
           float fade = clamp(1.6 - max(w.x, w.y) * 2.2, 0.0, 1.0);
           float window = step(0.24, f.x) * step(f.x, 0.76) * step(0.3, f.y) * step(f.y, 0.78);
+          float pane = window;
           window = mix(0.25, window, fade);
-          float on = step(0.52, hash(cell + vSeed * 97.0));
+          float on = step(mix(0.52, 0.6, uClose), hash(cell + vSeed * 97.0));
+          if (uClose > 0.5) {
+            float kind = hash(vec2(cell.x, vSeed * 31.0)), shut = hash(cell * 1.7 + vSeed * 13.0);
+            vec3 wall = diffuseColor.rgb; bool ground = vLocal.y < 0.082;
+            // Walls: rain marks, a slab at every floor, a painted base.
+            float fine = clamp(1.5 - max(w.x, w.y) * 26.0, 0.0, 1.0), rain = hash(vec2(floor(uv.x * 9.0), vSeed)); wall *= 1.0 - 0.13 * mix(0.5, rain, fine) * smoothstep(0.0, 1.0, f.y) * fade;
+            wall = mix(wall, wall * 0.72, step(0.955, f.y) * fade); if (ground) wall = mix(wall, vec3(0.36, 0.2, 0.15), 0.55 * step(f.y, 0.3) * fade);
+            // Glass with a frame and a bar in the middle, sometimes a curtain or bars.
+            vec2 d = abs(f - vec2(0.5, 0.54)) - vec2(0.26, 0.24); float inside = max(d.x, d.y), frame = step(-0.035, inside) * step(inside, 0.0) + step(abs(f.x - 0.5), 0.014) * step(inside, 0.0);
+            vec3 glass = mix(vec3(0.07, 0.11, 0.14), vec3(0.32, 0.43, 0.5), smoothstep(0.3, 0.8, f.y + f.x * 0.3)); if (shut > 0.72) glass = mix(glass, shut > 0.86 ? vec3(0.62, 0.44, 0.3) : vec3(0.42, 0.52, 0.56), 0.75); if (shut < 0.3) glass *= 0.55 + 0.45 * mix(0.84, step(0.16, fract(f.y * 13.0)), fine);
+            vec3 near = mix(mix(wall, glass, step(inside, 0.0)), vec3(0.78, 0.76, 0.7), frame); near *= 1.0 - 0.35 * step(abs(f.x - 0.5), 0.3) * step(0.26, f.y) * step(f.y, 0.3); near = mix(near, vec3(0.8, 0.77, 0.7), step(abs(f.x - 0.5), 0.31) * step(0.78, f.y) * step(f.y, 0.81));
+            // Every few columns have balconies with a railing, some have an air conditioner.
+            if (kind > 0.6 && !ground) { float rail = step(f.y, 0.4) * step(0.06, f.y) * step(abs(f.x - 0.5), 0.42); near = mix(near, wall * (0.62 + 0.3 * mix(0.55, step(0.45, fract(f.x * 14.0)), fine)), rail); near = mix(near, wall * 1.12, step(abs(f.y - 0.41), 0.018) * step(abs(f.x - 0.5), 0.44)); near *= 1.0 - 0.3 * step(0.84, f.y) * step(f.y, 0.955) * step(abs(f.x - 0.5), 0.42); }
+            else if (shut > 0.45 && shut < 0.6 && !ground) { vec2 a = abs(f - vec2(0.5, 0.17)); near = mix(near, vec3(0.75, 0.76, 0.74) * (0.75 + 0.25 * mix(0.6, step(0.4, fract(f.y * 40.0)), fine)), step(a.x, 0.13) * step(a.y, 0.07)); }
+            pane = step(inside, -0.035) * step(shut, 0.86); diffuseColor.rgb = mix(wall * 0.86, near, fade); window = pane;
+          } else
           diffuseColor.rgb *= 1.0 - window * 0.42;
           diffuseColor.rgb *= 0.86 + 0.14 * smoothstep(0.0, 0.12, vLocal.y);
           lit = mix(0.42, window * on * 1.5, fade) * uNight;
