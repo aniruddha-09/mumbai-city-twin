@@ -153,6 +153,7 @@ export class Journey {
       if (Math.abs(along - BRIDGE.along) < BRIDGE.half) up = Math.max(up, Math.max(0, Math.min(1, (BRIDGE.foot - Math.abs(side)) / (BRIDGE.foot - BRIDGE.top))) * BRIDGE.height);
     }
     const own = this.level(); if (own !== null) { this.height = own; return; }
+    if (!up || this.town.onDeck(this)) up = this.town.deck(this.x, this.z, this.height);
     this.height += (up - this.height) * Math.min(1, dt * 14);
     if (!this.nearly && !up && !this.town.onRoad(this.x, this.z)) for (let t = 0; t < this.trainLines.length; t++) {
       if (view.trains[t * 3] < 0 || !this.town.tracks[this.trainLines[t]] || this.halted[t]) continue; const at = view.place(t); if (Math.abs(at[0] - this.x) > 1.2 || Math.abs(at[1] - this.z) > 1.2) continue;
@@ -166,22 +167,22 @@ export class Journey {
     return out;
   }
   /** Whether a point is inside a vehicle, for the camera. */
-  parked(x: number, z: number) { return [...this.solids, ...this.vehicles].some((b) => Math.abs(b.x - x) < 0.25 && Math.abs(b.z - z) < 0.25 && outOf({ x, z }, b, 0.025)); }
+  parked(x: number, z: number) { return [...this.solids, ...this.vehicles.filter((v) => Math.abs((v.y ?? 0) - this.height) < 0.09)].some((b) => Math.abs(b.x - x) < 0.25 && Math.abs(b.z - z) < 0.25 && outOf({ x, z }, b, 0.025)) || (this.height < 0.12 && !!this.sight && this.rakes(this.sight).some((b) => outOf({ x, z }, b, 0.012))); }
   /** Nobody walks through a vehicle, a train, a stall or a person, and nobody is pushed into a wall by one. */
   private bodies(dt: number, view: View) {
-    this.honked = Math.max(0, this.honked - dt); if (this.height > 0.09 || this.level() !== null || this.inHall) return; // on the bridge, or in a building
+    this.honked = Math.max(0, this.honked - dt); if (this.level() !== null || this.inHall) return; const same = (y = 0) => Math.abs(y - this.height) < 0.09; // not from a bridge to the road below
     const p = { x: this.x, z: this.z }; let hit = false;
-    for (const v of this.vehicles) { if (Math.abs(v.x - p.x) > 0.2 || Math.abs(v.z - p.z) > 0.2 || !outOf(p, v, BODY)) continue; hit = true; if (!this.honked) { this.honked = 5; this.noises.push("horn"); if (v.speed > 0.2 || this.pace > 0.3) { this.noises.push("thud"); this.energy = Math.max(0, this.energy - 8); } const l = DRIVERS[Math.floor(Math.random() * DRIVERS.length)]; this.say(`${l.who}: ${l.say}`, 3); if (!this.talk) this.voice = l; } }
-    for (const b of this.solids) if (Math.abs(b.x - p.x) < 0.25 && Math.abs(b.z - p.z) < 0.25 && outOf(p, b, BODY)) hit = true;
-    for (const b of this.rakes(view)) if (!b.moving && outOf(p, b, BODY)) hit = true;
-    for (const s of this.scooters) if (outOf(p, { ...s, long: 0.03, wide: 0.01, angle: s.heading }, BODY)) hit = true;
+    for (const v of this.vehicles) { if (!same(v.y) || Math.abs(v.x - p.x) > 0.2 || Math.abs(v.z - p.z) > 0.2 || !outOf(p, v, BODY)) continue; hit = true; if (!this.honked) { this.honked = 5; this.noises.push("horn"); if (v.speed > 0.2 || this.pace > 0.3) { this.noises.push("thud"); this.energy = Math.max(0, this.energy - 8); } const l = DRIVERS[Math.floor(Math.random() * DRIVERS.length)]; this.say(`${l.who}: ${l.say}`, 3); if (!this.talk) this.voice = l; } }
+    for (const b of this.solids) if (same() && Math.abs(b.x - p.x) < 0.25 && Math.abs(b.z - p.z) < 0.25 && outOf(p, b, BODY)) hit = true;
+    for (const b of this.rakes(view)) if (same() && !b.moving && outOf(p, b, BODY)) hit = true;
+    for (const s of this.scooters) if (same(this.town.deck(s.x, s.z, this.height)) && outOf(p, { ...s, long: 0.03, wide: 0.01, angle: s.heading }, BODY)) hit = true;
     for (const a of this.cast) if (!a.dog && a.floor === undefined && a.pose !== 1 && outOfRound(p, a, 0.034)) hit = true;
     if (!hit) return; const free = this.town.slide(this, p, BODY); this.x = free.x; this.z = free.z;
   }
   private at(kind: Stand["kind"]) { return this.stands.find((s) => s.kind === kind && Math.hypot(s.x - this.x, s.z - this.z) < REACH); }
   /** The platform that the person stands on. */
   platform(): { stop: Stop; side: number } | null {
-    const s = this.steps[this.step]; let found: { stop: Stop; side: number } | null = null;
+    const s = this.steps[this.step]; let found: { stop: Stop; side: number } | null = null; if (this.town.onDeck(this)) return null;
     for (const stop of this.town.stops) { const [along, side] = this.town.across(stop, this.x, this.z); if (Math.abs(along) < PLATFORM.long && Math.abs(side) > 0.09 && Math.abs(side) < PLATFORM.off + PLATFORM.half + 0.05) { const here = { stop, side: side > 0 ? 0 : 1 }; if (s.kind === "train" && s.line === stop.line) return here; found ??= here; } }
     return found;
   }
@@ -202,7 +203,7 @@ export class Journey {
     this.weave += ((slow ? -0.075 : 0) - this.weave) * Math.min(1, dt * 7); const half = side + this.weave;
     this.x = p.x + Math.sin(p.angle) * half; this.z = p.z - Math.cos(p.angle) * half; // India drives on the left
     this.heading += turn(p.angle - this.heading) * Math.min(1, dt * 9); this.yaw += turn(this.heading - this.yaw) * Math.min(1, dt * 2.5);
-    this.energy = Math.min(100, this.energy + dt * 3); this.height = 0;
+    this.energy = Math.min(100, this.energy + dt * 3); this.height = this.town.deck(p.x, p.z, this.height);
     if (r.at >= r.length) this.leave(`You are at ${r.to}.`);
   }
   private leave(text: string) { const k = this.town.kerb(this.x, this.z); this.x = k.x; this.z = k.z; this.ride = null; this.mode = "walk"; this.replan = 0; this.say(text); }

@@ -209,7 +209,7 @@ export class Story extends Journey {
     const was = { ...p }, knock = (o: boolean) => { if (!o) return; if (this.speed > 0.35) { this.bump(); this.noises.push("thud"); } this.speed *= 0.5; }; for (const v of this.vehicles) if (Math.abs(v.x - p.x) < 0.25 && Math.abs(v.z - p.z) < 0.25) knock(outOf(p, v, 0.024));
     for (const b of this.solids) if (Math.abs(b.x - p.x) < 0.3 && Math.abs(b.z - p.z) < 0.3) knock(outOf(p, b, 0.024)); for (const o of this.things) knock(outOfRound(p, o, o.r + 0.012)); for (const b of this.rakes(this.sight)) knock(outOf(p, b, 0.024));
     if (p.x !== was.x || p.z !== was.z) Object.assign(p, this.town.slide(this, p, 0.03)); // never into a wall
-    this.pace = Math.abs(this.speed); this.stride += Math.abs(step); this.x = p.x; this.z = p.z; this.height = 0;
+    this.pace = Math.abs(this.speed); this.stride += Math.abs(step); this.x = p.x; this.z = p.z; this.height = this.town.deck(p.x, p.z, this.height);
     this.slow = road ? 0 : this.slow + dt; if (this.slow > 2.5) { this.slow = -4; if (!this.shout(PILLION.off)) this.say(`${back}: ${BACKSEAT.off}`, 3); }
     const s = this.scooters[0]; s.x = p.x; s.z = p.z; s.heading = this.heading;
     // The second scooty follows in the same tracks.

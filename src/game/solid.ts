@@ -1,9 +1,9 @@
 import type { Point } from "./town";
 
 /** Something that nobody walks through: half its length, half its width, and the way it points. */
-export type Box = Point & { long: number; wide: number; angle: number };
-/** Half the length and half the width of an auto, a taxi, a car and a bus. */
-export const SIZES: [number, number][] = [[0.033, 0.018], [0.051, 0.023], [0.051, 0.023], [0.12, 0.031]];
+export type Box = Point & { long: number; wide: number; angle: number; /** How high it stands, on a bridge. */ y?: number };
+/** Half the length and half the width of an auto, a taxi, a car, a bus and a motorbike. */
+export const SIZES: [number, number][] = [[0.033, 0.018], [0.051, 0.023], [0.051, 0.023], [0.12, 0.031], [0.028, 0.009]];
 /** A whole local train, measured from its middle, and how far it runs from the middle of the two tracks. */
 export const RAKE = { long: 1.08, wide: 0.054, off: 0.06 };
 
