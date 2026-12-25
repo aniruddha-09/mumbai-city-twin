@@ -32,7 +32,21 @@ Two stories in chapters, in Hindi and Marathi as friends really talk, with Engli
 - **One crore.** Vedant finds a bag in a rickshaw. Krish wants a DJ set, Anand wants the police, Vedant has a loan nobody knows about, and Jugaad wants the bag back. The friend you listen to least is the one who disappears with it.
 - **What you do.** Follow somebody without being noticed, run from people on foot, ride with somebody behind you, talk your way out, and fight at the end. A chapter that goes wrong costs trust and is played again. Five endings each.
 - **Everything is solid.** Nobody walks through buses, autos, cars, standing trains, stalls or people. Drivers have something to say about it.
-- **Sound.** Horns, engines, rain, trains and dhol are made in the browser. The voices are 293 small files, made with `scripts/voices.py`.
+- **Sound.** Horns, engines, rain, trains and dhol are made in the browser. The voices are 334 small files, made with `scripts/voices.py`.
+
+## My bungalow
+
+A house of two floors next to the society in Goregaon, with a pool, two guards, Mummy resting inside and two dogs who run to the door every time you come home.
+
+![The gate of the bungalow, with the garage behind it](docs/bungalow.jpg)
+
+- **The garage.** A black SUV, an orange supercar, a Bullet, a racing bike and an off-road bike. Each has its own speed, grip and sound. The off-road bike is the only one that does not mind the ground beside the road.
+- **Take one on any mission.** Pick it before you start, and it waits next to you.
+- **The radio.** Three stations play while you drive. The songs are made in the browser.
+- **Memes.** Bump into something, miss a train or win a fight, and a meme comes up with its own sound and voice. More of them hang over the big roads. All pictures and lines are drawn and written for this game.
+- **The mission.** Greet the dogs, bring Mummy hot jalebi, then drive past five places from Aksa beach to the Gateway of India.
+
+The rules are in [`src/game/house.ts`](src/game/house.ts) and [`src/game/roam.ts`](src/game/roam.ts). The tests walk up the stairs, try the walls, and drive the whole mission with all five.
 
 ## The game: reach work on time
 
