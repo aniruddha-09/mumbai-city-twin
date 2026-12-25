@@ -28,7 +28,7 @@ export class Player {
     this.body.visible = !riding && !this.eyes && !wheels; const step = Math.sin(g.stride * 62), want = g.pace > 0 ? Math.min(1, 0.45 + g.pace * 1.3) : 0; this.swing += (want - this.swing) * Math.min(1, dt * 10); const s = this.swing;
     this.limbs[0].rotation.z = step * 0.62 * s; this.limbs[1].rotation.z = -step * 0.62 * s; this.limbs[2].rotation.z = -step * 0.55 * s; this.limbs[3].rotation.z = train && !g.pace ? 2.6 : step * 0.55 * s; // holding on in the train
     this.stick.visible = g.stick; if (g.sitting) { this.limbs[0].rotation.z = this.limbs[1].rotation.z = 1.45; this.limbs[2].rotation.z = this.limbs[3].rotation.z = 0.95; }
-    bend(this.limbs, g.stride * 62, s); if (g.arms) { this.limbs[2].rotation.z = g.arms[0]; this.limbs[3].rotation.z = g.arms[1]; } this.body.rotation.z += ((g.fallen ? 1.5 : 0) - this.body.rotation.z) * Math.min(1, dt * 12);
+    bend(this.limbs, g.stride * 62, s); if (g.arms) { this.limbs[2].rotation.z = g.arms[0]; this.limbs[3].rotation.z = g.arms[1]; } this.body.rotation.z += ((g.fallen ? 1.5 : g.lean) - this.body.rotation.z) * Math.min(1, dt * 12);
     this.body.position.set(g.x, g.height + (train ? 0 : !g.indoors && g.onPath ? 0.007 : 0.003) + Math.abs(step) * 0.0022 * s, g.z); this.body.rotation.y = -g.heading;
 
     const y = train ? 0.03 : g.height, dirX = Math.cos(g.yaw), dirZ = Math.sin(g.yaw), to = this.look, at = this.from;

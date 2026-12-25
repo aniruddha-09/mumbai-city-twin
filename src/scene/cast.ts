@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { clothes } from "../data/goregaon";
 import { HOUSEHOLD, PUPS } from "../data/bungalow";
 import { SPECS } from "../data/garage";
 import { DOGS, FRIENDS, PLACES } from "../data/my-life";
@@ -57,7 +58,7 @@ const scooty = (paint: string, on: string[]): Part[] => [
   { size: [0.09, 0.42, 0.3], at: [0.34, 0.36, 0], colour: paint, shape: "soft", taper: [0.7, 0.7] }, { size: [0.3, 0.07, 0.13], at: [0.46, 0.32, 0], colour: paint, shape: "soft" }, { size: [0.16, 0.14, 0.24], at: [0.35, 0.65, 0], colour: paint, shape: "soft" }, { size: [0.03, 0.09, 0.12], at: [0.44, 0.65, 0], colour: "#fff6cf" }, { size: [0.05, 0.04, 0.56], at: [0.3, 0.73, 0], colour: "#1c1c1e" },
   { size: [0.56, 0.26, 0.26], at: [-0.32, 0.31, 0], colour: paint, shape: "soft", taper: [0.9, 0.9] }, { size: [0.62, 0.07, 0.24], at: [-0.28, 0.46, 0], colour: "#2a211c", shape: "soft" }, { size: [0.03, 0.07, 0.16], at: [-0.61, 0.36, 0], colour: "#c4181f" },
   ...[0.36, -0.36].map((z): Part => ({ size: [0.02, 0.07, 0.1], at: [0.33, 0.84, z * 0.8], colour: "#8d9499" })),
-  ...on.flatMap((n, i) => { const f = FRIENDS.find((x) => x.name === n); return rider(f?.shirt ?? "#ffc917", f?.trousers ?? "#2c4f7c", i ? -0.42 : -0.06, i === 0, f ? null : "#a3262b"); }),
+  ...on.flatMap((n, i) => { const f = n ? clothes(n) : null; return rider(f?.shirt ?? "#ffc917", f?.trousers ?? "#2c4f7c", i ? -0.42 : -0.06, i === 0, f ? null : "#a3262b"); }),
 ];
 
 /** The player's own friends and dogs, their scooties, and the places where they meet. */
@@ -66,7 +67,7 @@ export class Cast {
   private readonly all: Actor[];
   constructor(town: Town, private readonly game: Journey) {
     this.all = [...game.cast, ...(game.household?.all ?? [])]; for (const a of this.all) {
-      const d = [...DOGS, ...PUPS].find((x) => x.name === a.name), look = a.floor === undefined ? undefined : LOOKS[a.name], rival = a.rival ?? RIVALS.some((r) => r.name === a.name), f = a.look ?? (look ? { shirt: look[0], trousers: look[1] } : [...FRIENDS, ...HOUSEHOLD, ...PEOPLE, ...NEIGHBOURS, ...RIVALS, INSPECTOR].find((x) => x.name === a.name)), made = d ? dog(d.coat, d.chest) : figure(f?.shirt ?? "#ffffff", f?.trousers ?? "#2f3540", null, a.name === "Mummy"); if (a.name.startsWith("Guard")) made.body.add(mesh([{ size: [0.25, 0.08, 0.24], at: [0, 1.17, 0], colour: "#1b2433", shape: "soft" }, { size: [0.12, 0.02, 0.2], at: [0.14, 1.135, 0], colour: "#0f1114", shape: "soft" }, { size: [0.02, 0.04, 0.05], at: [0.127, 1.17, 0], colour: "#f0c878" }, { size: [0.03, 0.022, 0.13], at: [0.108, 1.015, 0], colour: "#17120f", shape: "soft" }]));
+      const d = [...DOGS, ...PUPS].find((x) => x.name === a.name), look = a.floor === undefined ? undefined : LOOKS[a.name], rival = a.rival ?? RIVALS.some((r) => r.name === a.name), f = a.look ?? (look ? { shirt: look[0], trousers: look[1] } : [...FRIENDS, ...HOUSEHOLD, ...PEOPLE, ...NEIGHBOURS, ...RIVALS, INSPECTOR].find((x) => x.name === a.name)), made = d ? dog(d.coat, d.chest) : figure(f?.shirt ?? "#ffffff", f?.trousers ?? "#2f3540", null, a.name === "Mummy" || !!a.look?.woman); if (a.name.startsWith("Guard")) made.body.add(mesh([{ size: [0.25, 0.08, 0.24], at: [0, 1.17, 0], colour: "#1b2433", shape: "soft" }, { size: [0.12, 0.02, 0.2], at: [0.14, 1.135, 0], colour: "#0f1114", shape: "soft" }, { size: [0.02, 0.04, 0.05], at: [0.127, 1.17, 0], colour: "#f0c878" }, { size: [0.03, 0.022, 0.13], at: [0.108, 1.015, 0], colour: "#17120f", shape: "soft" }]));
       const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: board([{ text: a.name, size: a.name.length > 9 ? 70 : 88 }], rival || a.chief ? "#a3131c" : "#17181a", "#ffffff", 360, 120), depthTest: true })); if (a.floor === undefined) tag.scale.set(0.05, 0.0167, 1); else tag.scale.set(0.036, 0.012, 1); this.group.add(made.body, tag); const stick = game instanceof Story && (game.tale.id === "matter" || game.battle) ? hold(made.limbs[3]) : undefined; if (a.chief) made.body.scale.multiplyScalar(1.22); this.people.set(a, { ...made, tag, swing: 0, stick, rival });
     }
     this.ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.0045, 1), new THREE.MeshLambertMaterial({ color: "#c8e03a" })); this.ball.castShadow = true; this.group.add(this.ball);
