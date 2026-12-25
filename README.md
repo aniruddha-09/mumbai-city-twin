@@ -32,21 +32,30 @@ Two stories in chapters, in Hindi and Marathi as friends really talk, with Engli
 - **One crore.** Vedant finds a bag in a rickshaw. Krish wants a DJ set, Anand wants the police, Vedant has a loan nobody knows about, and Jugaad wants the bag back. The friend you listen to least is the one who disappears with it.
 - **What you do.** Follow somebody without being noticed, run from people on foot, ride with somebody behind you, talk your way out, and fight at the end. A chapter that goes wrong costs trust and is played again. Five endings each.
 - **Everything is solid.** Nobody walks through buses, autos, cars, standing trains, stalls or people. Drivers have something to say about it.
-- **Sound.** Horns, engines, rain, trains and dhol are made in the browser. The voices are 334 small files, made with `scripts/voices.py`.
+- **Sound.** Horns, engines, rain, trains and dhol are made in the browser. The voices are 387 small files, made with `scripts/voices.py`.
 
-## My bungalow
+## My Goregaon
 
-A house of two floors next to the society in Goregaon, with a pool, two guards, Mummy resting inside and two dogs who run to the door every time you come home.
+The free roleplay. Ani's Villa is a house of two floors next to the society in Goregaon, with a pool, two guards, Mummy resting inside and two dogs who run to the door every time you come home.
 
-![The gate of the bungalow, with the garage behind it](docs/bungalow.jpg)
+![The gate of Ani's Villa, with the garage behind it](docs/bungalow.jpg)
 
 - **The garage.** A black SUV, an orange supercar, a Bullet, a racing bike and an off-road bike. Each has its own speed, grip and sound. The off-road bike is the only one that does not mind the ground beside the road.
 - **Take one on any mission.** Pick it before you start, and it waits next to you.
 - **The radio.** Three stations play while you drive. The songs are made in the browser.
-- **Memes.** Bump into something, miss a train or win a fight, and a meme comes up with its own sound and voice. More of them hang over the big roads. All pictures and lines are drawn and written for this game.
-- **The mission.** Greet the dogs, bring Mummy hot jalebi, then drive past five places from Aksa beach to the Gateway of India.
+- **Memes.** Bump into something, miss a train or win a fight, and a meme comes up with its own sound and voice. More of them hang over the big roads. The words are the ones that went viral in India from 2023 to 2026. The pictures are drawn for this game, and the voice is its own. Players can add pictures and clips of their own, which never leave their device.
+- **The day.** Greet Nora and Simba, bring Mummy hot jalebi, and then the day is free.
+- **The phone.** Press P to pick a place, call friends, read the diary, play songs, or add memes. Hearts, money and the diary are kept in the browser for the next day.
+- **Ani's Club.** A swimming race over two lengths, table tennis, badminton, carrom with real collisions, a dance floor on the beat, and a kitchen with eight cuisines. **Ani's Gym** has a bench, dumbbells and a treadmill.
+- **Bot and the friends.** Seven friends from Goregaon and five from college can come along, up to four at a time. Take Bot to eight cafes across the city or to the beach, buy flowers and gifts, and introduce Bot to everybody.
+- **BEST Colony and around.** The colony with its shops, Vasu's Sandwich, Tatu's, Sai Kripa, Prabodhan, Filmistan and the Ayyappa temple. They are drawn after what is public about them and are not copies of the buildings.
+- **Real songs.** They play in the player of YouTube, or from the player's own files. The game holds no copy.
 
-The rules are in [`src/game/house.ts`](src/game/house.ts) and [`src/game/roam.ts`](src/game/roam.ts). The tests walk up the stairs, try the walls, and drive the whole mission with all five.
+The rules are in [`src/game/house.ts`](src/game/house.ts) and [`src/game/roam.ts`](src/game/roam.ts). The places are in [`src/data/goregaon.ts`](src/data/goregaon.ts) and the sports in [`src/game/sports.ts`](src/game/sports.ts). The tests walk up the stairs, drive with all five vehicles, reach every place, play every sport and take Bot on a date.
+
+![A swimming race in Ani's Club](docs/club.jpg)
+
+![A date in a cafe](docs/date.jpg)
 
 ## The game: reach work on time
 
