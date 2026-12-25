@@ -1,0 +1,7 @@
+The voices in this folder are computer voices, not real people.
+They were made with Piper (https://github.com/OHF-Voice/piper1-gpl) and the Hindi voices
+"pratham" and "priyamvada" from https://huggingface.co/rhasspy/piper-voices,
+trained by PravalX on data of AI4Bharat. The voices are licensed CC BY-NC-SA 4.0
+(https://creativecommons.org/licenses/by-nc-sa/4.0/), and so are these sound files:
+share them with credit, under the same licence, and not for money.
+Pitch and speed were changed for every character. The code of the project has its own licence.
