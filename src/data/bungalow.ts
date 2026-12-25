@@ -1,9 +1,10 @@
 import { line as L, type Line } from "../game/lines";
-import type { Dog, Friend } from "./my-life";
+import { DOGS, type Dog, type Friend } from "./my-life";
 
 /** The player's own house, across the road from Siddhivinayak. */
-export const VILLA = { name: "Yadav Villa", mummy: "Mummy" };
-export const PUPS: Dog[] = [{ name: "Laddu", coat: "#e0a558", chest: "#fff1d8", pace: 0.5 }, { name: "Jalebi", coat: "#f3ece0", chest: "#c98f4e", pace: 0.56 }];
+export const VILLA = { name: "Ani's Villa", mummy: "Mummy" };
+/** The same two who live with the sister at Ram Mandir. */
+export const PUPS: Dog[] = DOGS;
 export const HOUSEHOLD: Friend[] = [{ name: "Mummy", shirt: "#b0306a", trousers: "#b0306a" }, { name: "Guard Sawant", shirt: "#27416b", trousers: "#1b2433" }, { name: "Guard More", shirt: "#27416b", trousers: "#1b2433" }];
 export const SALUTES: Line[] = [
   L("Guard Sawant", "Salaam saab! Gate khula hai, gaadi chamak rahi hai.", "Salute, sir! The gate is open and the car is shining.", "सलाम साब! गेट खुला है, गाड़ी चमक रही है।"),

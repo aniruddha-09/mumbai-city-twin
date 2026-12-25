@@ -25,7 +25,7 @@ export class Household {
   }
   press(id: string) {
     const g = this.game; if (id === "mummy") { const l = this.next?.() ?? MUMMY[this.said++ % MUMMY.length]; this.speak(l); g.energy = 100; }
-    if (id === "guard") this.speak(SALUTES[this.salutes++ % SALUTES.length]); if (id === "pat") { this.happy = 2.2; g.energy = Math.min(100, g.energy + 10); g.noises.push("bark"); g.fun("dog"); if (!g.meme) g.say(this.said++ % 2 ? "Laddu rolls over for more." : "Jalebi licks your whole hand."); }
+    if (id === "guard") this.speak(SALUTES[this.salutes++ % SALUTES.length]); if (id === "pat") { this.happy = 2.2; g.energy = Math.min(100, g.energy + 10); g.noises.push("bark"); g.fun("dog"); if (!g.meme) g.say(this.said++ % 2 ? "Nora rolls over for more." : "Simba licks your whole hand."); }
   }
   private speak(l: Line) { const g = this.game; g.say(`${l.who}: ${l.say}`, 6); g.voice = l; }
   update(dt: number) {
@@ -42,7 +42,7 @@ export class Household {
       if (left > 0.03) { d.pose = 0; step(d, next, left > 0.25 ? PUPS[i].pace : 0.3, dt); const p = h.slide(d, 0, 0.012); d.x = p.x; d.z = p.z; } else { d.pace = 0; face(d, g, dt); d.pose = this.happy ? 0 : 2; }
       // Jumps for joy.
       this.jumps[i] += dt; if (this.happy && left < 0.12) d.y = Math.abs(Math.sin(this.jumps[i] * 9 + i)) * 0.016;
-      if (left < 0.1 && !this.greeted) { this.greeted = true; this.happy = 3; this.bark = 0; if (this.away) { this.away = false; g.fun("dog"); if (!g.meme && !g.news) g.say("Laddu and Jalebi are so happy that you are home!", 4); } }
+      if (left < 0.1 && !this.greeted) { this.greeted = true; this.happy = 3; this.bark = 0; if (this.away) { this.away = false; g.fun("dog"); if (!g.meme && !g.news) g.say("Nora and Simba are so happy that you are home!", 4); } }
     });
     if (this.bark < 0 && this.happy) { this.bark = 0.55 + Math.random() * 0.4; g.noises.push("bark"); }
   }
