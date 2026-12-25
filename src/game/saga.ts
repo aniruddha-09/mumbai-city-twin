@@ -48,7 +48,7 @@ const tale = (id: string) => TALES.find((t) => t.id === id)!;
 const hour = (h: number) => `${Math.floor(((h + 11) % 12) + 1)}:${String(Math.round((h % 1) * 60)).padStart(2, "0")} ${h % 24 < 12 ? "am" : "pm"}`;
 /** A morning trip from where you slept. Bad days start earlier in the story, so that being late is not decided before you start. */
 function morning(s: Saga, t: Omit<Tale, "start" | "from">, long: boolean): Tale {
-  const sky = skyOf(s, s.day), start = long ? 7.25 : 8, by = start + (long ? 2.75 : 1.75) + (sky === "bad" ? 0.75 : sky === "rain" ? 0.5 : 0); return today(s, { ...t, start, from: s.bed, stages: [{ ...t.stages[0], by }, ...t.stages.slice(1)] } as Tale, { fight: sky !== "normal" });
+  const sky = skyOf(s, s.day), start = long ? 7.25 : 8, by = start + (long ? 2.75 : 1.75) + (sky === "bad" ? 0.75 : sky === "rain" ? (long ? 0.75 : 0.5) : 0); return today(s, { ...t, start, from: s.bed, stages: [{ ...t.stages[0], by }, ...t.stages.slice(1)] } as Tale, { fight: sky !== "normal" });
 }
 /** The ride before a fight close to home, on a day with trouble. */
 export function rideTo(s: Saga, area: string): Tale | null {
