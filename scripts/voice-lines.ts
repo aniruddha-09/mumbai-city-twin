@@ -1,3 +1,5 @@
+import { ERRAND, MUMMY, SALUTES } from "../src/data/bungalow";
+import { MEMES } from "../src/data/memes";
 import { DRIVERS } from "../src/data/people";
 import { PILLION } from "../src/data/my-life";
 import { BOOKS, chapters, newDrama, type DramaId } from "../src/game/drama";
@@ -6,7 +8,7 @@ import { voiceOf, YOU, type Beat, type Line } from "../src/game/lines";
 /** Prints every line that can be spoken, once, with the name of its sound file. */
 const all = new Map<string, Line>(), add = (l: Line) => all.set(voiceOf(l), l);
 const walk = (beats: Beat[]) => { for (const b of beats) if ("ask" in b) { add(b.ask); for (const p of b.picks) { add({ who: YOU, say: p.say, en: p.en, hi: p.hi }); walk(p.then ?? []); } } else add(b); };
-DRIVERS.forEach(add);
+DRIVERS.forEach(add); [...MUMMY, ...SALUTES, ERRAND.ask, ERRAND.thanks, ...MEMES.map((m) => m.line)].forEach(add);
 for (const id of Object.keys(BOOKS) as DramaId[]) {
   Object.values(BOOKS[id].endings).forEach((e) => add(e.say));
   const ends = Object.keys(BOOKS[id].endings).map((e) => `end:${e}`), friends = [["Krish", "Anand"], ["Krish", "Vedant"], ["Anand", "Vedant"]];
