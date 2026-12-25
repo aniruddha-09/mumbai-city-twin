@@ -6,6 +6,7 @@ import { STOREYS } from "../data/college";
 import { box } from "../game/campus";
 import { CLAPS } from "../game/festival";
 import { Revenge } from "../game/battle";
+import { Visarjan } from "../game/visarjan";
 import { Story } from "../game/story";
 import type { Seat } from "../data/sights";
 import type { City } from "../sim/city";
@@ -18,7 +19,7 @@ import { Cross } from "./person-card";
 import { Search } from "./places";
 
 /** With a tale it is one of the player's own days, and the rest does not matter. */
-export type Choice = { home: Spot; work: Spot; day: DayKind; tale?: Tale; /** Started from the map of the gang war. */ war?: boolean; /** The fight at the end of the search for Krish, and the time of the night. */ rescue?: number };
+export type Choice = { home: Spot; work: Spot; day: DayKind; tale?: Tale; /** Started from the map of the gang war. */ war?: boolean; /** The fight at the end of the search for Krish, and the time of the night. */ rescue?: number; /** The card of the ten days that is being played. */ saga?: string };
 const at = (name: string, lon: number, lat: number): Spot => { const [x, z] = place(lon, lat); return { name, x, z }; };
 const HOMES = ["Oshiwara BEST Colony"], WORK = [at("Lower Parel office", 72.8268, 18.9975), at("BKC office", 72.8655, 19.0635), at("Nariman Point office", 72.8238, 18.9262), at("Andheri MIDC office", 72.8712, 19.1175)];
 const best = { read: (k: string) => { try { return Number(localStorage.getItem(k)) || 0; } catch { return 0; } }, write: (k: string, v: number) => { try { localStorage.setItem(k, String(v)); } catch { /* private window */ } } };
@@ -26,13 +27,15 @@ const record = (c: Choice) => c.tale ? `stars:my:${c.tale.id}` : `stars:${c.home
 const Stars = ({ n }: { n: number }) => <span className="stars" role="img" aria-label={`${n} of 3 stars`}>{[1, 2, 3].map((i) => <i key={i} className={i <= n ? "won" : ""}>★</i>)}</span>;
 
 /** Who you are this morning: where you live, where you work, and what kind of day it is. */
-export function GameSetup({ city, places, areas, seats, first, onStart, onWar, onHunt, level, onClose }: { city: City; places: Place[]; areas: string[]; seats: Seat[]; first: Choice | null; onStart: (c: Choice) => void; onWar: () => void; onHunt: () => void; /** How hard the next search for Krish is. */ level: number; onClose: () => void }) {
+export function GameSetup({ city, places, areas, seats, first, onStart, onWar, onHunt, onStory, story, level, onClose }: { city: City; places: Place[]; areas: string[]; seats: Seat[]; first: Choice | null; onStart: (c: Choice) => void; onWar: () => void; onHunt: () => void; onStory: () => void; /** The day that the ten days have reached. */ story: number; /** How hard the next search for Krish is. */ level: number; onClose: () => void }) {
   const known = places.find((p) => p[0] === HOMES[0]) ?? places[0];
   const [home, setHome] = useState<Spot>(first?.home ?? { name: known[0], x: known[1], z: known[2] }), [work, setWork] = useState<Spot>(first?.work ?? WORK[0]), [day, setDay] = useState<DayKind>(first?.day ?? "normal"), [open, setOpen] = useState<"" | "home" | "work">(""), [mine, setMine] = useState(!first || !!first.tale), [hunt, setHunt] = useState(false), [tale, setTale] = useState<Tale>(first?.tale ?? TALES[0]);
   const pick = (p: Place): Spot => ({ name: p[0], x: p[1], z: p[2] }), near = Math.hypot(home.x - work.x, home.z - work.z) < 12;
   return (
     <div className="over"><section className="card setup" role="dialog" aria-label="Play the game">
-      <header><h2>{hunt ? "Krish is missing" : mine ? "My life" : "Reach work on time"}</h2><button type="button" className="x" aria-label="Close" onClick={onClose}><Cross /></button></header>
+      <header><h2>{hunt ? "Krish is missing" : "Play the game"}</h2><button type="button" className="x" aria-label="Close" onClick={onClose}><Cross /></button></header>
+      <button type="button" className="ten-days" onClick={onStory}><b>Ten days to visarjan</b><small>One story with all of it: college, office, friends, dogs, fights and Krish. Every choice comes back on the last day.</small><span>{story ? `Go on, day ${story}` : "Start"}</span></button>
+      <p className="fine or">Or play one part alone</p>
       <div className="kinds" role="group" aria-label="Which game"><button type="button" aria-pressed={mine && !hunt} onClick={() => { setMine(true); setHunt(false); }}>My life</button><button type="button" onClick={onWar}>Gang war</button><button type="button" aria-pressed={hunt} onClick={() => setHunt(true)}>Find Krish</button><button type="button" aria-pressed={!mine && !hunt} onClick={() => { setMine(false); setHunt(false); }}>Any trip</button></div>
       {hunt ? <>
         <p>Krish went out and did not come back. Somebody took him across Mumbai, by train and by road. Rewind the whole city, find him on the cameras, and bring him home before the first local.</p>
@@ -42,7 +45,7 @@ export function GameSetup({ city, places, areas, seats, first, onStart, onWar, o
         <div className="tales" role="group" aria-label="Which day">{TALES.map((t) => <button key={t.id} type="button" aria-pressed={tale === t} onClick={() => setTale(t)}><time>{clock(t.start * 3600)}</time><b>{t.name}</b><small>{t.note}</small>{best.read(`stars:my:${t.id}`) > 0 && <Stars n={best.read(`stars:my:${t.id}`)} />}</button>)}</div>
         <button type="button" className="follow" onClick={() => onStart({ home, work, day, tale })}>Start the day</button>
       </> : <>
-      <p>It is 8:30 in the morning. Walk, take an auto, push into the train and get there before the clock runs out. You have ₹200.</p>
+      <p><b>Reach work on time.</b> It is 8:30 in the morning. Walk, take an auto, push into the train and get there before the clock runs out. You have ₹200.</p>
       <div className="ends">
         <div><span>Home</span><b>{home.name}</b><button type="button" onClick={() => setOpen(open === "home" ? "" : "home")}>Change</button></div>
         {open === "home" && <Search key="home" id="home" focus label="Your area or bus stop" city={city} places={places} areas={areas} seats={seats} onPick={(p) => { setHome(pick(p)); setOpen(""); }} />}
@@ -91,9 +94,9 @@ export function Game({ world, journey, choice, tell, onTrouble, onOver, onWar, o
     return () => { el.removeEventListener("pointerdown", start); el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", end); el.removeEventListener("pointercancel", end); };
   }, [world]);
   const over = hud?.mode === "over", won = hud && over && !hud.late;
-  useEffect(() => { if (won && hud.stars > best.read(record(choice))) best.write(record(choice), hud.stars); }, [won, hud?.stars, choice]);
+  useEffect(() => { if (!choice.saga && won && hud.stars > best.read(record(choice))) best.write(record(choice), hud.stars); }, [won, hud?.stars, choice]);
   const done = useRef(false), ended = useRef(onOver); useEffect(() => { if (over && !done.current) { done.current = true; ended.current(!!won); } }, [over, won]);
-  const story = journey instanceof Story ? journey : null, rescue = !!choice.rescue, war = !!(story?.battle || story?.matter), left = hud ? Math.max(0, Math.ceil((hud.deadline - hud.time) / 60)) : 0;
+  const story = journey instanceof Story ? journey : null, rescue = !!choice.rescue, saga = !!choice.saga, war = !!(story?.battle || story?.matter), left = hud ? Math.max(0, Math.ceil((hud.deadline - hud.time) / 60)) : 0;
   return (
     <div className="game">
       <div className="look" ref={look} />
@@ -116,12 +119,12 @@ export function Game({ world, journey, choice, tell, onTrouble, onOver, onWar, o
       </>}
       {help && !over && <div className="over"><section className="card setup short" role="dialog" aria-label="How to play"><h2>{story?.battle ? story.tale.name : "Follow the yellow dots"}</h2>
         <ul className="how">{touch ? <><li><b>Stick</b>Walk</li>{!story?.battle && <li><b>Run</b>Faster, but it uses energy</li>}<li><b>Drag</b>Look around</li></> : <><li><b>Arrow keys or WASD</b>Walk</li><li><b>Shift</b>Run</li>{!story?.battle && <li><b>E</b>Take an auto, push in the train, eat</li>}<li><b>V</b>See through your own eyes</li><li><b>Mouse drag</b>Look around</li></>}</ul>
-        {story?.battle ? <p>{story.battle instanceof Revenge ? "First the terrace: move the yellow ring to where they are going to be, and throw. Then hold the gate." : "Knock them all down, then beat the leader."} {touch ? "Hit with the stick or throw from a distance." : "E hits, Q throws."} When a red ring shows around the leader, step out of it, then hit back. Three times on the ground and it is lost.</p> : <>{story?.tale.stages[0].scooty && <p>On the scooty, forward is the accelerator, back is the brake, and left and right steer.</p>}<p>Be at {journey.work.name} by <b>{clock(journey.deadline)}</b>. Stay off the tracks.</p></>}<button type="button" className="follow" autoFocus onClick={() => setHelp(false)}>Go</button></section></div>}
-      {paused && !over && <div className="over"><section className="card setup short" role="dialog" aria-label="Paused"><h2>Paused</h2><button type="button" className="follow" autoFocus onClick={() => setPaused(false)}>Keep going</button><button type="button" className="follow light" onClick={onAgain}>Start again</button><button type="button" className="follow light" onClick={onLeave}>{rescue ? "Back to the map" : "Back to the city"}</button></section></div>}
+        {story?.battle ? <p>{story.battle instanceof Visarjan && story.battle.calm ? "Nobody is angry with you. Press the button, shout with everyone, and take Bappa to the sea." : story.battle instanceof Revenge ? "First the terrace: move the yellow ring to where they are going to be, and throw. Then hold the gate." : story.battle instanceof Visarjan ? "Whoever you made angry is on the beach. Keep them away from Bappa, then beat the angriest one." : "Knock them all down, then beat the leader."} {!(story.battle instanceof Visarjan && story.battle.calm) && <>{touch ? "Hit with the stick or throw from a distance." : "E hits, Q throws."} When a red ring shows around the leader, step out of it, then hit back. Three times on the ground and it is lost.</>}</p> : <>{story?.tale.stages[0].scooty && <p>On the scooty, forward is the accelerator, back is the brake, and left and right steer.</p>}<p>Be at {journey.work.name} by <b>{clock(journey.deadline)}</b>. Stay off the tracks.</p></>}<button type="button" className="follow" autoFocus onClick={() => setHelp(false)}>Go</button></section></div>}
+      {paused && !over && <div className="over"><section className="card setup short" role="dialog" aria-label="Paused"><h2>Paused</h2><button type="button" className="follow" autoFocus onClick={() => setPaused(false)}>Keep going</button><button type="button" className="follow light" onClick={onAgain}>Start again</button><button type="button" className="follow light" onClick={onLeave}>{rescue ? "Back to the map" : saga ? "Back to the story" : "Back to the city"}</button></section></div>}
       {over && hud && <div className="over"><section className="card setup short end" role="dialog" aria-label="Result"><h2>{story?.matter?.phase === "caught" ? "Caught!" : story?.battle?.phase === "lost" ? "Lost!" : story ? story.tale.done : won ? "You made it!" : "Half day!"}</h2>{won && <Stars n={hud.stars} />}
         <p>{story ? result(story) : won ? `You reached ${journey.work.name} at ${clock(journey.arrivedAt)}, ${left} min early, with ₹${hud.money} left.` : `It is ${clock(journey.deadline)} and you are not at ${journey.work.name}. The boss has marked a half day.`}</p>
         {won && hud.stars < 3 && <p className="fine">Three stars: {story?.battle ? `${story.battle.brawl.gate ? "never go down, and " : ""}${story.tale.third}.` : story ? `be on time everywhere, and ${story.tale.third}.` : "arrive 10 minutes early with at least ₹120 left."}</p>}
-        {war && won && <button type="button" className="follow" autoFocus onClick={onWar}>{rescue ? "Take Krish home" : "See the gang war map"}</button>}{!rescue && <><button type="button" className={war && won ? "follow light" : "follow"} autoFocus={!(war && won)} onClick={onAgain}>{won ? "Play again" : "Try again"}</button>{war && !won && <button type="button" className="follow light" onClick={onWar}>See the gang war map</button>}</>}{rescue && !won && <button type="button" className="follow" autoFocus onClick={onWar}>Get up again</button>}{!rescue && <><button type="button" className="follow light" onClick={onChange}>{story ? "Pick another day" : "Change home, work or day"}</button><button type="button" className="follow light" onClick={onLeave}>Back to the city</button></>}</section></div>}
+        {saga ? <button type="button" className="follow" autoFocus onClick={onWar}>Go on</button> : <>{war && won && <button type="button" className="follow" autoFocus onClick={onWar}>{rescue ? "Take Krish home" : "See the gang war map"}</button>}{!rescue && <><button type="button" className={war && won ? "follow light" : "follow"} autoFocus={!(war && won)} onClick={onAgain}>{won ? "Play again" : "Try again"}</button>{war && !won && <button type="button" className="follow light" onClick={onWar}>See the gang war map</button>}</>}{rescue && !won && <button type="button" className="follow" autoFocus onClick={onWar}>Get up again</button>}{!rescue && <><button type="button" className="follow light" onClick={onChange}>{story ? "Pick another day" : "Change home, work or day"}</button><button type="button" className="follow light" onClick={onLeave}>Back to the city</button></>}</>}</section></div>}
     </div>
   );
 }
@@ -140,6 +143,8 @@ function Meter({ story, kind, touch }: { story: Story; kind: "bat" | "bowl" | "b
 
 /** How one of the player's own days went. */
 function result(s: Story) {
+  if (s.battle instanceof Visarjan) { const { brawl: b, calm, gang, phase } = s.battle; return phase === "lost" ? `${gang.leader} and the others stood between you and the sea.` : calm ? "Nobody came to stop you. Bappa went into the sea with drums, flowers and a lot of noise." : `You landed ${b.hits} hits, and in the end ${gang.leader} pushed the truck with you.`; }
+  if (s.tale.after) return `${s.inTime ? "You were on time" : "You were late"}. ${s.tale.after}`;
   if (s.battle) { const { brawl: b, gang, phase } = s.battle, fell = b.downs ? `went down ${b.downs} time${b.downs > 1 ? "s" : ""}` : "never went down"; if (phase === "lost") return b.gate && b.gate.left <= 0 ? "They broke the gate. Hit the ones at the gate first, and soak more of them from the terrace." : `${gang.leader} was too much this time. Step back when the red ring comes, then hit.`; return s.battle instanceof Revenge ? `${s.battle.soaked} ran home wet, the gate was never under ${Math.round(b.gate!.least)}%, and you ${fell}. Raka gives up Malad. Now for the rest of Mumbai.` : `You landed ${b.hits} hits and ${fell}. ${s.battle.defend && !s.battle.rescue ? "They will think twice now." : s.battle.rescue ? "Krish wants chai." : `Your flag is up in ${gang.area}.`}`; }
   const time = s.inTime ? "You were on time" : "You were late";
   switch (s.tale.id) {
