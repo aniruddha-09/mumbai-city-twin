@@ -279,3 +279,4 @@ kbd { font: 700 16px/1 Mukta, system-ui, sans-serif; background: var(--ink); col
 @media (max-height: 520px) and (min-width: 560px) { .call { right: auto; left: 160px; top: auto; bottom: 14px; } .carrom { width: calc(100dvh - 24px); top: 50%; left: 42%; } .carrom p { display: none; } .carrom label { position: absolute; left: calc(100% + 12px); top: 40%; width: 200px; flex-direction: column; } .dance { left: 40px; transform: none; width: 210px; bottom: 6px; } .dance canvas { height: 200px; } .dance button { height: 46px; } }
 /* In a photo or on a date, the words are over the picture and not in front of the people. */
 @media (min-width: 900px) { .cine .talk, .cine .talk:has(~ .answers) { bottom: auto; top: 34px; } }
+@media (max-width: 899px) and (min-height: 700px) { .cine .talk, .cine .talk:has(~ .answers) { bottom: auto; top: 268px; } }
