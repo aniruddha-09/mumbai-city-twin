@@ -46,7 +46,7 @@ export function Opening({ ready, done, onStart }: { ready: boolean; /** How much
       <div className="legal">
         <p>Made by Aniruddha Yadav, for fun only. Free to play.</p>
         <p>This game is a work of fiction. Its gangs, leaders, fights and events are made up, and any likeness to a real person is a coincidence. A few characters share a first name with friends of the maker; what they do here never happened.</p>
-        <p>Real places, colleges, temples and stations appear only to make the city feel like Mumbai. The game is not connected with, or approved by, any of them, the railways, the police or any other organisation. All names and marks belong to their owners.</p>
+        <p>Real places, shops, colleges, temples and stations appear only to make the city feel like Mumbai. The game is not connected with, or approved by, any of them, the railways, the police or any other organisation. All names and marks belong to their owners.</p>
         <p>No person, animal, community or religion was harmed, and no insult is meant to any. Please do not try the fights or the train stunts in real life.</p>
         <Credit />
       </div>
@@ -60,7 +60,7 @@ export function Missions({ saga, war, level, dramas, onPlay, onBack }: { saga: S
   const list = useRef<HTMLUListElement>(null), [open, setOpen] = useState<Item>("story"), going = saga && !saga.end && (saga.day > 1 || saga.part !== "morning");
   const items: { id: Item; art: string; name: string; note: string; state: string }[] = [
     { id: "story", art: "bappa", name: "Ten days to visarjan", note: "College, office, friends, dogs, fights. Everything you do comes back on the last day.", state: going ? `Go on: day ${saga.day} of ${DAYS_LEFT}, ${WEEK[saga.day - 1]}` : "New story" },
-    { id: "villa", art: "house", name: "My bungalow", note: "Two floors, two dogs, Mummy, and a garage with an SUV, a Lambu Gini and three bikes. Take one and see Mumbai.", state: "Free drive with music" },
+    { id: "villa", art: "house", name: "My Goregaon", note: "Ani's Villa, Ani's Gym and Ani's Club, BEST Colony, your friends, and dates with Bot. Go anywhere, with anyone.", state: "Free roleplay" },
     { id: "undercover", art: "undercover", name: "Undercover", note: "Raka's gang by day, Inspector Jadhav by night. Both have to trust you. In Hindi and Marathi, with voices.", state: chapterOf(dramas.undercover) },
     { id: "crore", art: "crore", name: "One crore", note: "Four friends find a khoka in a rickshaw. Seven days, and everybody wants something else. In Hindi and Marathi, with voices.", state: chapterOf(dramas.crore) },
     { id: "war", art: "boss", name: "Gang war", note: "Twelve gangs hold Mumbai. Take it back, one area after the other.", state: `${war.own.length} of ${GANGS.length} areas are yours` },

@@ -29,6 +29,7 @@ import { Cross, PersonCard } from "./person-card";
 import { asPlace, PlaceCard, Search } from "./places";
 import { Timeline } from "./timeline";
 import { TripCard } from "./trip";
+import { life } from "./life";
 import { Game, GameSetup, type Choice } from "./play";
 import { ICONS, KINDS, progress, title, TROUBLE } from "./trouble";
 
@@ -166,7 +167,7 @@ export function App() {
   /** The game always starts at half past eight on a fresh day. */
   const begin = (c: Choice) => {
     const w = world.current; if (!w) return; if (!c.rescue) { setHunt(false); setNight0(null); } replay.current = false; w.setWar(null); setWarOpen(false); setDiary(false); setDrama(null); w.play(null); setGame(null); tidy(); setSpot(null); setAround(null); w.setPlace(null); setStation(null); setTool("look"); setBrowse(""); setTour(-1); w.setSpin(false); setSetup(""); setHome(false); setChoice(c); started.current = null;
-    const j = c.villa ? w.makeRoam() : c.tale ? w.makeStory(c.tale) : w.makeJourney(c.home, c.work, c.day), from = j.time, shut = { ...OPEN_CITY, roads: j.trouble.roads ?? [], floods: j.trouble.floods, incidents: j.trouble.incidents }; setClosures(shut); setPerson(null); setWind({ done: 0, time: 5 * 3600, to: from });
+    const j = c.villa ? w.makeRoam(life.read()) : c.tale ? w.makeStory(c.tale) : w.makeJourney(c.home, c.work, c.day), from = j.time, shut = { ...OPEN_CITY, roads: j.trouble.roads ?? [], floods: j.trouble.floods, incidents: j.trouble.incidents }; setClosures(shut); setPerson(null); setWind({ done: 0, time: 5 * 3600, to: from });
     tell({ type: "speed", speed: 0 }); tell({ type: "jump", run: ++run.current, to: from, closures: shut, quick: from > 12 * 3600 }); if (c.saga && j instanceof Story) started.current = j; if (j instanceof Story && j.battle && !c.rescue && !c.saga) { const id = areaOf(c.tale!.id)!; j.last = !hasWon(war) && hasWon(after(war, id, true).war); } setGame({ journey: j, world: w, run: run.current });
   };
   /** Shows the city in the colours of the gangs. from is how it looked before the last fight. */
