@@ -150,8 +150,9 @@ export class Town {
     const p = this.along(from, to, r); if (from.height === undefined || !this.high.size) return p; this.railing(from as Point & { height: number }, p, r); return p;
   }
   private along(from: Point, to: Point, r: number): Point {
-    const p = { ...to }; if (!this.clear(p, r) || !this.clear(p, r) || !this.clear(p, r)) return p;
-    return this.clear({ ...from }, r * 0.5) ? p : from;
+    const p = { ...to }; for (let i = 0; i < 6; i++) if (!this.clear(p, r)) return p;
+    // Where two buildings stand into each other it never settles fully. A hair's breadth is close enough, else one hangs there.
+    if (!this.clear({ ...p }, r * 0.85) && Math.hypot(p.x - to.x, p.z - to.z) < r) return p; return this.clear({ ...from }, r * 0.5) ? p : from;
   }
   /** The walls of the road bridges. Nobody drives over the edge from above, or through the wall from outside. Vehicles do not fit between the pillars either. */
   private railing(from: Point & { height: number }, p: Point, r: number) {
