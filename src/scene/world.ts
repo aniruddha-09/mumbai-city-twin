@@ -18,6 +18,7 @@ import { Students } from "./students";
 import { CoachView } from "./coach";
 import { BattleView, MatterView } from "./matter";
 import { Venues } from "./venues";
+import { FriendsView } from "./friends";
 import { BungalowView } from "./bungalow";
 import { SocietyView } from "./society";
 import { NEAR, Player } from "./player";
@@ -159,11 +160,12 @@ export class World {
   /** Roads, tracks and stations around the player for the small map. */
   mapData() { return { city: this.city, town: this.town }; }
   private mix = 1;
+  /** Real people who are here too. */ private friends: FriendsView | null = null;
   private drawGame(dt: number, t: number) {
     const g = this.game!, j = g.journey, v = g.view; if (!this.now) return; v.time = this.time; v.trains = this.now.trains; v.roads = this.roadFlow; v.scenes = this.sceneList; j.update(dt, g.input, v); g.input.look = 0;
     const w = this.weather, hour = j.hour ?? (this.time / 3600) % 24; w.update(hour, dt); this.buildings.night.value = w.night; widen.value = 1;
     NIGHT.value = w.night; this.trains!.hollow = j.mode === "train" ? j.train : -1; this.trains!.clear = j.mode === "train" && !g.player.eyes ? j.coachAt : null; this.trains!.update(this.mix, TRAIN); g.coach.update(j, v, g.player.eyes); if (g.matter && j instanceof Story) g.matter.update(j.matter, t); g.battle?.update(t); this.society?.update(t, dt, j, w.night, g.player.eyes); this.villa?.update(t, j, w.night, g.player.eyes); this.venues.update(t, j, g.player.eyes); this.ground.update(dt, w.night, 6); this.incidents.update(this.still ? 1 : t, dt, 0.075);
-    g.street.update(dt, t, this.queues, this.roadFlow, this.sceneList.filter((s) => s.phase !== "over" && s.kind !== "breakdown")); g.college?.update(t, g.player.eyes); if (g.students && g.college) { g.students.group.visible = g.college.group.visible; if (g.students.group.visible) g.students.update(dt, t, this.camera.position); } g.cast.hideFirst = g.player.eyes; g.cast.update(dt, t, this.camera.position); g.player.update(dt, this.camera, this.camera.aspect < 0.8 ? 1.15 : 1);
+    g.street.update(dt, t, this.queues, this.roadFlow, this.sceneList.filter((s) => s.phase !== "over" && s.kind !== "breakdown")); g.college?.update(t, g.player.eyes); if (g.students && g.college) { g.students.group.visible = g.college.group.visible; if (g.students.group.visible) g.students.update(dt, t, this.camera.position); } g.cast.hideFirst = g.player.eyes; g.cast.update(dt, t, this.camera.position); if (j instanceof Roam && (j.together || this.friends)) { if (!this.friends) { this.friends = new FriendsView(this.town); this.scene.add(this.friends.group); } this.friends.update(dt, t, j, this.camera.position); } g.player.update(dt, this.camera, this.camera.aspect < 0.8 ? 1.15 : 1);
     this.camera.near = NEAR; this.camera.far = 120; this.camera.updateProjectionMatrix(); const fog = this.scene.fog as THREE.Fog; fog.near = 5; fog.far = 70;
     this.dome.update(this.camera.position, w.sky, w.direction, w.sun.color, w.night, t); this.v.set(j.x, 0, j.z); w.sun.position.copy(this.v).addScaledVector(w.direction, 60); w.sun.target.position.copy(this.v);
     if (this.shadowsOk) { const cam = w.sun.shadow.camera; w.sun.castShadow = true; cam.left = cam.bottom = -2.2; cam.right = cam.top = 2.2; cam.near = 40; cam.far = 75; cam.updateProjectionMatrix(); this.renderer.shadowMap.needsUpdate = true; }
