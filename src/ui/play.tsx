@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { GARAGE, SPECS, type Kind } from "../data/garage";
 import { DIARY } from "../data/goregaon";
 import { MEMES } from "../data/memes";
@@ -8,6 +8,8 @@ import { ownPictures } from "../scene/meme-art";
 import { life } from "./life";
 import { MemeCard } from "./meme";
 import { RoomBar } from "./friends";
+import { BigMap, drawCity, marksOf } from "./map";
+import { Pedals } from "./pedals";
 import { MenuCard, Phone } from "./phone";
 import { room } from "./room";
 import { shelf, type Item } from "./shelf";
@@ -75,28 +77,30 @@ const KEYS: Record<string, [number, number]> = { ArrowUp: [0, 1], KeyW: [0, 1], 
 
 /** Everything on the screen while playing, and the controls. */
 export function Game({ world, journey, choice, tell, onTrouble, onOver, onWar, onAgain, onChange, onLeave }: { world: World; journey: Journey; choice: Choice; tell: (m: ToWorker) => void; onTrouble: (i: Incident[]) => void; /** The day is over, won or lost. */ onOver: (won: boolean) => void; onWar: () => void; onAgain: () => void; onChange: () => void; onLeave: () => void }) {
-  const [hud, setHud] = useState<Hud | null>(null), [help, setHelp] = useState(true), [paused, setPaused] = useState(false), [run, setRun] = useState(false), [ride, setRide] = useState<Kind | "">(""), [song, setSong] = useState(sound.songName), [meme] = useState(() => ["win", "lose"].map((m) => { const l = MEMES.filter((x) => x.mood === m); return l[Math.floor(Math.random() * l.length)]; })), [phone, setPhone] = useState(false), [own, setOwn] = useState<Item | null>(null), map = useRef<HTMLCanvasElement>(null), look = useRef<HTMLDivElement>(null);
-  const held = useRef(new Set<string>()), stick = useRef({ x: 0, y: 0 }), latest = useRef<Hud | null>(null), stop = useRef(false), jog = useRef(false), trouble = useRef(onTrouble);
+  const [hud, setHud] = useState<Hud | null>(null), [help, setHelp] = useState(true), [paused, setPaused] = useState(false), [run, setRun] = useState(false), [ride, setRide] = useState<Kind | "">(""), [song, setSong] = useState(sound.songName), [meme] = useState(() => ["win", "lose"].map((m) => { const l = MEMES.filter((x) => x.mood === m); return l[Math.floor(Math.random() * l.length)]; })), [phone, setPhone] = useState(false), [atlas, setAtlas] = useState(false), [own, setOwn] = useState<Item | null>(null), map = useRef<HTMLCanvasElement>(null), look = useRef<HTMLDivElement>(null);
+  const held = useRef(new Set<string>()), stick = useRef({ x: 0, y: 0 }), pedals = useRef({ x: 0, y: 0, on: false }), latest = useRef<Hud | null>(null), stop = useRef(false), jog = useRef(false), trouble = useRef(onTrouble);
   const touch = window.matchMedia("(pointer: coarse)").matches;
   useEffect(() => { trouble.current = onTrouble; }, [onTrouble]);
-  useEffect(() => { stop.current = paused || help || phone; jog.current = run; }, [paused, help, phone, run]);
+  useEffect(() => { stop.current = paused || help || phone || atlas; jog.current = run; }, [paused, help, phone, atlas, run]);
   useEffect(() => { void shelf.load().then(() => { sound.keep(shelf.list("song")); ownPictures.list = shelf.list("meme").filter((i) => i.type.startsWith("image")).slice(0, 6).map((i) => { const m = new Image(); m.src = i.url; return m; }); }); }, []);
   useEffect(() => {
-    world.play(journey); let rate = -1, seen = journey.trouble.incidents.length; const down = held.current;
+    world.play(journey); let wheel = 0, rate = -1, seen = journey.trouble.incidents.length; const down = held.current;
     const tick = () => {
       const now = stop.current && !(journey instanceof Roam && journey.together) ? 0 : journey.rate; if (now !== rate) { rate = now; tell({ type: "speed", speed: now }); }
       let x = stick.current.x, y = stick.current.y; for (const k of down) { const v = KEYS[k]; if (v) { x += v[0]; y += v[1]; } }
+      // Thumbs on glass are not fine: the wheel comes in slowly, and the gas gives a calm speed until Fast is on.
+      const pad = pedals.current; if (pad.on) { wheel += Math.sign(pad.x - wheel) * Math.min(Math.abs(pad.x - wheel), pad.x ? 0.09 : 0.2); x += wheel * 0.72; y += pad.y > 0 ? (journey instanceof Story && journey.matter ? 0.85 : jog.current ? 0.8 : 0.55) : pad.y; } else wheel = 0;
       if (stop.current) x = y = 0; world.steer(x, y, jog.current || down.has("ShiftLeft") || down.has("ShiftRight"));
       if (journey.trouble.incidents.length > seen) { trouble.current(journey.trouble.incidents.slice(seen)); seen = journey.trouble.incidents.length; }
     };
-    let hits = 0, last: Hud["meme"] = null, mine: Item | null = null, saved = 0; sound.radio(false); const show = () => {
+    const marks = marksOf(world, journey); let hits = 0, last: Hud["meme"] = null, mine: Item | null = null, saved = 0; sound.radio(false); const show = () => {
       const h = world.gameHud(); latest.current = h; setHud(h); setSong(sound.songName); if (h && h.meme !== last) { last = h.meme; const l = shelf.list("meme"); mine = last && l.length && Math.random() < 0.65 ? l[Math.floor(Math.random() * l.length)] : null; setOwn(mine); } if (journey instanceof Roam && ++saved % 20 === 0) life.write(journey.memory);
-      if (h) hits = listen(journey, h, stop.current, hits, !!mine); if (map.current) drawMap(map.current, world, journey); };
+      if (h) hits = listen(journey, h, stop.current, hits, !!mine); if (map.current) drawMap(map.current, world, journey, marks); };
     const a = setInterval(tick, 30), b = setInterval(show, 100); show();
     const touch = () => sound.wake(); window.addEventListener("pointerdown", touch); sound.wake();
     const key = (e: KeyboardEvent) => {
       sound.wake(); if ((e.target as HTMLElement).matches("input:not([type=range])")) return; if (KEYS[e.code] || e.code === "Space") e.preventDefault(); down.add(e.code); if (e.repeat || stop.current) return;
-      const h = latest.current, sport = journey instanceof Roam ? journey.sport : null; if (journey instanceof Roam && journey.menu) return; if (sport && !sport.over && KEYS[e.code]) { const [x, y] = KEYS[e.code]; if (sport.kind === "dance") { sport.press(`step:${x < 0 ? 0 : y < 0 ? 1 : y > 0 ? 2 : 3}`); return; } if (x && (sport.kind === "swim" || sport.id === "mill")) { sport.press(x < 0 ? "left" : "right"); return; } } if (e.code === "KeyP" && journey instanceof Roam) { setPhone(true); return; } if (e.code === "KeyF" && journey instanceof Roam) { journey.together?.throw(); return; } if (h?.lift && /^(Digit|Numpad)[0-9]$/.test(e.code)) world.press(`floor:${e.code.slice(-1)}`); if (h?.lift && e.code === "KeyG") world.press("floor:0"); if ((e.code === "KeyE" || e.code === "Space") && h?.main) world.press(h.main.id); if (e.code === "KeyQ" && h?.other) world.press(h.other.id); if (e.code === "KeyV") world.changeEyes(); if (e.code === "KeyM") sound.tune();
+      const h = latest.current, sport = journey instanceof Roam ? journey.sport : null; if (journey instanceof Roam && journey.menu) return; if (sport && !sport.over && KEYS[e.code]) { const [x, y] = KEYS[e.code]; if (sport.kind === "dance") { sport.press(`step:${x < 0 ? 0 : y < 0 ? 1 : y > 0 ? 2 : 3}`); return; } if (x && (sport.kind === "swim" || sport.id === "mill")) { sport.press(x < 0 ? "left" : "right"); return; } } if (e.code === "KeyP" && journey instanceof Roam) { setPhone(true); return; } if (e.code === "KeyM" && journey instanceof Roam) { setAtlas(true); return; } if (e.code === "KeyF" && journey instanceof Roam) { journey.together?.throw(); return; } if (h?.lift && /^(Digit|Numpad)[0-9]$/.test(e.code)) world.press(`floor:${e.code.slice(-1)}`); if (h?.lift && e.code === "KeyG") world.press("floor:0"); if ((e.code === "KeyE" || e.code === "Space") && h?.main) world.press(h.main.id); if (e.code === "KeyQ" && h?.other) world.press(h.other.id); if (e.code === "KeyV") world.changeEyes(); if (e.code === "KeyM") sound.tune();
     };
     const up = (e: KeyboardEvent) => { down.delete(e.code); }, away = () => down.clear();
     window.addEventListener("keydown", key); window.addEventListener("keyup", up); window.addEventListener("blur", away);
@@ -111,19 +115,20 @@ export function Game({ world, journey, choice, tell, onTrouble, onOver, onWar, o
     el.addEventListener("pointerdown", start); el.addEventListener("pointermove", move); el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end);
     return () => { el.removeEventListener("pointerdown", start); el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", end); el.removeEventListener("pointercancel", end); };
   }, [world]);
+  const shut = useCallback(() => setAtlas(false), []);
   const over = hud?.mode === "over", won = hud && over && !hud.late;
   useEffect(() => { if (!choice.saga && won && hud.stars > best.read(record(choice))) best.write(record(choice), hud.stars); }, [won, hud?.stars, choice]);
   const done = useRef(false), ended = useRef(onOver); useEffect(() => { if (over && !done.current) { done.current = true; ended.current(!!won); const m = meme[won ? 0 : 1]; sound.play(won ? "win" : "lose"); const a = setTimeout(() => sound.sting(m.sting), 700), b = setTimeout(() => void sound.say(m.line), 1200); return () => { clearTimeout(a); clearTimeout(b); }; } }, [over, won, meme]);
-  const story = journey instanceof Story ? journey : null, roam = journey instanceof Roam ? journey : null, garage = !roam && !!journey.town.villa && (!story || story.canBring), rescue = !!choice.rescue, saga = !!choice.saga, war = !!(story?.battle || story?.matter), left = hud ? Math.max(0, Math.ceil((hud.deadline - hud.time) / 60)) : 0;
+  const wheels = hud?.mode === "drive" || hud?.mode === "scooty", story = journey instanceof Story ? journey : null, roam = journey instanceof Roam ? journey : null, garage = !roam && !!journey.town.villa && (!story || story.canBring), rescue = !!choice.rescue, saga = !!choice.saga, war = !!(story?.battle || story?.matter), left = hud ? Math.max(0, Math.ceil((hud.deadline - hud.time) / 60)) : 0;
   return (
-    <div className={roam && !roam.sport && roam.camera() ? "game cine" : "game"}>
+    <div className={`game ${roam && !roam.sport && roam.camera() ? "cine" : ""} ${touch && wheels ? "driving" : ""}`}>
       <div className="look" ref={look} />
       {hud && !over && <>
         <section className="task" aria-live="polite"><h2>{hud.task}</h2><p>{[hud.far, hud.riding].filter(Boolean).join(" · ")}</p></section>
         <dl className="stats"><div className={hud.deadline > 0 && left <= 10 ? "late" : ""}><dt>Time</dt><dd>{clock(choice.rescue ? (choice.rescue + hud.time - 21 * 3600) % 86400 : hud.time)}</dd><dd className="sub">{hud.deadline < 0 ? (story?.act ? "do not stop" : "police behind") : hud.deadline ? (left ? `${left} min left` : "late") : story?.battle ? "tonight" : "no hurry"}</dd></div><div><dt>Money</dt><dd>₹{hud.money}</dd></div><div className="energy"><dt>Energy</dt><dd><progress value={hud.energy} max={100} aria-label="Energy" /></dd></div></dl>
-        <canvas className="minimap" ref={map} width={320} height={320} aria-label="Small map" role="img" />
+        <canvas className="minimap" ref={map} width={320} height={320} aria-label="Small map" role="img" />{roam && !roam.sport && !roam.menu && <button type="button" className="minimap open" aria-label="Open the map" onClick={() => setAtlas(true)}>{!touch && <kbd>M</kbd>}</button>}
         <div className="menu"><button type="button" onClick={() => world.changeEyes()}>Change view</button><SoundButton />{music(hud.mode) && <button type="button" onClick={() => { sound.wake(); sound.tune(); }}>Song: {song}</button>}<button type="button" onClick={() => setPaused(true)}>Pause</button></div>
-        {roam && !roam.menu && <RoomBar touch={touch} paused={paused || phone} />}
+        {roam && !roam.menu && <RoomBar touch={touch} paused={paused || phone || atlas} />}
         {roam && !roam.sport && !roam.menu && <button type="button" className="call" onClick={() => setPhone(true)}>{!touch && <kbd>P</kbd>}Phone<small>{hud.mode === "act" ? "" : `${roam.memory.hearts} hearts`}</small></button>}
         {roam?.sport instanceof Board && !roam.sport.over && <CarromBoard sport={roam.sport} touch={touch} />}{roam?.sport instanceof Dance && !roam.sport.over && <DancePad sport={roam.sport} />}{roam?.menu && <MenuCard roam={roam} />}
         {hud.meme && <MemeCard key={hud.meme.top} meme={hud.meme} own={own} />}
@@ -138,11 +143,12 @@ export function Game({ world, journey, choice, tell, onTrouble, onOver, onWar, o
           {hud.main && <button type="button" className="act" disabled={!!hud.main.off} onPointerDown={(e) => { e.preventDefault(); world.press(hud.main!.id); }} onClick={(e) => { if (e.detail === 0) world.press(hud.main!.id); }}>{!touch && <kbd>E</kbd>}<span>{hud.main.text}{hud.main.note && !hud.main.off && <small className="means">{hud.main.note}</small>}{hud.main.off && <small>{hud.main.off}</small>}</span>{hud.push > 0 && <i style={{ width: `${hud.push * 100}%` }} />}</button>}
           {hud.other && <button type="button" className="act second" disabled={!!hud.other.off} onPointerDown={(e) => { e.preventDefault(); world.press(hud.other!.id); }} onClick={(e) => { if (e.detail === 0) world.press(hud.other!.id); }}>{!touch && <kbd>Q</kbd>}<span>{hud.other.text}{hud.other.note && <small className="means">{hud.other.note}</small>}{hud.other.off && <small>{hud.other.off}</small>}</span></button>}
         </div>
-        {touch && (hud.mode === "walk" || hud.mode === "wait" || hud.mode === "scooty" || hud.mode === "drive" || hud.mode === "cricket" || hud.mode === "train" || hud.mode === "brawl" || (roam?.sport && ["rally", "slide", "balloon", "tubes"].includes(roam.sport.kind) && !roam.sport.over)) && <><Stick onMove={(x, y) => { stick.current = { x, y }; }} />{hud.mode !== "cricket" && hud.mode !== "train" && hud.mode !== "brawl" && hud.mode !== "sport" && <button type="button" className="run" aria-pressed={run} onClick={() => setRun(!run)}>{hud.mode === "scooty" || hud.mode === "drive" ? "Fast" : "Run"}</button>}</>}
+        {touch && (hud.mode === "walk" || hud.mode === "wait" || hud.mode === "scooty" || hud.mode === "drive" || hud.mode === "cricket" || hud.mode === "train" || hud.mode === "brawl" || (roam?.sport && ["rally", "slide", "balloon", "tubes"].includes(roam.sport.kind) && !roam.sport.over)) && <>{wheels ? <Pedals onMove={(x, y) => { pedals.current = { x, y, on: x !== 0 || y !== 0 || pedals.current.on }; }} /> : <Stick onMove={(x, y) => { stick.current = { x, y }; pedals.current.on = false; }} />}{hud.mode !== "cricket" && hud.mode !== "train" && hud.mode !== "brawl" && hud.mode !== "sport" && <button type="button" className={wheels ? "run fast" : "run"} aria-pressed={run} onClick={() => setRun(!run)}>{hud.mode === "scooty" || hud.mode === "drive" ? "Fast" : "Run"}</button>}</>}
       </>}
+      {atlas && !over && roam && <BigMap world={world} roam={roam} onClose={shut} />}
       {phone && !over && roam && <Phone roam={roam} onClose={() => setPhone(false)} />}
       {help && !over && <div className="over"><section className="card setup short" role="dialog" aria-label="How to play"><h2>{roam ? "Welcome home" : story?.battle || choice.drama ? story!.tale.name : "Follow the yellow dots"}</h2>{choice.drama && <p className="intro">{story!.tale.note}</p>}
-        <ul className="how">{touch ? <><li><b>Stick</b>Walk</li>{!story?.battle && <li><b>Run</b>Faster, but it uses energy</li>}<li><b>Drag</b>Look around</li></> : <><li><b>Arrow keys or WASD</b>Walk</li><li><b>Shift</b>Run</li>{!story?.battle && <li><b>E</b>Take an auto, push in the train, eat</li>}<li><b>V</b>See through your own eyes</li><li><b>Mouse drag</b>Look around</li></>}</ul>
+        <ul className="how">{touch ? <><li><b>Stick</b>Walk</li>{!story?.battle && <li><b>Run</b>Faster, but it uses energy</li>}<li><b>Drag</b>Look around</li><li><b>Driving</b>Arrows to turn, Gas and Brake</li></> : <><li><b>Arrow keys or WASD</b>Walk</li><li><b>Shift</b>Run</li>{!story?.battle && <li><b>E</b>Take an auto, push in the train, eat</li>}<li><b>V</b>See through your own eyes</li><li><b>Mouse drag</b>Look around</li></>}</ul>
         {story?.battle ? <p>{story.battle instanceof Visarjan && story.battle.calm ? "Nobody is angry with you. Press the button, shout with everyone, and take Bappa to the sea." : story.battle instanceof Revenge ? "First the terrace: move the yellow ring to where they are going to be, and throw. Then hold the gate." : story.battle instanceof Visarjan ? "Whoever you made angry is on the beach. Keep them away from Bappa, then beat the angriest one." : "Knock them all down, then beat the leader."} {!(story.battle instanceof Visarjan && story.battle.calm) && <>{touch ? "Hit with the stick or throw from a distance." : "E hits, Q throws."} When a red ring shows around the leader, step out of it, then hit back. Three times on the ground and it is lost.</>}</p> : <>{story?.tale.stages[0].scooty && <p>On the scooty, forward is the accelerator, back is the brake, and left and right steer.</p>}{roam ? <><p>{roam.memory.day > 1 ? `Day ${roam.memory.day}. ` : ""}The whole day is yours. Stand next to anybody and say "Come with me", or call them: {touch ? "the Phone button" : "P"} opens your phone, with all places and people.</p><p>When you drive, forward is the accelerator, back is the brake, and left and right steer. {touch ? "The Song button" : "M"} plays the next song.</p></> : <p>Be at {journey.work.name} by <b>{clock(journey.deadline)}</b>. Stay off the tracks.</p>}</>}
         {garage && <fieldset className="rides"><legend>Take something from your garage?</legend>{RIDES.map((k) => <button key={k} type="button" aria-pressed={ride === k} onClick={() => setRide(k)}><b>{k ? SPECS[k].name : story?.tale.stages[0].scooty ? "The scooty" : "No, on foot"}</b></button>)}</fieldset>}
         <button type="button" className="follow" autoFocus onClick={() => { if (ride) journey.bring(ride); setHelp(false); }}>Go</button></section></div>}
@@ -216,17 +222,7 @@ function drawPlan(c: HTMLCanvasElement, j: Story) {
 }
 
 /** Roads, tracks and stations around the player. North is up. */
-function drawMap(c: HTMLCanvasElement, world: World, j: Journey) {
+function drawMap(c: HTMLCanvasElement, world: World, j: Journey, marks: ReturnType<typeof marksOf>) {
   if (j instanceof Story && j.indoors) { drawPlan(c, j); return; }
-  const g = c.getContext("2d")!, { city, town } = world.mapData(), S = c.width, k = S / (j.mode === "train" ? 60 : 16), X = (x: number) => (x - j.x) * k + S / 2, Z = (z: number) => (z - j.z) * k + S / 2, n = city.roadNodes, reach = S / k / 2 + 2;
-  g.fillStyle = "#f1ebdc"; g.fillRect(0, 0, S, S); g.lineCap = "round"; g.strokeStyle = "#a9a59b";
-  for (const r of town.roadsNear(j.x, j.z, reach)) { const [a, b, , lanes] = city.roads[r]; g.lineWidth = 2 + lanes * 2; g.beginPath(); g.moveTo(X(n[a * 2]), Z(n[a * 2 + 1])); g.lineTo(X(n[b * 2]), Z(n[b * 2 + 1])); g.stroke(); }
-  const line = (p: number[]) => { g.beginPath(); for (let i = 0; i < p.length; i += 2) if (i) g.lineTo(X(p[i]), Z(p[i + 1])); else g.moveTo(X(p[i]), Z(p[i + 1])); g.stroke(); };
-  g.lineWidth = 5; for (const l of city.lines) if (l.kind === "local") { g.strokeStyle = l.colour; line(l.path); }
-  if (j.mode !== "train") { g.strokeStyle = "#17181a"; g.lineWidth = 9; line(j.path); g.strokeStyle = "#ffc917"; g.lineWidth = 5; line(j.path); }
-  g.font = "700 22px Mukta, sans-serif"; g.textAlign = "center"; const seen = new Set<string>();
-  const named: [number, number][] = [];
-  for (const s of town.stops) { if (seen.has(s.hub) || Math.abs(s.x - j.x) > reach || Math.abs(s.z - j.z) > reach) continue; seen.add(s.hub); g.fillStyle = "#17181a"; g.beginPath(); g.arc(X(s.x), Z(s.z), 7, 0, 7); g.fill(); g.lineWidth = 5; g.strokeStyle = "#f1ebdc"; if (named.some(([x, z]) => Math.abs(x - X(s.x)) < 90 && Math.abs(z - Z(s.z)) < 26)) continue; named.push([X(s.x), Z(s.z)]); g.strokeText(s.hub, X(s.x), Z(s.z) - 13); g.fillText(s.hub, X(s.x), Z(s.z) - 13); }
-  const jeep = j instanceof Story && j.matter?.phase !== "home" ? j.matter?.jeep : null; if (jeep) { g.fillStyle = "#1f4fd0"; g.strokeStyle = "#fff"; g.lineWidth = 4; g.beginPath(); g.arc(Math.max(12, Math.min(S - 12, X(jeep.x))), Math.max(12, Math.min(S - 12, Z(jeep.z))), 11, 0, 7); g.stroke(); g.fill(); }
-  g.save(); g.translate(S / 2, S / 2); g.rotate(j.heading); g.fillStyle = "#cf1f2b"; g.strokeStyle = "#fff"; g.lineWidth = 4; g.beginPath(); g.moveTo(17, 0); g.lineTo(-11, 10); g.lineTo(-6, 0); g.lineTo(-11, -10); g.closePath(); g.stroke(); g.fill(); g.restore();
+  drawCity(c, world, j, { x: j.x, z: j.z, k: c.width / (j.mode === "train" ? 60 : 16) }, marks, true);
 }
