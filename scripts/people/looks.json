@@ -1,0 +1,10 @@
+{
+  "tee": {"body": {"sex": "male", "muscle": 0.15}, "skin": "young", "wear": "male_casualsuit04", "shoes": "shoes02", "hair": "short02", "brow": "eyebrow001"},
+  "shirt": {"body": {"sex": "male", "asian": 0.1, "african": 0.2, "muscle": 0.1, "weight": -0.2}, "skin": "bearded", "wear": "male_casualsuit03", "shoes": "shoes02", "hair": "short04", "brow": "eyebrow001"},
+  "uncle": {"body": {"sex": "male", "asian": 0.15, "african": 0.15, "weight": 0.35, "old": 0.35}, "skin": "uncle", "wear": "male_casualsuit01", "shoes": "shoes01", "hair": "short02", "brow": "eyebrow001"},
+  "cool": {"body": {"sex": "male", "asian": 0.3, "african": 0.05, "muscle": 0.25}, "skin": "bearded", "wear": "male_casualsuit04", "shoes": "shoes02", "hair": "short03", "brow": "eyebrow001"},
+  "kurta": {"body": {"sex": "female", "asian": 0.2}, "skin": "girl", "wear": "female_elegantsuit01", "shoes": "shoes01", "hair": "long01", "brow": "eyebrow006", "kurta": true},
+  "girl": {"body": {"sex": "female", "asian": 0.3, "african": 0.05}, "skin": "girl", "wear": "female_casualsuit01", "shoes": "shoes02", "hair": "bob01", "brow": "eyebrow006"},
+  "aunty": {"body": {"sex": "female", "weight": 0.35, "old": 0.4}, "skin": "girl", "wear": "female_elegantsuit01", "shoes": "shoes01", "hair": "ponytail01", "brow": "eyebrow006", "kurta": true},
+  "groom": {"body": {"sex": "male", "muscle": 0.15}, "skin": "young", "wear": "male_casualsuit01", "shoes": "shoes01", "hair": "short02", "brow": "eyebrow001"}
+}
