@@ -30,7 +30,7 @@ Two stories in chapters, in Hindi and Marathi as friends really talk, with Engli
 - **One crore.** Vedant finds a bag in a rickshaw. Krish wants a DJ set, Anand wants the police, Vedant has a loan nobody knows about, and Jugaad wants the bag back. The friend you listen to least is the one who disappears with it.
 - **What you do.** Follow somebody without being noticed, run from people on foot, ride with somebody behind you, talk your way out, and fight at the end. A chapter that goes wrong costs trust and is played again. Five endings each.
 - **Everything is solid.** Nobody walks through buses, autos, cars, standing trains, stalls or people. Drivers have something to say about it.
-- **Sound.** Horns, engines, rain, trains and dhol are made in the browser. The voices are 488 small files, made with `scripts/voices.py`.
+- **Sound.** Horns, engines, rain, trains and dhol are made in the browser. The voices are 488 small files, made with `scripts/voices.py`. Every line has a mood, from shy to furious, in `scripts/moods.json`.
 
 ## Ani's Life
 
@@ -211,7 +211,7 @@ Built with TypeScript, React, Three.js and Vite. There is no server of its own. 
 - Wards, region outline and informal settlements: [DataMeet](https://github.com/datameet/Municipal_Spatial_Data), CC BY-SA 2.5 India
 - Bus stops and timetable: [croyla/mumbai-gtfs](https://github.com/croyla/mumbai-gtfs), MIT
 - Typeface: Mukta by Ek Type, SIL Open Font License
-- Voices: computer voices made with [Piper](https://github.com/OHF-Voice/piper1-gpl) and its Hindi voices pratham and priyamvada (PravalX, data of AI4Bharat). The sound files are [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), see `public/voice/LICENCE.txt`
+- Voices: computer voices made with [Chatterbox Multilingual](https://github.com/resemble-ai/chatterbox) (MIT). The people they belong to do not exist: each voice is a mix of synthetic voices from [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0)
 
 ## Disclaimer
 
