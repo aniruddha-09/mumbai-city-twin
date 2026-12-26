@@ -7,7 +7,9 @@ import { Board, Dance } from "../game/sports";
 import { ownPictures } from "../scene/meme-art";
 import { life } from "./life";
 import { MemeCard } from "./meme";
+import { RoomBar } from "./friends";
 import { MenuCard, Phone } from "./phone";
+import { room } from "./room";
 import { shelf, type Item } from "./shelf";
 import { CarromBoard, DancePad } from "./sports";
 import { DAYS, type DayKind, type Hud, type Journey } from "../game/journey";
@@ -82,7 +84,7 @@ export function Game({ world, journey, choice, tell, onTrouble, onOver, onWar, o
   useEffect(() => {
     world.play(journey); let rate = -1, seen = journey.trouble.incidents.length; const down = held.current;
     const tick = () => {
-      const now = stop.current ? 0 : journey.rate; if (now !== rate) { rate = now; tell({ type: "speed", speed: now }); }
+      const now = stop.current && !(journey instanceof Roam && journey.together) ? 0 : journey.rate; if (now !== rate) { rate = now; tell({ type: "speed", speed: now }); }
       let x = stick.current.x, y = stick.current.y; for (const k of down) { const v = KEYS[k]; if (v) { x += v[0]; y += v[1]; } }
       if (stop.current) x = y = 0; world.steer(x, y, jog.current || down.has("ShiftLeft") || down.has("ShiftRight"));
       if (journey.trouble.incidents.length > seen) { trouble.current(journey.trouble.incidents.slice(seen)); seen = journey.trouble.incidents.length; }
@@ -94,12 +96,14 @@ export function Game({ world, journey, choice, tell, onTrouble, onOver, onWar, o
     const touch = () => sound.wake(); window.addEventListener("pointerdown", touch); sound.wake();
     const key = (e: KeyboardEvent) => {
       sound.wake(); if ((e.target as HTMLElement).matches("input:not([type=range])")) return; if (KEYS[e.code] || e.code === "Space") e.preventDefault(); down.add(e.code); if (e.repeat || stop.current) return;
-      const h = latest.current, sport = journey instanceof Roam ? journey.sport : null; if (journey instanceof Roam && journey.menu) return; if (sport && !sport.over && KEYS[e.code]) { const [x, y] = KEYS[e.code]; if (sport.kind === "dance") { sport.press(`step:${x < 0 ? 0 : y < 0 ? 1 : y > 0 ? 2 : 3}`); return; } if (x && (sport.kind === "swim" || sport.id === "mill")) { sport.press(x < 0 ? "left" : "right"); return; } } if (e.code === "KeyP" && journey instanceof Roam) { setPhone(true); return; } if (h?.lift && /^(Digit|Numpad)[0-9]$/.test(e.code)) world.press(`floor:${e.code.slice(-1)}`); if (h?.lift && e.code === "KeyG") world.press("floor:0"); if ((e.code === "KeyE" || e.code === "Space") && h?.main) world.press(h.main.id); if (e.code === "KeyQ" && h?.other) world.press(h.other.id); if (e.code === "KeyV") world.changeEyes(); if (e.code === "KeyM") sound.tune();
+      const h = latest.current, sport = journey instanceof Roam ? journey.sport : null; if (journey instanceof Roam && journey.menu) return; if (sport && !sport.over && KEYS[e.code]) { const [x, y] = KEYS[e.code]; if (sport.kind === "dance") { sport.press(`step:${x < 0 ? 0 : y < 0 ? 1 : y > 0 ? 2 : 3}`); return; } if (x && (sport.kind === "swim" || sport.id === "mill")) { sport.press(x < 0 ? "left" : "right"); return; } } if (e.code === "KeyP" && journey instanceof Roam) { setPhone(true); return; } if (e.code === "KeyF" && journey instanceof Roam) { journey.together?.throw(); return; } if (h?.lift && /^(Digit|Numpad)[0-9]$/.test(e.code)) world.press(`floor:${e.code.slice(-1)}`); if (h?.lift && e.code === "KeyG") world.press("floor:0"); if ((e.code === "KeyE" || e.code === "Space") && h?.main) world.press(h.main.id); if (e.code === "KeyQ" && h?.other) world.press(h.other.id); if (e.code === "KeyV") world.changeEyes(); if (e.code === "KeyM") sound.tune();
     };
     const up = (e: KeyboardEvent) => { down.delete(e.code); }, away = () => down.clear();
     window.addEventListener("keydown", key); window.addEventListener("keyup", up); window.addEventListener("blur", away);
     return () => { clearInterval(a); clearInterval(b); sound.quiet(); if (journey instanceof Roam) life.write(journey.memory); window.removeEventListener("pointerdown", touch); window.removeEventListener("keydown", key); window.removeEventListener("keyup", up); window.removeEventListener("blur", away); };
   }, [world, journey, tell]);
+  // Real friends come and go with the game.
+  useEffect(() => { if (!(journey instanceof Roam)) return; room.attach(journey); return () => room.detach(); }, [journey]);
   // Dragging anywhere on the picture turns the head.
   useEffect(() => {
     const el = look.current!; let id = -1, x = 0, y = 0;
@@ -119,6 +123,7 @@ export function Game({ world, journey, choice, tell, onTrouble, onOver, onWar, o
         <dl className="stats"><div className={hud.deadline > 0 && left <= 10 ? "late" : ""}><dt>Time</dt><dd>{clock(choice.rescue ? (choice.rescue + hud.time - 21 * 3600) % 86400 : hud.time)}</dd><dd className="sub">{hud.deadline < 0 ? (story?.act ? "do not stop" : "police behind") : hud.deadline ? (left ? `${left} min left` : "late") : story?.battle ? "tonight" : "no hurry"}</dd></div><div><dt>Money</dt><dd>₹{hud.money}</dd></div><div className="energy"><dt>Energy</dt><dd><progress value={hud.energy} max={100} aria-label="Energy" /></dd></div></dl>
         <canvas className="minimap" ref={map} width={320} height={320} aria-label="Small map" role="img" />
         <div className="menu"><button type="button" onClick={() => world.changeEyes()}>Change view</button><SoundButton />{music(hud.mode) && <button type="button" onClick={() => { sound.wake(); sound.tune(); }}>Song: {song}</button>}<button type="button" onClick={() => setPaused(true)}>Pause</button></div>
+        {roam && !roam.menu && <RoomBar touch={touch} paused={paused || phone} />}
         {roam && !roam.sport && !roam.menu && <button type="button" className="call" onClick={() => setPhone(true)}>{!touch && <kbd>P</kbd>}Phone<small>{hud.mode === "act" ? "" : `${roam.memory.hearts} hearts`}</small></button>}
         {roam?.sport instanceof Board && !roam.sport.over && <CarromBoard sport={roam.sport} touch={touch} />}{roam?.sport instanceof Dance && !roam.sport.over && <DancePad sport={roam.sport} />}{roam?.menu && <MenuCard roam={roam} />}
         {hud.meme && <MemeCard key={hud.meme.top} meme={hud.meme} own={own} />}

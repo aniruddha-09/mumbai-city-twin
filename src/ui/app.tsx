@@ -30,6 +30,8 @@ import { asPlace, PlaceCard, Search } from "./places";
 import { Timeline } from "./timeline";
 import { TripCard } from "./trip";
 import { life } from "./life";
+import { Invite } from "./friends";
+import { room } from "./room";
 import { Game, GameSetup, type Choice } from "./play";
 import { ICONS, KINDS, progress, title, TROUBLE } from "./trouble";
 
@@ -62,7 +64,7 @@ export function App() {
   const [seats, setSeats] = useState<Seat[]>([]), [crowds, setCrowds] = useState<Crowd[]>([]), [asking, setAsking] = useState(false), [trip, setTrip] = useState<{ from: string; plan: Plan | null; first: Plan | null } | null>(null), [reaching, setReaching] = useState(""), [browse, setBrowse] = useState<"" | "sights" | "colleges">(""), [tour, setTour] = useState(-1);
   const [war, setWar] = useState<War>(() => readWar(keep())), [warOpen, setWarOpen] = useState(false), [picked, setPicked] = useState<string>(HOME_AREA), [warNews, setWarNews] = useState(""), night = useRef(false), warRef = useRef(false);
   const [hunt, setHunt] = useState(false), [night0, setNight0] = useState<{ night: Night; world: World; /** The one of the ten days. */ story: boolean } | null>(null), ours = useRef(false), replay = useRef(false), tapes = useRef<{ tape: Recording; atlas: Atlas; areas: string[] } | null>(null), hear = useRef<((kind: "station" | "sight" | "mark" | "train", id: number | string) => void) | null>(null), makeNight = useRef<(r: Recording) => void>(() => {}), lines = useRef<((t: Tape) => void) | null>(null);
-  const [setup, setSetup] = useState<"" | "life" | "trip">(""), [home, setHome] = useState(true), [opening, setOpening] = useState(true), [choice, setChoice] = useState<Choice | null>(null), [game, setGame] = useState<{ journey: Journey; world: World; run: number } | null>(null);
+  const [setup, setSetup] = useState<"" | "life" | "trip">(""), [home, setHome] = useState(true), [opening, setOpening] = useState(true), [invited, setInvited] = useState(!!room.invite), [choice, setChoice] = useState<Choice | null>(null), [game, setGame] = useState<{ journey: Journey; world: World; run: number } | null>(null);
   const [saga, setSaga] = useState<Saga | null>(() => readSaga(keep())), [diary, setDiary] = useState(false), [endings, setEndings] = useState(() => readEndings(keep())), riding = useRef(false), started = useRef<Story | null>(null);
   const way = useRef<"transit" | "drive">("transit"), reachOn = useRef(false);
   const side = useRef<HTMLElement>(null), changes = useRef<HTMLElement>(null), known = useRef<Place[]>([]), goTo = useRef(-1), followed = person?.id;
@@ -178,6 +180,7 @@ export function App() {
   const goHome = () => { setHome(true); setPlaying(true); if (night.current) morning(); };
   /** From the first screen to the live city. */
   const explore = () => { setHome(false); world.current?.setWar(null); world.current?.overview(); };
+  const inviting = invited && !!city && trainLines.length > 0 && !failed;
   const playItem = (i: Item) => { if (i === "villa") { const z = { name: places[0][0], x: places[0][1], z: places[0][2] }; begin({ home: z, work: z, day: "normal", villa: true }); } else if (i === "undercover" || i === "crore") openDrama(i); else if (i === "story") openDiary(); else if (i === "war") openWar(); else if (i === "krish") startHunt(); else if (i === "city") explore(); else setSetup(i); };
   /** Most of an evening is skipped, so the city starts a new day after it. */
   const morning = () => { night.current = false; setWind({ done: 0, time: 5 * 3600, to: 8.7 * 3600 }); tell({ type: "jump", run: ++run.current, to: 8.7 * 3600, closures: OPEN_CITY }); world.current?.overview(); };
@@ -267,7 +270,8 @@ export function App() {
     <div className={`app ${front ? "fronted" : ""} ${tour >= 0 ? "touring" : ""} ${choice ? "gaming" : ""} ${warOpen || diary || drama ? "warring" : ""} ${hunt && !choice ? "warring hunting" : ""}`}>
       <div className="stage" ref={stage} /><div className="labels" ref={overlay} />
       <header className="sign"><div><span lang="mr">मुंबई</span><h1>Mumbai City Twin</h1></div>{(!hunt || wind) && <time>{clock(wind ? wind.time : time)}</time>}</header>
-      {front && (opening ? <Opening ready={!!city && trainLines.length > 0 && !failed} done={wind?.done ?? 0} onStart={start} /> : <Missions dramas={dramas} saga={saga} war={war} level={nextLevel()} onPlay={playItem} onBack={() => setOpening(true)} />)}
+      {front && inviting && <Invite onJoin={() => { setInvited(false); setOpening(false); playItem("villa"); }} onClose={() => { room.refuse(); setInvited(false); }} />}
+      {front && !inviting && (opening ? <Opening ready={!!city && trainLines.length > 0 && !failed} done={wind?.done ?? 0} onStart={start} /> : <Missions dramas={dramas} saga={saga} war={war} level={nextLevel()} onPlay={playItem} onBack={() => setOpening(true)} />)}
       {city && !front && !choice && !wind && !warOpen && !diary && !drama && !hunt && <button type="button" className="start" onClick={() => { tidy(); unplace(); endTour(); tell({ type: "follow", id: -1 }); setPerson(null); setStation(null); setTool("look"); setBrowse(""); setClosures(OPEN_CITY); setHome(true); }}>Play the game</button>}
       {setup && city && <GameSetup key={setup} trip={setup === "trip"} city={city} places={places} areas={areas} seats={seats} first={choice} onStart={begin} onClose={() => setSetup("")} />}
       {choice && game && !wind && <Game key={game.run} world={game.world} journey={game.journey} choice={choice} tell={tell} onTrouble={(incidents) => change((c) => ({ ...c, incidents: [...c.incidents, ...incidents] }))} onOver={over} onWar={choice.saga ? goOn : choice.rescue ? backToNight : backToWar} onAgain={() => { if (choice.war) { const id = areaOf(choice.tale!.id)!; if (standing(war, id) !== "own") { fight(id); return; } } begin(choice); }} onChange={() => { const next = choice.tale ? "life" : "trip"; leave(); setSetup(next); }} onLeave={choice.saga ? putDown : choice.rescue ? backToNight : leave} />}
