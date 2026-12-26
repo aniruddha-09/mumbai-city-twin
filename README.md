@@ -56,7 +56,7 @@ The free roleplay, without missions. Ani's Villa is a house of two floors next t
 
 ![The map, with a heart on Bot's home and a picture for every place](docs/map.jpg)
 
-![A date at Ani's Beach](docs/beach.jpg)
+![Ani, Bot and Krish at Ani's Beach](docs/beach.jpg)
 
 ![Down the big slide at Ani's Waterpark](docs/waterpark.jpg)
 
@@ -178,7 +178,7 @@ The simulation runs in a Web Worker and takes about 2 ms per step. The page only
 The game runs inside the same simulation. The trains you ride, how full they are, the queues on the platforms and the jams that hold up your auto all come from it. A breakdown holds the real train, so everyone else on it is stuck too. The people and vehicles you see on the street are only there to fill it, but they follow rules of their own:
 
 - **Vehicles** keep to their lane, keep their distance, stop at red lights and curve round corners.
-- **People** keep left on the footpath, walk alone or in pairs, and cross when the road is free.
+- **People** keep left on the footpath, walk alone or in pairs, and cross when the road is free. Everybody has a real body, face, hair and clothes, with knees and elbows that bend. There are eight models in three versions each, and the further away somebody is, the simpler the version. All of it is about 1 MB to load.
 - **Roads never cross the tracks.** Where a road meets the railway it goes over on a flyover. `scripts/clear-tracks.mjs` moved the junctions that sat too close to the rails, and `scripts/straight-stations.mjs` laid the tracks straight along every platform.
 
 ## What is real and what is not
@@ -214,6 +214,7 @@ Built with TypeScript, React, Three.js and Vite. There is no server of its own. 
 - Wards, region outline and informal settlements: [DataMeet](https://github.com/datameet/Municipal_Spatial_Data), CC BY-SA 2.5 India
 - Bus stops and timetable: [croyla/mumbai-gtfs](https://github.com/croyla/mumbai-gtfs), MIT
 - Typeface: Mukta by Ek Type, SIL Open Font License
+- People: bodies, clothes, hair and skins from [MakeHuman](http://www.makehumancommunity.org) (CC0), put together and made small by the scripts in `scripts/people`
 - Voices: computer voices made with [Chatterbox Multilingual](https://github.com/resemble-ai/chatterbox) (MIT). The people they belong to do not exist: each voice is a mix of synthetic voices from [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0)
 
 ## Disclaimer
