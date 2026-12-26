@@ -48,8 +48,11 @@ The free roleplay, without missions. Ani's Villa is a house of two floors next t
 - **Songs while you drive.** Five Hindi songs, written for this game in the style of film songs and made with [`scripts/songs.py`](scripts/songs.py). Players can add songs from their own device, which stay there.
 - **Memes.** Now and then, when you bump into something, miss a train or win. More of them hang over the big roads. The pictures are drawn for this game. Players can add their own, which never leave their device.
 - **The map.** Press M, or tap the small map. A heart marks Bot's home, and the villa, cafes, food, gym, club, beach, waterpark, shops and stations have their own pictures. Tap one to be taken there.
-- **The phone.** Press P for places, people, the diary, songs and memes. Hearts, money and the diary are kept in the browser for the next day.
+- **Insta.** Everybody has a page and posts, in Hinglish with a translation. Press C for a selfie: whoever stands with you is in it, and friends comment on what the photo really shows. Stars such as Shah Rukh Khan and Virat Kohli have fan pages, run by fans in the game. No star says anything here, and no real face is drawn.
+- **The phone.** Press P for places, people, Insta, the diary, songs and memes. Hearts, money and the diary are kept in the browser for the next day.
 - **BEST Colony and around.** The colony with its shops, Vasu's Sandwich, Tatu's, Sai Kripa, Prabodhan, Filmistan and the Ayyappa temple. They are drawn after what is public about them and are not copies of the buildings.
+
+![A selfie with Bot and Krish at Ani's Beach, ready to post](docs/insta.jpg)
 
 ![The map, with a heart on Bot's home and a picture for every place](docs/map.jpg)
 
