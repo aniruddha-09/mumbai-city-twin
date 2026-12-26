@@ -50,7 +50,9 @@ export class Journey {
   mode: Mode = "walk"; energy = 100; money = PURSE; time = START_TIME; deadline: number; stars = 0; late = false; arrivedAt = 0;
   readonly steps: Step[]; step = 0; train = -1; push = 0; news = ""; private newsLeft = 0; rate = RATE.street;
   /** On a chair or bench. */ sitting = false;
-  arms: [number, number] | null = null; fallen = false; stick = false; /** Leans forward, for swimming. */ lean = 0;
+  arms: [number, number] | null = null; fallen = false; stick = false; /** Leans forward, for swimming. */ lean = 0; /** On one knee. */ kneel = false;
+  /** In wedding clothes. */ get dressed() { return false; }
+  /** Another hour of the day than the city has, for a scene. */ get hour(): number | null { return null; }
   readonly cast: Actor[] = []; readonly scooters: Scooter[] = []; ball: (Point & { y: number }) | null = null; talk: Hud["talk"] = null; /** Places with a name board. */ gates: Spot[];
   /** The inside of the train, while in it, and the way it goes. */ coach: Coach | null = null; coachAt = { x: 0, z: 0, angle: 0 }; private missed = false; /** How many times the train went on with the player still inside. */ carried = 0; private chatter = 0;
   path: number[] = []; readonly stands: Stand[] = []; trouble: Trouble = { floods: [], incidents: [] }; /** A piece of road that is kept free of traffic and passers-by. */ closed: { x: number; z: number; r: number } | null = null;

@@ -1,5 +1,6 @@
 import { SPECS } from "../data/garage";
-import { BOT, clothes, COLLEGE, GANG, GUESTS, STAFF } from "../data/goregaon";
+import { BOT, GROOM, clothes, COLLEGE, GANG, GUESTS, STAFF } from "../data/goregaon";
+import { GATE } from "./house";
 import { FLOOR, KATTA, POOL } from "./lots";
 import { go, turn, type Actor, type Journey } from "./journey";
 import type { Point } from "./town";
@@ -11,11 +12,11 @@ type Home = Point & { heading: number; pose: Actor["pose"]; arms?: [number, numb
 /** Everybody of the roleplay: Bot, Mummy, the gang, the college friends, the guards, and the people at the club. All of them can come along. Whoever comes along walks behind the player, sits on the back seat, or takes an auto. */
 export class Company {
   readonly party: Actor[] = []; readonly people = new Map<string, Actor>(); readonly guests: Actor[] = []; private readonly homes = new Map<Actor, Home>(); private readonly coming: { who: Actor; left: number }[] = []; private readonly trail: Point[] = []; private hidden = false; private beat = 0;
-  constructor(private readonly game: Journey) {
+  constructor(private readonly game: Journey, /** Bot lives at the villa. */ married = false) {
     const h = game.household!; for (const a of [h.mummy, ...h.guards]) { this.people.set(a.name, a); this.homes.set(a, { x: a.x, z: a.z, heading: a.heading, pose: a.pose }); } h.out = (a) => this.party.includes(a);
     const { town } = game, lot = (id: string) => town.lots.find((l) => l.id === id), add = (name: string, h: Home) => { const a: Actor = { name, dog: false, x: h.x, z: h.z, heading: h.heading, pace: 0, stride: 0, pose: h.pose, ball: false, look: clothes(name), soft: true, arms: h.arms ?? null }; game.cast.push(a); this.people.set(name, a); this.homes.set(a, h); return a; };
     const colony = lot("colony")!, bot = lot("bot")!, club = lot("club")!, gym = lot("gym")!, hall = lot("prabodhan"), college = town.grounds.get("college")!;
-    add(BOT.name, { ...bot.at(0.05, 0.19), heading: bot.out + Math.PI, pose: 0 });
+    const villa = town.villa!; add(BOT.name, { ...(married ? villa.at(GATE.v + 0.12, 0.2) : bot.at(0.05, 0.19)), heading: (married ? villa.out : bot.out) + Math.PI, pose: 0 });
     GANG.forEach((n, i) => { const sit = i < 3, v = sit ? KATTA.v - 0.06 + i * 0.06 : KATTA.v - 0.12 + (i - 3) * 0.075, u = sit ? KATTA.u + 0.045 : KATTA.u - 0.07 - (i % 2) * 0.02; add(n, { ...colony.at(v, u), heading: colony.out + (sit ? Math.PI : 0), pose: sit ? 3 : 0 }); });
     const g = college.gate, c = Math.cos(college.out), s = Math.sin(college.out); COLLEGE.forEach((n, i) => { const side = -0.3 - (i % 3) * 0.07, on = 0.02 + Math.floor(i / 3) * 0.07; add(n, { x: g.x + c * on - s * side, z: g.z + s * on + c * side, heading: college.out + Math.PI + (i - 2) * 0.35, pose: 0 }); });
     const staff: Home[] = [{ ...club.at(0.99, 2.355), heading: club.out + Math.PI, pose: 0, arms: [1.2, 2.9] }, { ...gym.at(-0.13, 0.46), heading: gym.out + Math.PI, pose: 0 }, { ...(hall ?? club).at(hall ? 0.66 : 0.6, hall ? 0.62 : 0.7), heading: club.out + Math.PI, pose: 0 }]; STAFF.forEach((p, i) => this.guests.push(add(p.name, staff[i])));
@@ -46,7 +47,7 @@ export class Company {
     const g = this.game; this.beat += dt; this.guests.forEach((a, i) => { if (i < 3 || i >= 9 || playing.includes(a) || this.party.includes(a)) return; a.arms = [1.2 + Math.sin(this.beat * 6 + i) * 1.3, 1.2 + Math.cos(this.beat * 6 + i * 2) * 1.3]; a.y = Math.abs(Math.sin(this.beat * 6 + i)) * 0.003; a.heading += Math.sin(this.beat * 1.5 + i * 2) * dt * 1.4; }); const dj = this.people.get(STAFF[0].name)!; if (!this.party.includes(dj)) dj.arms = [1.2, 2.7 + Math.sin(this.beat * 6) * 0.35];
     for (const c of [...this.coming]) if ((c.left -= dt) < 0 && !this.riding) { this.coming.splice(this.coming.indexOf(c), 1); this.party.push(c.who); Object.assign(c.who, { arms: null, pose: 0 }); this.gather(); g.noises.push("horn"); g.say(`${c.who.name} got out of an auto.`, 4); }
     if (this.riding) { // on the seats, or behind in an auto
-      const w = g.mode === "drive" ? g.wheels : null, pillion = w && !SPECS[w.kind!].car ? this.party[0] : null; if (w) w.on = pillion ? ["", pillion.name] : [""]; for (const a of this.party) if (a === pillion) Object.assign(a, { x: g.x, z: g.z, pose: 1 }); else { a.x = a.z = 900; } this.hidden = true; return;
+      const w = g.mode === "drive" ? g.wheels : null, pillion = w && !SPECS[w.kind!].car ? this.party[0] : null; if (w) { const me = g.dressed ? GROOM : ""; w.on = pillion ? [me, pillion.name] : [me]; } for (const a of this.party) if (a === pillion) Object.assign(a, { x: g.x, z: g.z, pose: 1 }); else { a.x = a.z = 900; } this.hidden = true; return;
     }
     if (this.hidden) { this.hidden = false; this.gather(); }
     const end = this.trail.at(-1); if (!end || Math.hypot(end.x - g.x, end.z - g.z) > GAP) { this.trail.push({ x: g.x, z: g.z }); if (this.trail.length > 40) this.trail.shift(); }

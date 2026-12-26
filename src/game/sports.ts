@@ -102,7 +102,7 @@ export const DANCE = { bpm: 116, beats: 72, travel: 1.7, perfect: 0.09, good: 0.
 /** Arrows on the beat. */
 export class Dance implements Sport {
   readonly kind = "dance"; over: Sport["over"] = null; readonly meter = null; time = -3; readonly notes: Note[] = []; combo = 0; most = 0; points = 0; word = ""; private pose: [number, number] = [0.4, 0.4]; private spin = 0;
-  constructor(private readonly g: Host, private readonly lot: Lot, private readonly v: number, private readonly u: number, random: () => number, readonly id: "dance" | "rain" = "dance") {
+  constructor(private readonly g: Host, private readonly lot: Lot, private readonly v: number, private readonly u: number, random: () => number, readonly id: "dance" | "rain" | "baraat" = "dance") {
     const beat = 60 / DANCE.bpm; let last = 0; for (let i = 0; i < DANCE.beats; i++) { const part = i / DANCE.beats; if (part < 0.25 && i % 2) continue; const add = (t: number) => { let l = Math.floor(random() * 4); if (l === last) l = (l + 1) % 4; last = l; this.notes.push({ at: t, lane: l as Note["lane"], done: "" }); }; add(i * beat); if (part > 0.5 && random() < 0.3) add((i + 0.5) * beat); }
   }
   begin() { this.put(); }
@@ -117,7 +117,7 @@ export class Dance implements Sport {
   }
   options(): [Option | null, Option | null] { return [null, null]; }
   press(id: string) { if (!id.startsWith("step:") || this.over) return false; this.step(Number(id.slice(5))); return true; }
-  hud(h: Hud) { h.task = `${this.id === "rain" ? "Rain dance" : "Dance floor"}: ${this.combo > 2 ? `${this.combo} in a row` : "hit the arrows on the beat"}`; h.far = this.word; h.big = this.time < 0 ? three(-this.time) : ""; }
+  hud(h: Hud) { h.task = `${this.id === "rain" ? "Rain dance" : this.id === "baraat" ? "Your baraat" : "Dance floor"}: ${this.combo > 2 ? `${this.combo} in a row` : "hit the arrows on the beat"}`; h.far = this.word; h.big = this.time < 0 ? three(-this.time) : ""; }
   camera(): Shot { const a = Math.sin(this.time * 0.25) * 0.16, at = (v: number, u: number, y: number) => ({ ...this.lot.at(v, u), y }); return { from: at(this.v + a, this.u - 0.27, 0.15), to: at(this.v, this.u + 0.06, 0.035) }; }
 }
 

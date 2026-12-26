@@ -23,9 +23,10 @@ export class Pod {
       const mesh = new THREE.Mesh(shape, skin); mesh.scale.setScalar(size); mesh.castShadow = true; const foam = Array.from({ length: 14 }, () => { const m = new THREE.Mesh(drop, white); this.group.add(m); return m; }); this.group.add(mesh); this.all.push({ mesh, foam, v, u: sea + u, way, off, every, high });
     }
   }
-  update(t: number) {
+  /** With joy they all jump, again and again. */
+  update(t: number, joy = false) {
     for (const d of this.all) {
-      const k = ((t + d.off) % d.every) / 1.5, up = 4 * d.high * k * (1 - k), go = (k - 0.5) * 0.62; d.mesh.visible = k < 1.12; if (d.mesh.visible) { d.mesh.position.set(d.v + d.way * go, up - 0.012, d.u + Math.sin(d.off * 3) * go * 0.4); d.mesh.rotation.set(0, d.way > 0 ? 0 : Math.PI, 0); d.mesh.rotateZ(Math.atan2(4 * d.high * (1 - 2 * k), 0.62)); }
+      const k = ((t + (joy ? d.off * 0.25 : d.off)) % (joy ? 2.2 : d.every)) / 1.5, up = 4 * d.high * k * (1 - k), go = (k - 0.5) * 0.62; d.mesh.visible = k < 1.12; if (d.mesh.visible) { d.mesh.position.set(d.v + d.way * go, up - 0.012, d.u + Math.sin(d.off * 3) * go * 0.4); d.mesh.rotation.set(0, d.way > 0 ? 0 : Math.PI, 0); d.mesh.rotateZ(Math.atan2(4 * d.high * (1 - 2 * k), 0.62)); }
       d.foam.forEach((m, i) => { const leave = i < 6, s = leave ? k * 2.4 : (k - 0.96) * 2.4, on = s > 0 && s < 1; m.visible = on; if (!on) return; const a = i * 1.7, r = 0.02 + s * 0.07; m.position.set(d.v + d.way * (leave ? -0.31 : 0.31) + Math.cos(a) * r, 0.014 + Math.sin(s * Math.PI) * (0.045 + (i % 3) * 0.02), d.u + Math.sin(a) * r); m.scale.setScalar(1.3 - s); });
     }
   }
