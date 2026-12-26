@@ -6,6 +6,7 @@ import { drawMeme } from "./meme-art";
 import { build, type Part } from "./models";
 import { murti } from "./society";
 import { board } from "./street";
+import { ripple } from "./seen";
 
 const lit = () => new THREE.MeshLambertMaterial({ vertexColors: true });
 const mesh = (parts: Part[], shadow = true) => { const m = new THREE.Mesh(build(parts), lit()); m.castShadow = shadow; m.receiveShadow = true; return m; };
@@ -94,6 +95,6 @@ export class BungalowView {
   far(night: number) { this.show(-1); this.lid.visible = true; this.lamp.intensity = 0; this.glass.emissiveIntensity = night * 0.9; }
   update(t: number, game: Journey, night: number, eyes: boolean) {
     const p = this.place.local(game), away = Math.hypot(game.x - this.place.from.x, game.z - this.place.from.z); this.group.visible = away < 14; if (!this.group.visible) return; const home = game.atHome; this.show(home && !eyes ? game.storey : -1); const back = this.place.local({ x: game.x - Math.cos(game.yaw) * 0.4, z: game.z - Math.sin(game.yaw) * 0.4 }), under = (q: { v: number; u: number }, room: number) => q.v > G.v0 - room && q.v < G.v1 && q.u > G.u0 - 0.08 && q.u < G.u1 + room; this.lid.visible = eyes || !(under(p, 0) || (under(back, 0.1) && p.u > 0.2)); this.glass.emissiveIntensity = night * 0.9; this.lamp.intensity = away < 3 ? (home ? 0.14 : 0.05) + night * 0.25 : 0; this.lamp.position.y = game.storey ? S + 0.2 : home ? 0.2 : 0.14;
-    if (away < 3) { const a = this.water.geometry.getAttribute("position") as THREE.BufferAttribute; for (let i = 0; i < a.count; i++) a.setY(i, Math.sin(t * 2.2 + a.getX(i) * 40 + a.getZ(i) * 23) * 0.0011); a.needsUpdate = true; this.water.geometry.computeVertexNormals(); }
+    if (away < 3) { ripple(this.water.geometry, (x, z, o) => { const k = t * 2.2 + x * 40 + z * 23, c = Math.cos(k) * 0.0011; o[0] = Math.sin(k) * 0.0011; o[1] = c * 40; o[2] = c * 23; }); }
   }
 }

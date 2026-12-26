@@ -3,6 +3,7 @@ import { Track, type City } from "../sim/city";
 import { trackHeight } from "./ground";
 import { MODELS } from "./models";
 import { paint, REAL } from "./real";
+import { reachOf, settle, shadowOf } from "./seen";
 
 /** Trains bend along their track one coach at a time. */
 export class Trains {
@@ -19,6 +20,7 @@ export class Trains {
     this.last = new Float32Array(lines.length * 3).fill(-1); this.now = this.last.slice();
     const make = (g: THREE.BufferGeometry, n: number, m: THREE.Material = new THREE.MeshLambertMaterial({ vertexColors: true })) => { const mesh = new THREE.InstancedMesh(g, m, n); mesh.frustumCulled = false; mesh.castShadow = true; mesh.count = 0; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.setColorAt(0, new THREE.Color()); this.group.add(mesh); return mesh; };
     this.rakes = [[make(MODELS.coach(), lines.length * 5), make(MODELS.cab(), lines.length * 2)], [make(REAL.coach(), 60, paint()), make(REAL.cab(), 30, paint())], [make(REAL.coach(true), lines.length * 5, paint()), make(REAL.cab(true), lines.length * 2, paint())]];
+    this.group.add(shadowOf(this.rakes[1][0], REAL.coach(true)), shadowOf(this.rakes[1][1], REAL.cab(true)));
     this.colours = city.lines.map((l) => new THREE.Color(l.colour).lerp(new THREE.Color("#ffffff"), 0.1));
   }
   private readonly colours: THREE.Color[];
@@ -45,10 +47,10 @@ export class Trains {
         this.p.set(this.at[0] + Math.sin(this.at[2]) * side, this.height[l], this.at[1] - Math.cos(this.at[2]) * side);
         this.q.setFromAxisAngle(up, -this.at[2] + facing); this.s.setScalar(long); this.s.y = this.s.z = size; this.m.compose(this.p, this.q, this.s);
         const away = this.street ? Math.hypot(this.at[0] - this.street.x, this.at[1] - this.street.z) : 0; if (away > 40) continue;
-        const set = !this.street ? 0 : away < 2.6 ? 1 : 2, kind = end ? 1 : 0, mesh = this.rakes[set][kind]; if (count[set][kind] >= mesh.instanceMatrix.count) continue; const i = count[set][kind]++;
+        const set = !this.street ? 0 : away < 2.6 ? 1 : away < 9 ? 2 : 0, kind = end ? 1 : 0, mesh = this.rakes[set][kind]; if (count[set][kind] >= mesh.instanceMatrix.count) continue; const i = count[set][kind]++;
         mesh.setMatrixAt(i, this.m); mesh.setColorAt(i, this.colours[l]);
       }
     }
-    this.rakes.forEach((pair, set) => pair.forEach((m, kind) => { m.count = count[set][kind]; m.instanceMatrix.needsUpdate = true; m.instanceColor!.needsUpdate = true; }));
+    this.rakes.forEach((pair, set) => pair.forEach((m, kind) => settle(m, count[set][kind], reachOf(m.geometry))));
   }
 }

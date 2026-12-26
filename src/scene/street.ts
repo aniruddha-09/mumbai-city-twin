@@ -12,6 +12,7 @@ import { POSTERS } from "../data/memes";
 import { drawMeme, drawPicture, ownPictures } from "./meme-art";
 import { build, type Part } from "./models";
 import { Fleet, Folk, NIGHT, paint, REAL } from "./real";
+import { idle, reachOf, SEEN, settle, shadowOf } from "./seen";
 
 const SHIRTS = ["#e4572e", "#2e6fbb", "#f2b134", "#3a9d6e", "#ffffff", "#8e4a8b", "#e98aa0", "#34495e", "#5ab6c9", "#c7d36f"].map((c) => new THREE.Color(c));
 const WHITE = new THREE.Color("#ffffff"), PAINT = ["#ffffff", "#f4f4f2", "#c9ced2", "#8c9499", "#34383d", "#a3262b", "#2c4f7c"].map((c) => new THREE.Color(c));
@@ -39,11 +40,18 @@ export function twoSided(map: THREE.Texture, w: number, h: number) { const g = n
 const pool = () => new THREE.ShaderMaterial({ uniforms: { uNight: NIGHT }, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor,
   vertexShader: "varying vec2 vAt; void main() { vAt = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }", fragmentShader: "uniform float uNight; varying vec2 vAt; void main() { float d = max(0.0, 1.0 - dot(vAt, vAt)); gl_FragColor = vec4(vec3(7.5, 5.2, 2.7) * d * d * uNight, 1.0); }" });
 class Many {
-  readonly mesh: THREE.InstancedMesh; private n = 0; private readonly o = new THREE.Object3D();
-  constructor(g: THREE.BufferGeometry, max: number, m: THREE.Material = lit(), shadow = true) { this.mesh = new THREE.InstancedMesh(g, m, max); this.mesh.frustumCulled = false; this.mesh.castShadow = shadow; this.mesh.receiveShadow = true; this.mesh.setColorAt(0, new THREE.Color("#fff")); this.mesh.count = 0; }
+  readonly mesh: THREE.InstancedMesh; private n = 0; private shown = 0; private readonly o = new THREE.Object3D(); private readonly reach: number; /** Models with some detail are only drawn where they can be seen. */ private readonly picky: boolean;
+  /** What is being laid out. The mesh takes it over in done(). */ private readonly next: Float32Array; private readonly paint: Float32Array; private readonly kept: Float32Array; private readonly keptPaint: Float32Array;
+  constructor(g: THREE.BufferGeometry, max: number, m: THREE.Material = lit(), shadow = true) {
+    this.mesh = new THREE.InstancedMesh(g, m, max); this.mesh.frustumCulled = false; this.mesh.castShadow = shadow; this.mesh.receiveShadow = true; this.mesh.setColorAt(0, new THREE.Color("#fff")); this.mesh.count = 0; this.reach = reachOf(g); this.picky = (g.index ? g.index.count : g.getAttribute("position").count) / 3 >= 90;
+    this.next = new Float32Array(max * 16); this.paint = new Float32Array(max * 3).fill(1); this.kept = this.next.slice(); this.keptPaint = this.paint.slice();
+  }
   clear() { this.n = 0; }
-  add(x: number, y: number, z: number, turn: number, sx = 1, sy = sx, sz = sx, colour?: THREE.Color, lean = 0) { if (this.n >= this.mesh.instanceMatrix.count) return -1; const { o } = this; o.position.set(x, y, z); o.rotation.set(0, -turn, lean); o.scale.set(sx, sy, sz); o.updateMatrix(); this.mesh.setMatrixAt(this.n, o.matrix); if (colour) this.mesh.setColorAt(this.n, colour); return this.n++; }
-  done() { this.mesh.count = this.n; this.mesh.instanceMatrix.needsUpdate = true; if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true; }
+  add(x: number, y: number, z: number, turn: number, sx = 1, sy = sx, sz = sx, colour?: THREE.Color, lean = 0) { if (this.n >= this.mesh.instanceMatrix.count) return -1; const { o } = this; o.position.set(x, y, z); o.rotation.set(0, -turn, lean); o.scale.set(sx, sy, sz); o.updateMatrix(); o.matrix.toArray(this.next, this.n * 16); if (colour) colour.toArray(this.paint, this.n * 3); return this.n++; }
+  done() { this.shown = this.n; this.kept.set(this.next.subarray(0, this.n * 16)); this.keptPaint.set(this.paint.subarray(0, this.n * 3)); if (!this.picky) { this.fill(); this.mesh.count = this.n; this.mesh.instanceMatrix.needsUpdate = this.mesh.instanceColor!.needsUpdate = true; } }
+  private fill() { (this.mesh.instanceMatrix.array as Float32Array).set(this.kept.subarray(0, this.shown * 16)); (this.mesh.instanceColor!.array as Float32Array).set(this.keptPaint.subarray(0, this.shown * 3)); }
+  /** Before every picture. */
+  see() { if (!this.picky) return; this.fill(); settle(this.mesh, this.shown, this.reach); }
 }
 const HOLD = ["#e2662d", "#f2c02e", "#5c8a4b", "#d3222a", "#e9e4da", "#7a4b9a"];
 /** A shop in the ground floor: a counter, shelves with goods, a shutter rolled up, somebody selling. */
@@ -108,7 +116,7 @@ export class Street {
     const rain = new Float32Array(600 * 6); for (let i = 0; i < 600; i++) { const x = (hash(i, 1) - 0.5) * 1.8, y = hash(i, 2) * 0.7, z = (hash(i, 3) - 0.5) * 1.8; rain.set([x, y, z, x + 0.002, y + 0.03, z], i * 6); }
     const wet = new THREE.LineBasicMaterial({ color: "#dcebf2", transparent: true, opacity: 0.5, depthWrite: false }); this.drops = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(rain, 3)), wet); this.drops.frustumCulled = false; this.drops.visible = game.day === "rain"; this.group.add(this.drops);
     this.beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 2.6, 20, 1, true).translate(0, 1.3, 0), new THREE.MeshBasicMaterial({ color: "#ffb800", transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false }));
-    this.pads.mesh.renderOrder = 4; for (const x of [...this.laid(), this.dots, this.lights]) this.group.add(x.mesh); this.group.add(this.people.group, this.waiting.group, this.fleet.group, this.over);
+    this.pads.mesh.renderOrder = 4; for (const x of [...this.laid(), this.dots, this.lights]) this.group.add(x.mesh); this.group.add(shadowOf(this.shops.mesh, shop(true)), shadowOf(this.trees.mesh, tree(true))); this.group.add(this.people.group, this.waiting.group, this.fleet.group, this.over);
     this.group.add(this.signs, this.beacon, this.gates); game.gates.forEach((p, i) => this.gate(p, p.name, i ? "#7a1f4a" : "#17708f"));
   }
 
@@ -155,11 +163,12 @@ export class Street {
   }
 
   /** Lays out everything within reach. */
-  private layout(x: number, z: number) {
-    this.cx = x; this.cz = z; const { town } = this, n = town.city.roadNodes; for (const m of this.laid()) m.clear(); this.signals = []; const things = this.game.things = [] as Journey["things"];
-    const boxes: Box[] = this.game.solids = [];
+  private *layout(x: number, z: number): Generator<void> {
+    this.cx = x; this.cz = z; const { town } = this, n = town.city.roadNodes; for (const m of this.laid()) m.clear(); const signals: Street["signals"] = [], things: Journey["things"] = [];
+    const boxes: Box[] = [];
     const free = (px: number, pz: number) => !town.onRoad(px, pz) && !town.onLane(px, pz, 0.05), stands = this.game.stands.filter((s) => Math.hypot(s.x - x, s.z - z) < REACH + 2), o = new THREE.Object3D(); let signs = 0;
     for (const r of town.roadsNear(x, z, REACH)) {
+      yield;
       const [a, b] = town.city.roads[r], ax = n[a * 2], az = n[a * 2 + 1], dx = n[b * 2] - ax, dz = n[b * 2 + 1] - az, long = Math.hypot(dx, dz); if (long < 0.3) continue; const ux = dx / long, uz = dz / long, turn = Math.atan2(uz, ux), w = town.half(r), up = (d: number) => town.bridges.rise(r, d), count = town.city.roads[r][3];
       // Lines on the road: dashes, edges, and at junctions a stop line, a zebra crossing and signals.
       const line = (d: number, off: number, l: number, wide: number, colour = WHITE) => { const px = ax + ux * d - uz * off, pz = az + uz * d + ux * off; if (Math.hypot(px - x, pz - z) < REACH + 1 && !town.crossing(px, pz, r, -0.02)) this.marks.add(px, up(d) + 0.0034, pz, turn, l, 1, wide, colour); }, room = [a, b].map((k) => (town.out[k].length > 2 ? this.traffic.corner(k).room.get(r)! : 0.02));
@@ -167,7 +176,7 @@ export class Street {
       [a, b].forEach((k, e) => {
         if (town.out[k].length < 3 || room[e] > long * 0.41) return; const d = (off: number) => (e ? long - off : off), left = e ? -1 : 1, corner = this.traffic.corner(k); if (up(d(room[e])) > 0.002) return;
         line(d(room[e] + 0.012), (left * w) / 2, 0.007, w * 0.94); for (let o = -w + 0.018; o < w - 0.008; o += 0.024) line(d(room[e] - 0.035), o, 0.046, 0.011);
-        if (!corner.signal) return; const f = d(room[e] + 0.02), px = ax + ux * f - uz * left * (w + 0.014), pz = az + uz * f + ux * left * (w + 0.014), face = turn + (e ? Math.PI : 0); if (Math.hypot(px - x, pz - z) > REACH) return; this.poles.add(px, 0, pz, face); this.signals.push({ node: k, road: r, x: px, z: pz, y: 0, turn: face }); things.push({ x: px, z: pz, r: 0.014 });
+        if (!corner.signal) return; const f = d(room[e] + 0.02), px = ax + ux * f - uz * left * (w + 0.014), pz = az + uz * f + ux * left * (w + 0.014), face = turn + (e ? Math.PI : 0); if (Math.hypot(px - x, pz - z) > REACH) return; this.poles.add(px, 0, pz, face); signals.push({ node: k, road: r, x: px, z: pz, y: 0, turn: face }); things.push({ x: px, z: pz, r: 0.014 });
       });
       for (const s of [1, -1]) {
         const at = (d: number, off: number): [number, number] => [ax + ux * d - uz * (w + off) * s, az + uz * d + ux * (w + off) * s]; const pieces = Math.max(1, Math.ceil(long / 0.3)), piece = long / pieces;
@@ -182,14 +191,15 @@ export class Street {
         }
       }
     }
-    town.out.forEach((roads, i) => { if (roads.length > 1 && Math.abs(n[i * 2] - x) < REACH && Math.abs(n[i * 2 + 1] - z) < REACH) this.pads.add(n[i * 2], 0.0004, n[i * 2 + 1], 0, Math.max(...roads.map(([, r]) => town.half(r))) + 0.1); });
+    yield; town.out.forEach((roads, i) => { if (roads.length > 1 && Math.abs(n[i * 2] - x) < REACH && Math.abs(n[i * 2 + 1] - z) < REACH) this.pads.add(n[i * 2], 0.0004, n[i * 2 + 1], 0, Math.max(...roads.map(([, r]) => town.half(r))) + 0.1); });
     // Memes over the roads, not where something else hangs or crosses.
-    for (const b of this.boards.splice(0)) this.drop(b.mesh); const metro = town.city.lines.filter((l) => l.kind === "metro" && !l.underground), hall = town.society;
+    const old = this.boards.splice(0), metro = town.city.lines.filter((l) => l.kind === "metro" && !l.underground), hall = town.society;
     for (const r of town.roadsNear(x, z, REACH - 0.6)) {
       const [a, b] = town.city.roads[r], long = Math.hypot(n[b * 2] - n[a * 2], n[b * 2 + 1] - n[a * 2 + 1]); if (long < 1.5 || town.high.has(r) || (long < 2.6 && r % 2)) continue; const k = r % 3 ? 0.36 : 0.62, px = n[a * 2] + (n[b * 2] - n[a * 2]) * k, pz = n[a * 2 + 1] + (n[b * 2 + 1] - n[a * 2 + 1]) * k;
       if (Math.hypot(px - x, pz - z) > REACH - 0.3 || this.boards.some((q) => Math.hypot(q.x - px, q.z - pz) < 1.5) || (hall && Math.hypot(hall.at(2.27, 0).x - px, hall.at(2.27, 0).z - pz) < 0.6) || town.byRails(px, pz, 0.6) || town.crossing(px, pz, r, 0.08) || metro.some((l) => { for (let i = 0; i < l.path.length - 2; i += 2) if (toLine(px, pz, l.path[i], l.path[i + 1], l.path[i + 2], l.path[i + 3]).d < 0.5) return true; return false; })) continue;
-      const turn = Math.atan2(n[b * 2 + 1] - n[a * 2 + 1], n[b * 2] - n[a * 2]), w = town.half(r), used = new Set(this.boards.filter((o) => Math.hypot(o.x - px, o.z - pz) < 9).map((o) => o.mesh.userData.poster as number)); let i = (r * 7) % POSTERS.length; for (let k = 0; k < POSTERS.length && used.has(i); k++) i = (i + 5) % POSTERS.length; const m = this.poster(px, pz, turn, w, i); m.userData.poster = i; this.group.add(m); this.boards.push({ mesh: m, x: px, z: pz }); for (const s of [1, -1]) things.push({ x: px - Math.sin(turn) * (w + 0.018) * s, z: pz + Math.cos(turn) * (w + 0.018) * s, r: 0.01 });
+      const turn = Math.atan2(n[b * 2 + 1] - n[a * 2 + 1], n[b * 2] - n[a * 2]), w = town.half(r), used = new Set(this.boards.filter((o) => Math.hypot(o.x - px, o.z - pz) < 9).map((o) => o.mesh.userData.poster as number)); let i = (r * 7) % POSTERS.length; for (let k = 0; k < POSTERS.length && used.has(i); k++) i = (i + 5) % POSTERS.length; const was = old.findIndex((q) => q.x === px && q.z === pz); let m: THREE.Group; if (was >= 0) m = old.splice(was, 1)[0].mesh; else { yield; m = this.poster(px, pz, turn, w, i); m.userData.poster = i; this.group.add(m); } this.boards.push({ mesh: m, x: px, z: pz }); for (const s of [1, -1]) things.push({ x: px - Math.sin(turn) * (w + 0.018) * s, z: pz + Math.cos(turn) * (w + 0.018) * s, r: 0.01 });
     }
+    for (const b of old) this.drop(b.mesh);
     for (const t of stands) {
       const road = town.nearestRoad(t.x, t.z), into = Math.atan2(road.z - t.z, road.x - t.x), put = (x: number, z: number, long: number, wide: number) => boxes.push({ x: t.x + Math.sin(into) * x + Math.cos(into) * z, z: t.z - Math.cos(into) * x + Math.sin(into) * z, long, wide, angle: into + Math.PI / 2 }); // the same places as in standModel
       if (t.kind === "auto") for (const x of [-0.12, 0.02, 0.16]) put(x, 0.085, ...SIZES[t.z > 66 ? 1 : 0]); else if (t.kind === "bus") put(0, -0.06, 0.1, 0.012); else { put(0, -0.05, 0.047, 0.024); put(0, -0.09, 0.012, 0.012); }
@@ -198,19 +208,27 @@ export class Street {
     this.signs.count = signs; this.signs.instanceMatrix.needsUpdate = true; this.cells.needsUpdate = true;
     // Rails and sleepers. Lines that share a track are laid once.
     const p = [0, 0, 0], laid: [number, number][] = [], masts: [number, number][] = [];
-    town.tracks.forEach((t) => { if (!t) return; for (let d = 0.15; d < t.length; d += 0.3) { t.point(d, p); if (Math.abs(p[0] - x) > REACH + 3 || Math.abs(p[1] - z) > REACH + 3 || laid.some(([a, b]) => Math.hypot(a - p[0], b - p[1]) < 0.14)) continue; laid.push([p[0], p[1]]); const c = Math.cos(p[2]), k = Math.sin(p[2]); this.bed.add(p[0], 0, p[1], p[2], 0.3, 1, 1); for (const side of [0.06, -0.06]) { const sx = p[0] + k * side, sz = p[1] - c * side; for (const g of [0.021, -0.021]) this.rails.add(sx + k * g, 0, sz - c * g, p[2], 0.3, 1, 1); this.wires.add(sx, 0, sz, p[2], 0.302, 1, 1); for (const e of [-0.12, -0.06, 0, 0.06, 0.12]) this.sleepers.add(sx + c * e, 0, sz + k * e, p[2]); } } });
+    for (const t of town.tracks) { if (!t) continue; yield; for (let d = 0.15; d < t.length; d += 0.3) { t.point(d, p); if (Math.abs(p[0] - x) > REACH + 3 || Math.abs(p[1] - z) > REACH + 3 || laid.some(([a, b]) => Math.hypot(a - p[0], b - p[1]) < 0.14)) continue; laid.push([p[0], p[1]]); const c = Math.cos(p[2]), k = Math.sin(p[2]); this.bed.add(p[0], 0, p[1], p[2], 0.3, 1, 1); for (const side of [0.06, -0.06]) { const sx = p[0] + k * side, sz = p[1] - c * side; for (const g of [0.021, -0.021]) this.rails.add(sx + k * g, 0, sz - c * g, p[2], 0.3, 1, 1); this.wires.add(sx, 0, sz, p[2], 0.302, 1, 1); for (const e of [-0.12, -0.06, 0, 0.06, 0.12]) this.sleepers.add(sx + c * e, 0, sz + k * e, p[2]); } } }
     // Masts and wires for the trains, and the pillars of the metro.
-    town.tracks.forEach((t) => { if (!t) return; for (let d = 0.45; d < t.length; d += 0.9) { t.point(d, p); if (Math.hypot(p[0] - x, p[1] - z) > REACH + 1 || masts.some(([a, b]) => Math.hypot(a - p[0], b - p[1]) < 0.4) || town.stops.some((s) => Math.abs(s.x - p[0]) < 1.6 && Math.abs(s.z - p[1]) < 1.6 && Math.abs(town.across(s, p[0], p[1])[0]) < PLATFORM.long + 0.2)) continue; masts.push([p[0], p[1]]); this.masts.add(p[0], 0, p[1], p[2]); } });
-    for (const l of town.city.lines) if (l.kind === "metro" && !l.underground) { const t = new Track(l.path); for (let d = 0.2; d < t.length; d += 0.4) { t.point(d, p); if (Math.hypot(p[0] - x, p[1] - z) > REACH + 2) continue; this.deck.add(p[0], 0, p[1], p[2], 0.4, 1, 1); } }
+    for (const t of town.tracks) { if (!t) continue; yield; for (let d = 0.45; d < t.length; d += 0.9) { t.point(d, p); if (Math.hypot(p[0] - x, p[1] - z) > REACH + 1 || masts.some(([a, b]) => Math.hypot(a - p[0], b - p[1]) < 0.4) || town.stops.some((s) => Math.abs(s.x - p[0]) < 1.6 && Math.abs(s.z - p[1]) < 1.6 && Math.abs(town.across(s, p[0], p[1])[0]) < PLATFORM.long + 0.2)) continue; masts.push([p[0], p[1]]); this.masts.add(p[0], 0, p[1], p[2]); } }
+    for (const l of town.city.lines) if (l.kind === "metro" && !l.underground) { yield; const t = new Track(l.path); for (let d = 0.2; d < t.length; d += 0.4) { t.point(d, p); if (Math.hypot(p[0] - x, p[1] - z) > REACH + 2) continue; this.deck.add(p[0], 0, p[1], p[2], 0.4, 1, 1); } }
     for (const q of town.piers) if (Math.hypot(q.x - x, q.z - z) < REACH + 2) { this.pillars.add(q.x, 0, q.z, q.angle); things.push({ x: q.x, z: q.z, r: 0.034 }); }
-    for (const m of this.laid()) m.done();
+    yield; for (const m of this.laid()) m.done(); this.signals = signals; this.game.things = things; this.game.solids = boxes;
     // Stations and stands come and go with the distance.
     const spots = new Map<string, Stop>(); for (const s of town.stops) if (Math.hypot(s.x - x, s.z - z) < 14 && ![...spots.values()].some((q) => Math.hypot(q.x - s.x, q.z - s.z) < 0.15)) spots.set(`${s.line}/${s.index}`, s); this.near = [...spots.values()];
     for (const [k, g] of this.stations) if (!spots.has(k)) { this.drop(g); this.stations.delete(k); }
-    for (const [k, s] of spots) if (!this.stations.has(k)) { const g = this.station(s); this.stations.set(k, g); this.group.add(g); }
+    for (const [k, s] of spots) if (!this.stations.has(k)) { yield; const g = idle(this.station(s)); this.stations.set(k, g); this.group.add(g); }
     for (const [s, g] of this.standModels) if (!stands.includes(s)) { this.drop(g); this.standModels.delete(s); }
-    for (const s of stands) if (!this.standModels.has(s)) { const g = this.standModel(s); this.standModels.set(s, g); this.group.add(g); }
+    for (const s of stands) if (!this.standModels.has(s)) { yield; const g = this.standModel(s); this.standModels.set(s, g); this.group.add(g); }
   }
+  /** A little of the work in every picture, so that nothing stops while driving. After a jump everything has to be there at once. */
+  private work: Generator<void> | null = null;
+  private move(step: number) {
+    const { game } = this, far = Math.hypot(game.x - this.cx, game.z - this.cz); if (far > step && (!this.work || far > 5)) this.work = this.layout(game.x, game.z);
+    if (this.work) { const until = far > 5 ? Infinity : performance.now() + 2; do if (this.work.next().done) { this.work = null; break; } while (performance.now() < until); }
+  }
+  /** Leaves out what the camera does not see. */
+  see() { for (const m of this.laid()) m.see(); for (const g of this.stations.values()) g.visible = SEEN.sees(g.position.x, 0.1, g.position.z, 1.3) || SEEN.shades(g.position.x, g.position.z, 1.3); }
   /** Traffic, the people on the footpaths, and the signals. */
   private streetLife(dt: number, flow: Float32Array | null, blocks: { x: number; z: number }[]) {
     const { game } = this, inside = game.mode === "train", away = (p: { x: number; z: number }) => Math.hypot(p.x - game.x, p.z - game.z), outside = !inside && !game.indoors;
@@ -226,7 +244,7 @@ export class Street {
   private drop(g: THREE.Object3D) { this.group.remove(g); g.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; if (m.geometry !== this.model) m.geometry.dispose(); const mat = m.material as THREE.MeshBasicMaterial; if (![...this.pictures.values()].includes(mat.map as THREE.CanvasTexture)) mat.map?.dispose(); mat.dispose(); }); }
 
   update(dt: number, t: number, queues: number[], flow: Float32Array | null, blocks: { x: number; z: number }[]) {
-    const { game } = this, fast = game.mode === "train"; this.wires.mesh.visible = this.masts.mesh.visible = !fast; /* the camera looks into the coach from above */ if (Math.hypot(game.x - this.cx, game.z - this.cz) > (fast ? 4 : 2.2)) this.layout(game.x, game.z);
+    const { game } = this, fast = game.mode === "train"; this.wires.mesh.visible = this.masts.mesh.visible = !fast; /* the camera looks into the coach from above */ this.move(fast ? 4 : 2.2);
     if (this.drops.visible) { const p = this.drops.geometry.getAttribute("position") as THREE.BufferAttribute, a = p.array as Float32Array; for (let i = 0; i < 600; i++) { let y = a[i * 6 + 1] - dt * 1.5; if (y < 0) y += 0.7; a[i * 6 + 1] = y; a[i * 6 + 4] = y + 0.03; } p.needsUpdate = true; this.drops.position.set(game.x, 0, game.z); }
     this.streetLife(dt, flow, game.closed ? [...blocks, game.closed] : blocks); this.waiting.clear();
     for (const s of this.near) {

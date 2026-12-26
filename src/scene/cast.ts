@@ -16,6 +16,7 @@ import { build, type Part } from "./models";
 import { LEHENGA } from "./party";
 import { head, HIP, KNEE, REAL, SHOULDER } from "./real";
 import { board, PERSON } from "./street";
+import { idle } from "./seen";
 
 const lit = () => new THREE.MeshLambertMaterial({ vertexColors: true });
 const mesh = (parts: Part[]) => { const m = new THREE.Mesh(build(parts), lit()); m.castShadow = true; return m; };
@@ -69,7 +70,7 @@ export class Cast {
   constructor(town: Town, private readonly game: Journey) {
     this.all = [...game.cast, ...(game.household?.all ?? [])]; for (const a of this.all) {
       const d = [...DOGS, ...PUPS].find((x) => x.name === a.name), look = a.floor === undefined ? undefined : LOOKS[a.name], rival = a.rival ?? RIVALS.some((r) => r.name === a.name), f = a.look ?? (look ? { shirt: look[0], trousers: look[1] } : [...FRIENDS, ...HOUSEHOLD, ...PEOPLE, ...NEIGHBOURS, ...RIVALS, INSPECTOR].find((x) => x.name === a.name)), made = d ? dog(d.coat, d.chest) : figure(f?.shirt ?? "#ffffff", f?.trousers ?? "#2f3540", null, a.name === "Mummy" || !!a.look?.woman); if (a.name.startsWith("Guard")) made.body.add(mesh([{ size: [0.25, 0.08, 0.24], at: [0, 1.17, 0], colour: "#1b2433", shape: "soft" }, { size: [0.12, 0.02, 0.2], at: [0.14, 1.135, 0], colour: "#0f1114", shape: "soft" }, { size: [0.02, 0.04, 0.05], at: [0.127, 1.17, 0], colour: "#f0c878" }, { size: [0.03, 0.022, 0.13], at: [0.108, 1.015, 0], colour: "#17120f", shape: "soft" }]));
-      const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: board([{ text: a.name, size: a.name.length > 9 ? 70 : 88 }], rival || a.chief ? "#a3131c" : "#17181a", "#ffffff", 360, 120), depthTest: true })); if (a.floor === undefined) tag.scale.set(0.05, 0.0167, 1); else tag.scale.set(0.036, 0.012, 1); this.group.add(made.body, tag); const stick = game instanceof Story && (game.tale.id === "matter" || game.battle) ? hold(made.limbs[3]) : undefined; if (a.chief) made.body.scale.multiplyScalar(1.22); const dress = a.name === "Bot" ? mesh(LEHENGA) : undefined; if (dress) { dress.visible = false; made.body.add(dress); } this.people.set(a, { ...made, tag, swing: 0, stick, rival, dress });
+      const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: board([{ text: a.name, size: a.name.length > 9 ? 70 : 88 }], rival || a.chief ? "#a3131c" : "#17181a", "#ffffff", 360, 120), depthTest: true })); if (a.floor === undefined) tag.scale.set(0.05, 0.0167, 1); else tag.scale.set(0.036, 0.012, 1); this.group.add(idle(made.body), tag); const stick = game instanceof Story && (game.tale.id === "matter" || game.battle) ? hold(made.limbs[3]) : undefined; if (a.chief) made.body.scale.multiplyScalar(1.22); const dress = a.name === "Bot" ? mesh(LEHENGA) : undefined; if (dress) { dress.visible = false; made.body.add(dress); } this.people.set(a, { ...made, tag, swing: 0, stick, rival, dress });
     }
     this.ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.0045, 1), new THREE.MeshLambertMaterial({ color: "#c8e03a" })); this.ball.castShadow = true; this.group.add(this.ball);
     for (const [k, g] of town.grounds) { const kind = PLACES[k].ground!; if (kind !== "college" && kind !== "hall" && kind !== "turf" && kind !== "beach") this.place(g, kind); }

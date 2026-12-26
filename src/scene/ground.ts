@@ -89,8 +89,9 @@ export class Ground {
     minutes.forEach((m, r) => { const c = REACH[m < 30 ? 0 : m < 60 ? 1 : m < 90 ? 2 : 3]; for (let v = 0; v < 4; v++) colour.setXYZ(r * 4 + v, c.r, c.g, c.b); });
     colour.needsUpdate = true;
   }
+  private even = false;
   setRoads(speeds: Float32Array) {
-    if (this.reach) return;
+    if (this.reach || (this.plain && this.even)) return; this.even = this.plain; // on the street the roads keep their colour
     const colour = this.roads.geometry.getAttribute("color") as THREE.BufferAttribute, c = new THREE.Color();
     for (let r = 0; r < speeds.length; r++) {
       const s = speeds[r], own = this.city.roads[r][5] >= 0 ? BIG_ROAD : ROAD;

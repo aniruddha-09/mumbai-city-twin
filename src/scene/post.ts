@@ -1,9 +1,11 @@
 import * as THREE from "three";
 
 /** What a device can carry. The picture never becomes coarser than the last step. */
-export type Quality = { /** Real pixels for each one on the page. */ ratio: number; /** Soft shade in corners, glow and sharpening. */ fine: boolean; ao: boolean; shadow: number };
+export type Quality = { /** Real pixels for each one on the page. */ ratio: number; /** The most pixels of one picture, in millions, for big screens. */ most: number; /** Soft shade in corners, glow and sharpening. */ fine: boolean; ao: boolean; shadow: number };
 /** Best first. A phone starts further down, and a slow device moves on. */
-export const LEVELS: Quality[] = [{ ratio: 2, fine: true, ao: true, shadow: 3072 }, { ratio: 1.75, fine: true, ao: false, shadow: 2048 }, { ratio: 1.5, fine: false, ao: false, shadow: 1024 }, { ratio: 1.3, fine: false, ao: false, shadow: 0 }];
+export const LEVELS: Quality[] = [{ ratio: 2, most: 3.4, fine: true, ao: true, shadow: 2048 }, { ratio: 1.75, most: 2.4, fine: true, ao: false, shadow: 2048 }, { ratio: 1.6, most: 1.9, fine: false, ao: false, shadow: 1024 }, { ratio: 1.3, most: 1.3, fine: false, ao: false, shadow: 1024 }, { ratio: 1.1, most: 0.9, fine: false, ao: false, shadow: 0 }];
+/** Real pixels for each one on a page of this size. */
+export const ratioOf = (q: Quality, w: number, h: number) => Math.max(0.75, Math.min(window.devicePixelRatio, q.ratio, Math.sqrt((q.most * 1e6) / (w * h))));
 
 const FULL = "varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }";
 const VIEW = `uniform sampler2D tDepth; uniform mat4 uBack; varying vec2 vUv;
@@ -48,6 +50,7 @@ export class Post {
       }`, { tDepth: depth, uBack: back, tMap: { value: this.scene.texture }, tShade: { value: this.shade.texture }, tGlow: { value: this.glow[0].texture }, uPixel: { value: new THREE.Vector2() }, uAo: { value: 1 }, uNight: { value: 0 } }); this.last.toneMapped = true;
   }
   private pass(r: THREE.WebGLRenderer, m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null) { this.sheet.material = m; r.setRenderTarget(to); r.render(this.sheet, this.eye); }
+  prepare(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera) { r.setRenderTarget(this.scene); r.compile(scene, camera); r.setRenderTarget(null); }
   render(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, ao: boolean, night: number) {
     r.getDrawingBufferSize(this.size); const { x: w, y: h } = this.size; if (this.scene.width !== w || this.scene.height !== h) { this.scene.setSize(w, h); this.shade.setSize(Math.ceil(w / 2), Math.ceil(h / 2)); for (const g of this.glow) g.setSize(Math.ceil(w / 4), Math.ceil(h / 4)); }
     r.setRenderTarget(this.scene); r.render(scene, camera); const shadows = r.shadowMap.needsUpdate; r.shadowMap.needsUpdate = false; (this.ao.uniforms.uBack.value as THREE.Matrix4).copy(camera.projectionMatrixInverse); (this.ao.uniforms.uProject.value as THREE.Matrix4).copy(camera.projectionMatrix); (this.ao.uniforms.uPixel.value as THREE.Vector2).set(1 / w, 1 / h); (this.pick.uniforms.uPixel.value as THREE.Vector2).set(1 / w, 1 / h); (this.last.uniforms.uPixel.value as THREE.Vector2).set(1 / w, 1 / h); this.last.uniforms.uAo.value = ao ? 1 : 0; this.last.uniforms.uNight.value = night;

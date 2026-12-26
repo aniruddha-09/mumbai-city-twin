@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { build, type Part } from "./models";
 import { MIRROR, SKY } from "./shine";
+import { reachOf, settle, shadowOf } from "./seen";
 
 /** The models that are seen from close by, down on the street. The map from above uses the small ones in models.ts. */
 
@@ -158,7 +159,7 @@ export class Folk {
   constructor(private readonly most: number, kinds: [Name, Name] = ["man", "woman"], private readonly near = 1.1) {
     this.pools = [false, true].flatMap((coarse) => kinds.map((k) => {
       const g = REAL[k](coarse), mesh = new THREE.InstancedMesh(g, dressed(), most), step = new THREE.InstancedBufferAttribute(new Float32Array(most * 2), 2), look = new THREE.InstancedBufferAttribute(new Float32Array(most), 1); step.setUsage(THREE.DynamicDrawUsage); g.setAttribute("aStep", step); g.setAttribute("aLook", look);
-      mesh.frustumCulled = false; mesh.castShadow = true; mesh.count = 0; mesh.setColorAt(0, new THREE.Color("#fff")); this.group.add(mesh); return { mesh, step, look, n: 0 };
+      mesh.frustumCulled = false; mesh.castShadow = true; mesh.count = 0; mesh.setColorAt(0, new THREE.Color("#fff")); this.group.add(mesh); if (!coarse) this.group.add(shadowOf(mesh, REAL[k](true))); return { mesh, step, look, n: 0 };
     }));
   }
   clear() { for (const p of this.pools) p.n = 0; }
@@ -167,19 +168,19 @@ export class Folk {
     const look = (id * 0.6180339) % 1, p = this.pools[(away > this.near ? 2 : 0) + ((id * 0.7548776) % 1 < 0.42 ? 1 : 0)]; if (p.n >= this.most) return;
     const { o } = this; o.position.set(x, y, z); o.rotation.set(0, -turn, 0); o.scale.setScalar(size); o.updateMatrix(); p.mesh.setMatrixAt(p.n, o.matrix); p.mesh.setColorAt(p.n, shirt); p.step.setXY(p.n, phase, swing); p.look.setX(p.n++, look + 0.013);
   }
-  done() { for (const p of this.pools) { p.mesh.count = p.n; p.mesh.instanceMatrix.needsUpdate = p.step.needsUpdate = p.look.needsUpdate = true; p.mesh.instanceColor!.needsUpdate = true; } }
+  done() { for (const p of this.pools) settle(p.mesh, p.n, reachOf(p.mesh.geometry), [p.step, p.look]); }
 }
 /** Vehicles, each kind close by and further away. */
 export class Fleet {
   readonly group = new THREE.Group(); private readonly pools: { mesh: THREE.InstancedMesh; brake: THREE.InstancedBufferAttribute; n: number }[]; private readonly o = new THREE.Object3D();
   constructor(private readonly kinds: Name[], private readonly most: number) {
-    this.pools = [false, true].flatMap((coarse) => kinds.map((k) => { const g = REAL[k](coarse), mesh = new THREE.InstancedMesh(g, paint(true), most), brake = new THREE.InstancedBufferAttribute(new Float32Array(most), 1); g.setAttribute("aBrake", brake); mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true; mesh.count = 0; mesh.setColorAt(0, new THREE.Color("#fff")); this.group.add(mesh); return { mesh, brake, n: 0 }; }));
+    this.pools = [false, true].flatMap((coarse) => kinds.map((k) => { const g = REAL[k](coarse), mesh = new THREE.InstancedMesh(g, paint(true), most), brake = new THREE.InstancedBufferAttribute(new Float32Array(most), 1); g.setAttribute("aBrake", brake); mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true; mesh.count = 0; mesh.setColorAt(0, new THREE.Color("#fff")); this.group.add(mesh); if (!coarse) this.group.add(shadowOf(mesh, REAL[k](true))); return { mesh, brake, n: 0 }; }));
   }
   clear() { for (const p of this.pools) p.n = 0; }
   add(kind: number, x: number, y: number, z: number, turn: number, pitch: number, size: number, colour: THREE.Color, brake: boolean, away: number) {
     const p = this.pools[(away > 1.9 ? this.kinds.length : 0) + kind]; if (p.n >= this.most) return; const { o } = this; o.position.set(x, y, z); o.rotation.set(0, -turn, 0); o.rotateZ(pitch); o.scale.setScalar(size); o.updateMatrix(); p.mesh.setMatrixAt(p.n, o.matrix); p.mesh.setColorAt(p.n, colour); p.brake.setX(p.n++, brake ? 1 : 0);
   }
-  done() { for (const p of this.pools) { p.mesh.count = p.n; p.mesh.instanceMatrix.needsUpdate = p.brake.needsUpdate = true; p.mesh.instanceColor!.needsUpdate = true; } }
+  done() { for (const p of this.pools) settle(p.mesh, p.n, reachOf(p.mesh.geometry), [p.brake]); }
 }
 /** A geometry for people in one group, each with a look of their own. */
 export function lookalikes(name: Name, n: number, coarse = false) { const g = REAL[name](coarse); g.setAttribute("aStep", new THREE.InstancedBufferAttribute(new Float32Array(n * 2), 2)); g.setAttribute("aLook", new THREE.InstancedBufferAttribute(Float32Array.from({ length: n }, (_, i) => (i * 0.618034) % 1), 1)); return g; }
