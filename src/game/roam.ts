@@ -1,9 +1,12 @@
+import { SPECS } from "../data/garage";
 import { TOUR } from "../data/bungalow";
 import { COLONY_MENU, DIARY, PLACES_OF_MINE, PRESENTS, type Menu } from "../data/goregaon";
+import { PAGES } from "../data/insta";
 import { CHEER, COACH, COME, DJ, JOIN, LIFEGUARD, SCENES, TALK, THANKS, TRAINER } from "../data/role";
 import { place } from "../sim/scenarios";
 import { Company, ROOM } from "./company";
 import { GATE } from "./house";
+import { tagsOf, type Shot } from "./insta";
 import { Journey, type Actor, type Hud, type Input, type Option, type View } from "./journey";
 import { readTime, YOU, type Beat, type Line, type Pick } from "./lines";
 import { CARROM, COURT, HEART, TABLES, TENNIS, VOLLEY, type Lot, type Spot } from "./lots";
@@ -64,6 +67,13 @@ export class Roam extends Journey {
   }
   private aloud(l: Line) { this.say(`${l.who}: ${l.say}`, 5.5); this.voice = l; }
   pay(n: number) { this.money = Math.max(0, this.money - n); this.memory.money = this.money; this.noises.push("coin"); }
+  /** What a photo taken now shows. */
+  snap(selfie: boolean): Shot {
+    const lot = this.lot, train = this.mode === "train", near = [...this.places].sort((a, b) => Math.hypot(a.x - this.x, a.z - this.z) - Math.hypot(b.x - this.x, b.z - this.z))[0], close = Math.hypot(near.x - this.x, near.z - this.z), here = lot?.info.name ?? (this.atVilla ? "Ani's Villa" : train ? "Mumbai local" : close < 1.2 ? near.name : close < 9 ? `Near ${near.name}` : "Mumbai");
+    const kinds: string[] = train ? ["train"] : this.atVilla ? ["villa"] : lot ? [lot.kind === "eat" ? "food" : lot.kind === "hall" ? "club" : lot.kind] : near.id === "college" && close < 1.2 ? ["college"] : []; if (lot?.near(this)?.id === "photo") kinds.unshift("heart");
+    const and = [...new Set([...this.company.party.map((a) => a.name), ...this.cast.filter((a) => a.pose !== 1 && Math.hypot(a.x - this.x, a.z - this.z) < 0.3).map((a) => a.name)])].map((n) => (n === "Nora" || n === "Simba" ? "Nora and Simba" : n)).filter((n, i, l) => n in PAGES && l.indexOf(n) === i).slice(0, 5), hour = (this.time / 3600) % 24;
+    return { place: here, tags: tagsOf({ kinds, and, ride: this.mode === "drive" ? (SPECS[this.wheels!.kind!].car ? "car" : "bike") : "", hour, selfie }), and, time: this.time, day: this.memory.day, selfie };
+  }
   love(n: number) { this.memory.hearts = Math.max(0, Math.min(100, this.memory.hearts + n)); }
   /** Something for the diary. The first time counts. */
   wrote(id: string) { if (this.memory.diary.includes(id)) return; this.memory.diary.push(id); this.noises.push("coin"); this.say(`In your diary: ${DIARY.find((d) => d[0] === id)![1]}`, 5); }
