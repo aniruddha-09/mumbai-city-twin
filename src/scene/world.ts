@@ -163,13 +163,17 @@ export class World {
   changeEyes() { if (this.game) this.game.player.eyes = !this.game.player.eyes; }
   gameHud() { return this.game?.journey.hud(this.game.view) ?? null; }
   press(id: string) { return this.game?.journey.press(id, this.game.view) ?? false; }
+  /** A photo of what is in front of the player, or of the player. */
+  private snap: { selfie: boolean; done: (picture: string) => void } | null = null;
+  photo(selfie: boolean) { return new Promise<string>((done) => { this.snap = { selfie, done }; }); }
+  private develop() { const from = this.renderer.domElement, side = Math.min(from.width, from.height), c = document.createElement("canvas"); c.width = c.height = 480; const g = c.getContext("2d")!; g.imageSmoothingQuality = "high"; g.drawImage(from, (from.width - side) / 2, (from.height - side) / 2, side, side, 0, 0, 480, 480); return c.toDataURL("image/jpeg", 0.82); }
   /** Roads, tracks and stations around the player for the small map. */
   mapData() { return { city: this.city, town: this.town }; }
   private mix = 1;
   /** Real people who are here too. */ private friends: FriendsView | null = null;
   private drawGame(dt: number, t: number) {
     const g = this.game!, j = g.journey, v = g.view; if (!this.now) return; v.time = this.time; v.trains = this.now.trains; v.roads = this.roadFlow; v.scenes = this.sceneList; j.update(dt, g.input, v); g.input.look = 0;
-    g.player.update(dt, this.camera, this.camera.aspect < 0.8 ? 1.15 : 1); this.camera.near = NEAR; this.camera.far = 76; this.camera.updateProjectionMatrix(); const reach = this.small ? 1.9 : 3; SEEN.look(this.camera, j, reach * Math.min(2.2, 1.42 / Math.max(0.5, this.weather.direction.y)));
+    g.player.update(dt, this.camera, this.camera.aspect < 0.8 ? 1.15 : 1); const snap = this.snap; g.cast.quiet = !!snap; const was = snap && this.camera.position.clone(); if (snap?.selfie && !g.player.eyes) { const s = j.mode === "drive" ? 0.26 : 0.145, a = j.heading + 0.22; this.camera.position.set(j.x + Math.cos(a) * s, j.height + 0.068, j.z + Math.sin(a) * s); this.camera.lookAt(j.x - Math.cos(a) * 0.03, j.height + 0.055, j.z - Math.sin(a) * 0.03); } this.camera.near = NEAR; this.camera.far = 76; this.camera.updateProjectionMatrix(); const reach = this.small ? 1.9 : 3; SEEN.look(this.camera, j, reach * Math.min(2.2, 1.42 / Math.max(0.5, this.weather.direction.y)));
     const w = this.weather, hour = j.hour ?? (this.time / 3600) % 24; w.update(hour, dt); this.buildings.night.value = w.night; widen.value = 1; soil.value = 1; SKY.uSkyLow.value.copy(w.sky); SKY.uSkyHigh.value.copy(w.sky).multiply(this.deep); SKY.uEarth.value.copy(w.ambient.groundColor).multiplyScalar(0.55 * (1 - w.night * 0.7));
     NIGHT.value = w.night; this.trains!.hollow = j.mode === "train" ? j.train : -1; this.trains!.clear = j.mode === "train" && !g.player.eyes ? j.coachAt : null; this.trains!.update(this.mix, TRAIN); g.coach.update(j, v, g.player.eyes); if (g.matter && j instanceof Story) g.matter.update(j.matter, t); g.battle?.update(t); this.society?.update(t, dt, j, w.night, g.player.eyes); this.villa?.update(t, j, w.night, g.player.eyes); this.venues.update(t, j, g.player.eyes); this.ground.update(dt, w.night, 6); this.incidents.update(this.still ? 1 : t, dt, 0.075);
     g.street.update(dt, t, this.queues, this.roadFlow, this.sceneList.filter((s) => s.phase !== "over" && s.kind !== "breakdown")); g.college?.update(t, g.player.eyes); if (g.students && g.college) { g.students.group.visible = g.college.group.visible; if (g.students.group.visible) g.students.update(dt, t, this.camera.position); } g.cast.hideFirst = g.player.eyes; g.cast.update(dt, t, this.camera.position); if (j instanceof Roam && (j.together || this.friends)) { if (!this.friends) { this.friends = new FriendsView(this.town); this.scene.add(this.friends.group); } this.friends.update(dt, t, j, this.camera.position); }
@@ -178,6 +182,7 @@ export class World {
     // The shadows are drawn anew in every second picture.
     if (this.shadowsOk && (this.turn = !this.turn)) { const cam = w.sun.shadow.camera; w.sun.castShadow = true; cam.left = cam.bottom = -reach; cam.right = cam.top = reach; cam.near = 40; cam.far = 75; w.sun.shadow.normalBias = Math.max(0.0032, ((reach * 2) / w.sun.shadow.mapSize.x) * 1.7); cam.updateProjectionMatrix(); this.renderer.shadowMap.needsUpdate = true; }
     this.easeOff(dt); const q = LEVELS[this.level]; if (q.fine) (this.post ??= new Post()).render(this.renderer, this.scene, this.camera, q.ao, w.night); else this.renderer.render(this.scene, this.camera);
+    if (snap) { snap.done(this.develop()); this.camera.position.copy(was!); this.snap = null; }
   }
   private turn = false; private post: Post | null = null; private level = 0; private readonly deep = new THREE.Color(0.5, 0.72, 0.95); private readonly right = new THREE.Vector3(); private readonly top = new THREE.Vector3();
   /** Moves the shadows in whole pixels, so that their edges do not crawl while walking. */

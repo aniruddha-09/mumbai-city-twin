@@ -44,7 +44,7 @@ class Sound {
       case "boing": this.tone(180, 620, 0, 0.12, 0.25, "triangle"); this.tone(620, 210, 0.12, 0.16, 0.22, "triangle"); this.tone(210, 420, 0.28, 0.12, 0.14, "triangle"); break;
     }
   }
-  play(kind: Noise | "ting" | "win" | "lose" | "dhol") {
+  play(kind: Noise | "ting" | "shutter" | "win" | "lose" | "dhol") {
     if (this.muted || !this.ctx) return;
     switch (kind) {
       case "horn": for (const t of [0, 0.24]) for (const f of [415, 523]) this.tone(f, f * 0.98, t, 0.19, 0.09, "square"); break;
@@ -58,6 +58,7 @@ class Sound {
       case "coin": this.tone(1560, 1550, 0, 0.16, 0.13); this.tone(2090, 2080, 0.07, 0.3, 0.12); break;
       case "paper": this.puff(3200, 0, 0.12, 0.2, "highpass"); break;
       case "splash": this.puff(1500, 0, 0.5, 0.6, "bandpass"); this.puff(3400, 0.05, 0.45, 0.3, "highpass"); this.tone(150, 60, 0, 0.18, 0.3); break;
+      case "shutter": this.tone(2600, 900, 0, 0.035, 0.12); this.tone(1700, 500, 0.075, 0.045, 0.12); break;
       case "ting": this.tone(880, 878, 0, 0.13, 0.12); this.tone(1320, 1318, 0.1, 0.28, 0.12); break;
       case "dhol": this.drum(0, true); this.drum(0.25, false); this.drum(0.375, false); this.drum(0.5, true); this.drum(0.75, false); break;
       case "win": [523, 659, 784, 1047].forEach((f, i) => this.tone(f, f, i * 0.12, 0.35, 0.13, "triangle")); break;

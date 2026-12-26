@@ -109,10 +109,11 @@ export class Cast {
       const deck = game.town.deck(c.x, c.z, game.height); b.mesh.position.set(c.x, 0.003 + deck, c.z); b.mesh.rotation.y = -c.heading; b.mesh.visible = !(this.hideFirst && (game.mode === "scooty" ? c === game.scooters[0] : c === game.wheels)) && Math.hypot(c.x - game.x, c.z - game.z) < 14; const own = c === game.wheels || (game.mode === "scooty" && c === game.scooters[0]), sp = SPECS[c.kind ?? "scooty"], want = own && !sp.car ? Math.max(-0.5, Math.min(0.5, (Math.atan2(Math.sin(c.heading - (this.last ?? c.heading)), Math.cos(c.heading - (this.last ?? c.heading))) / Math.max(dt, 0.001)) * 0.16)) : 0; if (own) { this.last = c.heading; this.tilt += (want - this.tilt) * Math.min(1, dt * 7); } b.mesh.rotation.x = own ? this.tilt : 0; b.mesh.rotation.order = "YXZ";
       if (c.on.length > 1) c.on.forEach((n, i) => { const a = n && game.cast.find((x) => x.name === n), p = a && this.people.get(a); if (p) p.tag.position.set(c.x + Math.cos(c.heading) * (i ? -0.022 : 0), 0.086 + deck, c.z + Math.sin(c.heading) * (i ? -0.022 : 0)); });
     }
-    for (const p of this.people.values()) if (p.tag.position.distanceTo(eye) < 0.2) p.tag.visible = false; // would fill the picture
+    for (const p of this.people.values()) if (this.quiet || p.tag.position.distanceTo(eye) < 0.2) p.tag.visible = false; // would fill the picture
     this.ball.visible = !!game.ball; if (game.ball) this.ball.position.set(game.ball.x, game.ball.y, game.ball.z);
   }
   private last: number | null = null; private tilt = 0;
+  /** No names in a photo. */ quiet = false;
   /** When looking through the driver's eyes. */ hideFirst = false;
   dispose() { this.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh || (o as THREE.Sprite).isSprite) { if (m.isMesh) m.geometry.dispose(); const mat = m.material as THREE.MeshBasicMaterial; mat.map?.dispose(); mat.dispose(); } }); }
 }
