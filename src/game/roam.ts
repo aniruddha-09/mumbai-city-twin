@@ -10,6 +10,7 @@ import { CARROM, COURT, HEART, TABLES, TENNIS, VOLLEY, type Lot, type Spot } fro
 import { SLIDES } from "./slides";
 import { Balloons, Board, Dance, Gym, Rally, SlideRide, Swim, Tubes, Waves, type Sport } from "./sports";
 import type { Point, Town } from "./town";
+import type { Together } from "./together";
 import { RING, Vows } from "./wedding";
 
 /** Somewhere to go, as it is in the phone. */
@@ -21,10 +22,10 @@ const PRIZE = 200, LOVE = 60;
 
 /** One's own life in Mumbai: the bungalow, the colony, the club, the beach, the waterpark, whoever comes along, and Bot. Nothing has to be done, and there is no clock. */
 export class Roam extends Journey {
-  aim: Dest | null = null; readonly places: Dest[]; readonly memory: Memory; readonly company: Company; readonly vows: Vows; readonly visited = new Set<string>();
+  aim: Dest | null = null; readonly places: Dest[]; readonly memory: Memory; readonly company: Company; readonly vows: Vows; /** Real friends in the same city. */ together: Together | null = null; readonly visited = new Set<string>();
   sport: Sport | null = null; private again: (() => Sport) | null = null; private spotBack: Point | null = null; private cheered = false; /** The card with the food of a place. */ menu: { title: string; kitchens: Menu[]; lot: Lot; buy: boolean } | null = null;
   private readonly queue: Beat[] = []; private picks: [Pick, Pick] | null = null; private left = 0; private lock = 0; private after: (() => void) | null = null; private chat = 45; private lineAt = 0; private table: { lot: Lot; v: number } | null = null; wins = 0; private dates = 0; /** Everybody holds still for a photo. */ private shot = 0;
-  constructor(town: Town, trainLines: number[], saved?: Partial<Memory> | null, private readonly random: () => number = Math.random) {
+  constructor(town: Town, trainLines: number[], saved?: Partial<Memory> | null, private random: () => number = Math.random) {
     const v = town.villa!, gate = { name: "Ani's Villa", ...v.at(GATE.v, 0.05) }, memory: Memory = { ...NEW_LIFE, ...saved, diary: [...(saved?.diary ?? [])], bag: [...(saved?.bag ?? [])], vow: [...(saved?.vow ?? [])] }; super(town, trainLines, gate, gate, "normal", { time: 9 * 3600, money: memory.money, deadline: 0, quiet: true }); this.memory = memory;
     const from = v.at(GATE.v, 0.16); this.x = from.x; this.z = from.z; this.heading = this.yaw = v.out; this.gates = [];
     const college = town.grounds.get("college")!, lots = PLACES_OF_MINE.flatMap((p): Dest[] => { const l = town.lots.find((x) => x.id === p.id); return l ? [{ id: p.id, name: p.name, note: p.note, group: p.group, ...l.gate }] : []; });
@@ -52,8 +53,8 @@ export class Roam extends Journey {
 
   // ---- Every frame ----------------------------------------------------------------------------------------------
   protected more(dt: number, input: Input) {
-    super.more(dt, input); this.memory.money = this.money; this.lock -= dt;
-    const playing = this.sport ? this.opponents : this.table ? this.company.party.filter((a) => a.pose === 3) : []; if (this.vows.stage) playing.push(this.company.bot); this.company.update(dt, playing); if (this.sport) { this.sport.update(dt, input); if (this.sport.over && !this.cheered) this.finished(); this.vows.update(dt); return; }
+    super.more(dt, input); this.memory.money = this.money; this.lock -= dt; this.together?.update(dt); if (this.together?.seat) { this.company.update(dt, []); return; }
+    const playing = this.sport ? this.opponents : this.table ? this.company.party.filter((a) => a.pose === 3) : []; if (this.vows.stage) playing.push(this.company.bot); this.company.update(dt, playing); if (this.mode === "drive" && this.together) { const w = this.wheels!, on = [...this.together.friends.values()].filter((f) => f.to.m === "hide" && Math.hypot(f.x - this.x, f.z - this.z) < 0.15); if (on.length && w.on.length < 2) w.on = [w.on[0] ?? "", on[0].colour]; } if (this.sport) { this.sport.update(dt, input); if (this.sport.over && !this.cheered) this.finished(); this.vows.update(dt); return; }
     if (this.table && this.mode === "walk" && Math.hypot(input.x, input.y) > 0.3) this.stand(); if (this.lot?.wet(this) && this.mode === "walk") this.arms = this.pace ? [this.stride * 40, this.stride * 40 + Math.PI] : [1.3, 1.3]; else if (this.arms && !this.sport) this.arms = null;
     if (this.shot > 0 && (this.shot -= dt) <= 0) { this.arms = null; this.company.gather(); }
     if (this.talk) { this.left -= dt; const who = this.company.people.get(this.talk.who); if (who && this.mode === "act" && !this.sitting) this.heading += Math.atan2(Math.sin(Math.atan2(who.z - this.z, who.x - this.x) - this.heading), Math.cos(Math.atan2(who.z - this.z, who.x - this.x) - this.heading)) * Math.min(1, dt * 5); if (this.left < 0 && (!this.speaking || this.left < -6)) this.next(); this.vows.update(dt); return; }
@@ -132,6 +133,8 @@ export class Roam extends Journey {
     this.cheered = true; this.lock = 0.9; const s = this.sport!, won = s.over!.won; if (won) { this.wins++; this.noises.push("coin"); if (s.kind === "gym") { this.memory.fitness = Math.min(20, this.memory.fitness + 1); this.wrote("gym"); } else { this.pay(-PRIZE); this.wrote(s.kind === "rally" || s.kind === "dance" ? s.id : s.kind); } }
     if (this.company.with("Bot") && s.kind !== "gym") { this.love(won ? 3 : 1); this.voice = won ? CHEER.win : CHEER.lose; } this.energy = Math.max(20, this.energy - 12);
   }
+  /** A game against a real friend, who has the same dice. */
+  dared(l: Lot, id: string, random: () => number) { const mates = [...this.company.party]; this.company.party.length = 0; const own = this.random; this.random = random; this.play(l, l.plan.spots.find((s) => s.id === id)!); this.random = own; this.company.party.push(...mates); for (const a of mates) Object.assign(a, l.at(l.local(this).v + 0.3, 1.1)); }
   leaveSport() { this.sport = null; this.again = null; Object.assign(this, { mode: "walk", arms: null, lean: 0, fallen: false, sitting: false, ball: null, pace: 0 }); if (this.spotBack) Object.assign(this, this.spotBack); this.spotBack = null; this.company.tidy(this.opponents); this.opponents = []; this.replan = 0; }
   camera() { const s = this.sport?.camera() ?? this.vows.camera(); if (s) return s; if (this.table && this.mode === "act") { const { lot, v } = this.table, u = TABLES[lot.kind]!.u; if (lot.kind !== "beach") return { from: { ...lot.at(v + 0.03, u - 0.2), y: 0.115 }, to: { ...lot.at(v, u), y: 0.018 } }; }
     // On the beach the sea, the heart and the dolphins belong into the picture.
@@ -146,9 +149,9 @@ export class Roam extends Journey {
 
   // ---- The two buttons ------------------------------------------------------------------------------------------
   options(view: View): [Option | null, Option | null] {
-    if (this.mode === "over" || this.menu || (this.shot > 0 && !this.talk)) return [null, null]; if (this.sport) return this.sport.over ? (this.lock > 0 ? [null, null] : this.vows.stage ? [{ id: "enough", text: "Go to Bot" }, null] : [{ id: "again", text: "Play again" }, { id: "enough", text: "That is enough" }]) : this.sport.options();
+    if (this.mode === "over" || this.menu || (this.shot > 0 && !this.talk)) return [null, null]; if (this.sport) return this.sport.over ? (this.lock > 0 ? [null, null] : this.vows.stage ? [{ id: "enough", text: "Go to Bot" }, null] : this.together?.game ? [{ id: "enough", text: "That is enough" }, null] : [{ id: "again", text: "Play again" }, { id: "enough", text: "That is enough" }]) : this.sport.options();
     if (this.talk && this.mode === "act") { if (this.lock > 0) return [null, null]; const p = this.picks; return p ? [{ id: "first", text: p[0].say, note: p[0].en }, { id: "second", text: p[1].say, note: p[1].en }] : [{ id: "next", text: "Next" }, null]; }
-    if (this.vows.holds) return [null, null]; const base = super.options(view); if (this.mode !== "walk") return base; const out: Option[] = this.table ? [] : this.vows.options(), l = this.lot, s = l?.near(this), meet = this.meeting; if (this.table) out.push({ id: "stand", text: "Get up" });
+    if (this.together?.seat) return [this.together.options()[0], null]; if (this.vows.holds) return [null, null]; const base = super.options(view); if (this.mode !== "walk") return base; const out: Option[] = this.table ? [] : [...this.vows.options(), ...(this.together?.options() ?? [])], l = this.lot, s = l?.near(this), meet = this.meeting; if (this.table) out.push({ id: "stand", text: "Get up" });
     if (meet) out.push({ id: "meet", text: meet === "mummy" ? "Introduce Bot to Mummy" : `Introduce Bot to the ${meet === "gang" ? "gang" : "college friends"}` });
     if (this.memory.hearts >= LOVE && !this.memory.diary.includes("heart") && this.company.with("Bot") && this.nearBot && (l?.kind === "beach" || l?.kind === "cafe")) out.push({ id: "heart", text: "Tell Bot what you feel" });
     if (s && !this.table) { const [id] = s.id.split(":"), text = { eat: "See the menu", buy: `Look at the ${l!.id === "flowers" ? "flowers" : "gifts"}`, swim: "Swimming race", tennis: "Play table tennis", badminton: "Play badminton", play: "Play badminton", carrom: "Play carrom", dance: "Hit the dance floor", bench: "Bench press", mill: "Run on the treadmill", rack: "Lift dumbbells", door: this.company.with("Bot") || this.vows.married ? "" : "Ring Bot's bell", pray: "Ring the bell", film: "Do a take", sit: "Sit by the sea", photo: "Take a photo", slide: `Slide: ${SLIDES[Number(s.id.split(":")[1]) || 0].name}`, volley: "Water volleyball", balloon: "Water balloon fight", waves: "Jump the waves", tubes: "Tube race", rain: "Dance in the rain" }[id]; if (text) out.push({ id: "spot", text }); }
@@ -157,7 +160,7 @@ export class Roam extends Journey {
   }
   press(id: string, view: View): boolean {
     if (this.sport && !this.sport.over) return this.sport.press(id); const o = this.options(view).find((q) => q?.id === id); if (!o) return false; const l = this.lot;
-    if (id.startsWith("vow:")) return !o.off && this.vows.press(id);
+    if (id.startsWith("with:")) return this.together!.press(id); if (id.startsWith("vow:")) return !o.off && this.vows.press(id);
     switch (id) {
       case "again": this.start(); return true; case "enough": this.leaveSport(); if (this.vows.stage === "dance") this.vows.phere(); return true; case "next": this.next(); return true; case "first": case "second": this.chosen(this.picks![id === "first" ? 0 : 1]); return true; case "stand": this.stand(); return true;
       case "friend": this.meet(this.company.closest()!); return true; case "gift": return this.give(this.memory.bag.at(-1)!);

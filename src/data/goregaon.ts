@@ -47,7 +47,7 @@ const LONG_HAIR = ["Bot", "Mummy", "Tara", "Sneha", "Riya", "Pooja", "Kavya"];
 /** What somebody wears. */
 /** The player on the Bullet, on the big day. */
 export const GROOM = "Groom";
-export function clothes(name: string) { if (name === GROOM) return { shirt: "#f3ead2", trousers: "#f3ead2", woman: false }; const f = [BOT, ...FRIENDS, ...STAFF, ...GUESTS, ...HOUSEHOLD].find((p) => p.name === name), l = LOOKS[name]; return { shirt: f?.shirt ?? l?.[0] ?? "#ffffff", trousers: f?.trousers ?? l?.[1] ?? "#2f3540", woman: LONG_HAIR.includes(name) }; }
+export function clothes(name: string) { if (name[0] === "#") return { shirt: name, trousers: "#2c4f7c", woman: false }; if (name === GROOM) return { shirt: "#f3ead2", trousers: "#f3ead2", woman: false }; const f = [BOT, ...FRIENDS, ...STAFF, ...GUESTS, ...HOUSEHOLD].find((p) => p.name === name), l = LOOKS[name]; return { shirt: f?.shirt ?? l?.[0] ?? "#ffffff", trousers: f?.trousers ?? l?.[1] ?? "#2f3540", woman: LONG_HAIR.includes(name) }; }
 /** Hearts for each present. */
 export const PRESENTS: Record<string, number> = { "Red roses": 9, "Mogra gajra": 8, Sunflowers: 7, Orchids: 10, "Teddy bear": 9, "Box of chocolates": 8, "Couple bracelets": 12, "Handmade card": 11, Perfume: 10 };
 /** What one wants to have done. */
