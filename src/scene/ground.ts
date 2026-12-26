@@ -13,7 +13,7 @@ const ROAD = new THREE.Color("#b7b4ad"), BIG_ROAD = new THREE.Color("#8b8a89"), 
 export class Ground {
   readonly group = new THREE.Group();
   readonly sea: THREE.Mesh;
-  /** Pale paper on the map, dusty earth on the street. */ private readonly soil = grainy(new THREE.MeshLambertMaterial({ color: "#f1ebdc" }), 190, 0.2) as THREE.MeshLambertMaterial;
+  /** Pale paper on the map, dusty earth on the street. */ private readonly soil = grainy(new THREE.MeshLambertMaterial({ color: "#f1ebdc" }), "earth") as THREE.MeshLambertMaterial;
   private readonly wards: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[] = [];
   private readonly glow: number[]; private readonly goal: number[];
   /** On the street a road is grey, however full it is, and areas do not glow. */
@@ -51,7 +51,7 @@ export class Ground {
 
     const roads = new Ribbons();
     city.roads.forEach(([a, b, , lanes, , name]) => roads.add([city.roadNodes[a * 2], city.roadNodes[a * 2 + 1], city.roadNodes[b * 2], city.roadNodes[b * 2 + 1]], 0.05 + lanes * 0.05, name >= 0 ? BIG_ROAD : ROAD, 0.0, 0.05));
-    this.roads = layer(roads.mesh({ depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5, limit: 3 }), 5); this.roads.receiveShadow = true; grainy(this.roads.material as THREE.Material, 300, 0.16);
+    this.roads = layer(roads.mesh({ depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5, limit: 3 }), 5); this.roads.receiveShadow = true; grainy(this.roads.material as THREE.Material, "asphalt");
 
     // White dashes down the middle of the road, for when you are close enough to see them.
     const marks: number[] = [], n = city.roadNodes;

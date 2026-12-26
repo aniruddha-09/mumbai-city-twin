@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { build, type Part } from "./models";
+import { MIRROR, SKY } from "./shine";
 
 /** The models that are seen from close by, down on the street. The map from above uses the small ones in models.ts. */
 
@@ -119,11 +120,11 @@ export const REAL = Object.fromEntries(Object.entries(PARTS).map(([k, f]) => [k,
 export const NIGHT = { value: 0 };
 /** Paint and glass: a little shiny, with lamps that come on in the dark. aBrake lights up the red ones. */
 export function paint(brakes = false) {
-  const m = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 55, specular: "#565b60" });
+  const m = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 90, specular: "#8a9096" });
   m.onBeforeCompile = (s) => {
-    s.uniforms.uNight = NIGHT; s.vertexShader = `attribute vec3 aPart; ${brakes ? "attribute float aBrake;" : ""} varying float vGlow; varying float vBrake;\n${s.vertexShader}`.replace("#include <begin_vertex>", `#include <begin_vertex>\nvGlow = aPart.x; vBrake = ${brakes ? "aBrake" : "0.0"};`)
+    s.uniforms.uNight = NIGHT; Object.assign(s.uniforms, SKY); s.vertexShader = `attribute vec3 aPart; ${brakes ? "attribute float aBrake;" : ""} varying float vGlow; varying float vBrake;\n${s.vertexShader}`.replace("#include <begin_vertex>", `#include <begin_vertex>\nvGlow = aPart.x; vBrake = ${brakes ? "aBrake" : "0.0"};`)
       .replace("#include <color_vertex>", "#include <color_vertex>\n#ifdef USE_INSTANCING_COLOR\nvColor.rgb = min(color.r, min(color.g, color.b)) > 0.97 ? instanceColor.rgb : color.rgb; // only white parts take the paint\n#endif");
-    s.fragmentShader = `uniform float uNight; varying float vGlow; varying float vBrake;\n${s.fragmentShader}`.replace("#include <opaque_fragment>", "float lamp = vGlow < 0.5 ? 0.0 : vGlow < 1.5 ? 0.15 + uNight * 1.3 : vGlow < 2.5 ? uNight * 0.5 + vBrake * 1.1 : uNight * 0.9;\noutgoingLight += (vGlow > 2.5 ? vec3(1.0, 0.82, 0.5) : diffuseColor.rgb) * lamp;\n#include <opaque_fragment>");
+    s.fragmentShader = `${MIRROR}uniform float uNight; varying float vGlow; varying float vBrake;\n${s.fragmentShader}`.replace("#include <opaque_fragment>", "float lamp = vGlow < 0.5 ? 0.0 : vGlow < 1.5 ? 0.15 + uNight * 1.3 : vGlow < 2.5 ? uNight * 0.5 + vBrake * 1.1 : uNight * 0.9;\noutgoingLight += (vGlow > 2.5 ? vec3(1.0, 0.82, 0.5) : diffuseColor.rgb) * lamp * 1.6;\n{ vec3 eye = normalize(vViewPosition), way = inverseTransformDirection(reflect(-eye, normal), viewMatrix); float edge = pow(1.0 - clamp(dot(eye, normal), 0.0, 1.0), 4.0), pane = smoothstep(0.02, 0.0, abs(diffuseColor.b - 0.058) + abs(diffuseColor.r - 0.023)); float much = min(1.0, 0.05 + edge * 0.5 + pane * 0.32); outgoingLight = mix(outgoingLight, mirrored(way), much * step(vGlow, 0.5)); }\n#include <opaque_fragment>");
   };
   m.customProgramCacheKey = () => `paint${brakes}`; return m;
 }

@@ -18,6 +18,9 @@ import { Students } from "./students";
 import { CoachView } from "./coach";
 import { BattleView, MatterView } from "./matter";
 import { Venues } from "./venues";
+import { soil } from "./grain";
+import { LEVELS, Post } from "./post";
+import { SKY } from "./shine";
 import { FriendsView } from "./friends";
 import { BungalowView } from "./bungalow";
 import { SocietyView } from "./society";
@@ -66,9 +69,9 @@ export class World {
 
   constructor(private readonly host: HTMLElement, private readonly overlay: HTMLElement, private readonly city: City, blocks: Int32Array, trees: Int32Array, private readonly sights: Seat[], private readonly on: Events) {
     const small = Math.min(window.innerWidth, window.innerHeight) < 600;
-    this.still = window.matchMedia("(prefers-reduced-motion: reduce)").matches; this.shadowsOk = !small; this.small = small; this.town = new Town(city, blocks, []);
+    this.still = window.matchMedia("(prefers-reduced-motion: reduce)").matches; this.shadowsOk = true; this.level = small ? 1 : 0; this.small = small; this.town = new Town(city, blocks, []);
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, small ? 1.75 : 2)); this.renderer.toneMapping = THREE.NeutralToneMapping; this.renderer.toneMappingExposure = 1.32;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, LEVELS[this.level].ratio)); this.renderer.toneMapping = THREE.NeutralToneMapping; this.renderer.toneMappingExposure = 1.32;
     this.renderer.shadowMap.enabled = this.shadowsOk; this.renderer.shadowMap.type = THREE.PCFShadowMap; this.renderer.shadowMap.autoUpdate = false;
     host.append(this.renderer.domElement);
 
@@ -76,7 +79,7 @@ export class World {
     const { sun, ambient, rain } = this.weather; if (this.town.society) { this.society = new SocietyView(this.town.society); this.scene.add(this.society.group); } this.venues = new Venues(this.town); this.scene.add(this.venues.group); if (this.town.villa) { this.villa = new BungalowView(this.town.villa); this.scene.add(this.villa.group); }
     this.scene.background = this.weather.sky; this.scene.fog = new THREE.Fog(this.weather.sky, 100, 1000);
     this.scene.add(this.ground.group, this.buildings.group, makeLandmarks(city), makeSights(sights), makeTrees(trees, small ? 0.5 : 1, clearings(sights), (x, z, r) => this.town.onLane(x, z, r)), this.planes.group, sun, sun.target, ambient, rain, this.incidents.group);
-    sun.castShadow = this.shadowsOk; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02;
+    sun.castShadow = this.shadowsOk; sun.shadow.mapSize.setScalar(LEVELS[this.level].shadow); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02;
 
     const yellow = new THREE.MeshBasicMaterial({ color: "#ffc917", depthTest: false, transparent: true }), black = new THREE.MeshBasicMaterial({ color: "#17181a", depthTest: false, transparent: true });
     this.pin = new THREE.Group(); const drop = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.1, 20).rotateX(Math.PI).translate(0, 0.75, 0), yellow), head = new THREE.Mesh(new THREE.SphereGeometry(0.46, 20, 14).translate(0, 1.42, 0), yellow), eye = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 10).translate(0, 1.42, 0), black);
@@ -144,7 +147,7 @@ export class World {
     if (this.game) { this.scene.remove(this.game.coach.group); this.game.coach.dispose(); this.trains!.hollow = -1; this.trains!.clear = null; if (this.game.matter) { this.scene.remove(this.game.matter.group); this.game.matter.dispose(); } if (this.game.battle) { this.scene.remove(this.game.battle.group); this.game.battle.dispose(); } this.scene.remove(this.game.street.group, this.game.player.group, this.game.cast.group); if (this.game.college) { this.scene.remove(this.game.college.group); this.game.college.dispose(); } if (this.game.students) { this.scene.remove(this.game.students.group); this.game.students.dispose(); } this.game.cast.dispose(); this.game.street.dispose(); this.game.player.dispose(); this.game = null; }
     const on = !!journey, sun = this.weather.sun; this.overlay.style.display = on ? "none" : ""; this.controls.enabled = !on; this.flight = null; this.ground.plain = on; if (this.roadFlow) this.ground.setRoads(this.roadFlow);
     if (this.crowd) { this.crowd.plain = on; this.crowd.group.visible = !on; } this.dome.mesh.visible = on; this.buildings.close.value = on ? 1 : 0; if (this.trains) this.trains.street = journey; if (this.crowd) { this.crowd.lift.value = on ? 0.002 : 0.02; if (this.last && this.now) this.crowd.show(this.last, this.now); }
-    sun.shadow.normalBias = on ? 0.0015 : 0.02; sun.shadow.bias = on ? -0.00004 : -0.0006; this.weather.close = on;
+    sun.shadow.normalBias = on ? 0.0015 : 0.02; sun.shadow.bias = on ? -0.00012 : -0.0006; this.weather.close = on;
     const houses = this.scene.getObjectByName(MAP_ONLY); if (houses) houses.visible = !on;
     const marker = this.scene.getObjectByName(NAME.short); if (marker) marker.visible = !(journey instanceof Story && journey.college); // the real building is drawn instead
     if (!journey) { this.camera.near = 1; this.resize(); this.camera.position.set(-330, 330, 420); this.controls.target.set(-20, 0, 0); this.overview(2.4); return; }
@@ -163,14 +166,17 @@ export class World {
   /** Real people who are here too. */ private friends: FriendsView | null = null;
   private drawGame(dt: number, t: number) {
     const g = this.game!, j = g.journey, v = g.view; if (!this.now) return; v.time = this.time; v.trains = this.now.trains; v.roads = this.roadFlow; v.scenes = this.sceneList; j.update(dt, g.input, v); g.input.look = 0;
-    const w = this.weather, hour = j.hour ?? (this.time / 3600) % 24; w.update(hour, dt); this.buildings.night.value = w.night; widen.value = 1;
+    const w = this.weather, hour = j.hour ?? (this.time / 3600) % 24; w.update(hour, dt); this.buildings.night.value = w.night; widen.value = 1; soil.value = 1; SKY.uSkyLow.value.copy(w.sky); SKY.uSkyHigh.value.copy(w.sky).multiply(this.deep); SKY.uEarth.value.copy(w.ambient.groundColor).multiplyScalar(0.55 * (1 - w.night * 0.7));
     NIGHT.value = w.night; this.trains!.hollow = j.mode === "train" ? j.train : -1; this.trains!.clear = j.mode === "train" && !g.player.eyes ? j.coachAt : null; this.trains!.update(this.mix, TRAIN); g.coach.update(j, v, g.player.eyes); if (g.matter && j instanceof Story) g.matter.update(j.matter, t); g.battle?.update(t); this.society?.update(t, dt, j, w.night, g.player.eyes); this.villa?.update(t, j, w.night, g.player.eyes); this.venues.update(t, j, g.player.eyes); this.ground.update(dt, w.night, 6); this.incidents.update(this.still ? 1 : t, dt, 0.075);
     g.street.update(dt, t, this.queues, this.roadFlow, this.sceneList.filter((s) => s.phase !== "over" && s.kind !== "breakdown")); g.college?.update(t, g.player.eyes); if (g.students && g.college) { g.students.group.visible = g.college.group.visible; if (g.students.group.visible) g.students.update(dt, t, this.camera.position); } g.cast.hideFirst = g.player.eyes; g.cast.update(dt, t, this.camera.position); if (j instanceof Roam && (j.together || this.friends)) { if (!this.friends) { this.friends = new FriendsView(this.town); this.scene.add(this.friends.group); } this.friends.update(dt, t, j, this.camera.position); } g.player.update(dt, this.camera, this.camera.aspect < 0.8 ? 1.15 : 1);
     this.camera.near = NEAR; this.camera.far = 120; this.camera.updateProjectionMatrix(); const fog = this.scene.fog as THREE.Fog; fog.near = 5; fog.far = 70;
-    this.dome.update(this.camera.position, w.sky, w.direction, w.sun.color, w.night, t); this.v.set(j.x, 0, j.z); w.sun.position.copy(this.v).addScaledVector(w.direction, 60); w.sun.target.position.copy(this.v);
-    if (this.shadowsOk) { const cam = w.sun.shadow.camera; w.sun.castShadow = true; cam.left = cam.bottom = -2.2; cam.right = cam.top = 2.2; cam.near = 40; cam.far = 75; cam.updateProjectionMatrix(); this.renderer.shadowMap.needsUpdate = true; }
-    this.easeOff(dt); this.renderer.render(this.scene, this.camera);
+    this.dome.update(this.camera.position, w.sky, w.direction, w.sun.color, w.night, t); this.v.set(j.x, 0, j.z); const reach = this.small ? 1.9 : 3; if (this.shadowsOk) this.steady(this.v, w.direction, (reach * 2) / w.sun.shadow.mapSize.x); w.sun.position.copy(this.v).addScaledVector(w.direction, 60); w.sun.target.position.copy(this.v);
+    if (this.shadowsOk) { const cam = w.sun.shadow.camera; w.sun.castShadow = true; cam.left = cam.bottom = -reach; cam.right = cam.top = reach; cam.near = 40; cam.far = 75; w.sun.shadow.normalBias = Math.max(0.0032, ((reach * 2) / w.sun.shadow.mapSize.x) * 1.7); cam.updateProjectionMatrix(); this.renderer.shadowMap.needsUpdate = true; }
+    this.easeOff(dt); const q = LEVELS[this.level]; if (q.fine) (this.post ??= new Post()).render(this.renderer, this.scene, this.camera, q.ao, w.night); else this.renderer.render(this.scene, this.camera);
   }
+  private post: Post | null = null; private level = 0; private readonly deep = new THREE.Color(0.5, 0.72, 0.95); private readonly right = new THREE.Vector3(); private readonly top = new THREE.Vector3();
+  /** Moves the shadows in whole pixels, so that their edges do not crawl while walking. */
+  private steady(p: THREE.Vector3, sun: THREE.Vector3, pixel: number) { const { right, top } = this; right.set(0, 1, 0).cross(sun).normalize(); top.copy(sun).cross(right); const a = p.dot(right), b = p.dot(top); p.addScaledVector(right, Math.round(a / pixel) * pixel - a).addScaledVector(top, Math.round(b / pixel) * pixel - b); }
 
   /** The whole city in the colours of the gangs, until it is given null. */
   setWar(turfs: Turf[] | null) {
@@ -352,13 +358,13 @@ export class World {
     const { left, right, top, bottom } = this.game ? { left: 0, right: 0, top: 0, bottom: 0 } : this.inset; this.camera.setViewOffset(w, h, (right - left) / 2, (bottom - top) / 2, w, h); this.camera.updateProjectionMatrix(); for (const l of this.labels) l.w = 0;
   }
 
-  /** On a slow computer: fewer pixels first, then no shadows. */
-  private slow = 0; private eased = 0;
+  /** On a slow device: without the finest effects first, and the edges stay sharp. */
+  private slow = 0;
   private easeOff(dt: number) {
     this.slow = dt > 0.03 ? this.slow + 1 : Math.max(0, this.slow - 2);
-    if (this.slow < 70 || this.eased > 1 || document.hidden) return;
-    this.slow = 0; this.eased++;
-    if (this.eased === 1) this.renderer.setPixelRatio(Math.min(1, window.devicePixelRatio)); else { this.weather.sun.castShadow = false; this.shadowsOk = false; }
+    if (this.slow < 70 || this.level >= LEVELS.length - 1 || document.hidden) return;
+    this.slow = 0; const q = LEVELS[++this.level], sun = this.weather.sun; this.renderer.setPixelRatio(Math.min(q.ratio, window.devicePixelRatio)); if (!q.fine) { this.post?.dispose(); this.post = null; }
+    if (q.shadow) { sun.shadow.mapSize.setScalar(q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; } else { sun.castShadow = false; this.shadowsOk = false; }
     this.resize();
   }
 
@@ -386,7 +392,7 @@ export class World {
     const d = this.distance(), hour = (this.time / 3600) % 24, w = this.weather; w.update(hour, dt);
     this.camera.near = Math.max(0.05, d * 0.06); this.camera.far = Math.max(600, d * 9); this.camera.updateProjectionMatrix();
     const fog = this.scene.fog as THREE.Fog; fog.near = d * 1.5 + 90; fog.far = d * 4.2 + 420;
-    this.buildings.night.value = w.night; widen.value = Math.max(1, Math.min(7, d / 48));
+    soil.value = 0; this.buildings.night.value = w.night; widen.value = Math.max(1, Math.min(7, d / 48));
     const grow = Math.min(1.5, 0.1 + d * 0.0044);
     if (this.crowd) { this.crowd.scale.value = grow; this.crowd.mix.value = mix; this.crowd.pulse.value = this.still ? 1 : 0.5 + 0.5 * Math.sin(t * 5); }
     this.trains?.update(mix, Math.max(0.42, Math.min(3.2, d * 0.0105))); this.planes.update(this.still ? 14 : t, Math.max(0.8, Math.min(6, d * 0.02)));

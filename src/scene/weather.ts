@@ -27,7 +27,7 @@ export class Weather {
     blend(this.sky, p[1], q[1]); this.night = hour > 12 ? smooth(18.2, 19.6, hour) : 1 - smooth(5.6, 6.9, hour);
     this.sky.lerp(this.storm, this.grey * 0.75 * (1 - this.night * 0.8));
     blend(this.sun.color, p[2], q[2]); this.sun.intensity = (p[3] + (q[3] - p[3]) * t) * (1 - this.grey * 0.55);
-    blend(this.ambient.color, p[4], q[4]); blend(this.ambient.groundColor, p[5], q[5]); this.ambient.intensity = p[6] + (q[6] - p[6]) * t;
+    blend(this.ambient.color, p[4], q[4]); blend(this.ambient.groundColor, p[5], q[5]); this.ambient.intensity = (p[6] + (q[6] - p[6]) * t) * (this.close ? 1 + this.night * 0.7 : 1);
     // The sun crosses from east to west over the southern sky. At night the moon takes a fixed place.
     const day = (hour - 6.1) / 12.5, a = Math.max(0.12, Math.min(0.88, day)) * Math.PI;
     if (this.night > 0.6) this.direction.set(-0.5, 0.8, 0.45); else this.direction.set(Math.cos(a), Math.max(0.3, Math.sin(a)), 0.48);
