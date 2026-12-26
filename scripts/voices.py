@@ -1,7 +1,7 @@
 """Makes the voice files in public/voice. Every person has their own voice, and every line has a mood from moods.json:
 h happy, t teasing, a angry, f afraid or out of breath, s sad, l soft, c calm.
 
-npx rolldown scripts/voice-lines.ts --platform node --file /tmp/lines.mjs && node /tmp/lines.mjs > /tmp/lines.json
+npx rolldown scripts/voice-lines.ts --platform node --file /tmp/lines.mjs && node /tmp/lines.mjs print > /tmp/lines.json
 pip install chatterbox-tts kokoro-onnx soundfile librosa faster-whisper "setuptools<80"
 Get ResembleAI/chatterbox (as work/model), onnx-community/Kokoro-82M-v1.0-ONNX (model.onnx and voices, as work/kokoro) and Systran/faster-whisper-small (as work/ears) from huggingface.co, then:
 python3 scripts/voices.py cast work                          the voices, each once excited, once angry, once soft

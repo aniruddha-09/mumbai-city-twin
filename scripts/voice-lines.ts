@@ -21,4 +21,5 @@ for (const id of Object.keys(BOOKS) as DramaId[]) {
     for (const s of t.stages) { const a = s.activity!; if (a.kind === "scene") walk(a.beats); else if (a.kind === "tail" || a.kind === "escape") a.lines.forEach(add); }
   }
 }
-console.log(JSON.stringify([...all].map(([id, l]) => ({ id, who: l.who, hi: l.hi }))));
+export const lines = [...all].map(([id, l]) => ({ id, who: l.who, hi: l.hi }));
+if (process.argv[2] === "print") console.log(JSON.stringify(lines));
