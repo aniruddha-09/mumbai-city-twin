@@ -1,36 +1,90 @@
-"""Makes the voice files in public/voice. Every person has their own pitch and speed.
+"""Makes the voice files in public/voice. Every person has their own voice, and every line has a mood from moods.json:
+h happy, t teasing, a angry, f afraid or out of breath, s sad, l soft, c calm.
 
 npx rolldown scripts/voice-lines.ts --platform node --file /tmp/lines.mjs && node /tmp/lines.mjs > /tmp/lines.json
-pip install piper-tts, get hi_IN-pratham-medium and hi_IN-priyamvada-medium from huggingface.co/rhasspy/piper-voices, then:
-python3 scripts/voices.py /tmp/lines.json <folder with pratham.onnx and priyamvada.onnx> public/voice
+pip install chatterbox-tts kokoro-onnx soundfile librosa faster-whisper "setuptools<80"
+Get ResembleAI/chatterbox (as work/model), onnx-community/Kokoro-82M-v1.0-ONNX (model.onnx and voices, as work/kokoro) and Systran/faster-whisper-small (as work/ears) from huggingface.co, then:
+python3 scripts/voices.py cast work                          the voices, each once excited, once angry, once soft
+python3 scripts/voices.py say work /tmp/lines.json 0 1       every line. With 0 2 and 1 2 two of them share the work
+python3 scripts/voices.py pack work /tmp/lines.json public/voice
 """
-import json, os, subprocess, sys, wave
+import difflib, json, logging, os, re, subprocess, sys, warnings
 from concurrent.futures import ThreadPoolExecutor
-from piper import PiperVoice, SynthesisConfig
+from pathlib import Path
+warnings.filterwarnings("ignore"); logging.disable(50)
 
-# Voice, pitch (1 is as recorded), and how slowly they speak.
-MAN, WOMAN = "pratham", "priyamvada"
-CAST = {
-    "You": (MAN, 1.0, 0.95), "Krish": (MAN, 1.1, 0.86), "Anand": (MAN, 1.04, 0.98), "Vedant": (MAN, 1.16, 0.93), "Raka": (MAN, 0.84, 1.0), "Inspector Jadhav": (MAN, 0.88, 0.96), "Pizza wala": (MAN, 0.88, 0.96),
-    "Hawaldar Patil": (MAN, 0.94, 1.1), "Bunty": (MAN, 1.22, 0.9), "Pakya": (MAN, 1.13, 0.84), "Seth": (MAN, 0.92, 1.02), "Ramu kaka": (MAN, 0.86, 1.16), "Kadam kaka": (MAN, 0.82, 1.2), "Jugaad": (MAN, 1.02, 0.84), "Kalia": (MAN, 0.8, 0.92),
-    "Chhotu": (MAN, 1.26, 0.9), "Unknown": (MAN, 0.74, 1.1), "Driver": (MAN, 0.96, 0.84), "Rickshaw": (MAN, 1.06, 0.86), "Didi": (WOMAN, 1.04, 0.95), "Doctor": (WOMAN, 0.97, 0.95), "Mummy": (WOMAN, 0.92, 1.02), "Naik aunty": (WOMAN, 0.88, 0.96),
-    "Meme": (MAN, 1.1, 0.88), "Guard Sawant": (MAN, 0.9, 0.98), "Guard More": (MAN, 0.98, 1.0),
-    "Bot": (WOMAN, 1.12, 0.94), "Neel": (MAN, 1.06, 0.92), "Shahbuddin": (MAN, 0.95, 0.94), "Prathamesh": (MAN, 1.02, 0.9), "Prashil": (MAN, 1.18, 0.92), "Rishiraj": (MAN, 1.08, 0.94), "Keshav": (MAN, 0.97, 0.98), "Ashish": (MAN, 1.13, 0.96), "Santosh": (MAN, 0.91, 0.95), "Sahil": (MAN, 1.2, 0.9),
-    "Pandit ji": (MAN, 0.8, 1.08),
-    "DJ Bunty": (MAN, 0.93, 0.84), "Trainer Rocky": (MAN, 0.83, 0.92), "Coach Rane": (MAN, 0.89, 0.94),
-    "Joel": (MAN, 1.0, 0.95), "Imran": (MAN, 0.96, 0.95), "Farhan": (MAN, 1.06, 0.92), "Omkar": (MAN, 0.93, 0.96), "Dhruv": (MAN, 1.12, 0.9), "Tara": (WOMAN, 1.06, 0.92), "Sneha": (WOMAN, 1.16, 0.9), "Riya": (WOMAN, 1.0, 0.92), "Pooja": (WOMAN, 1.09, 0.96), "Kavya": (WOMAN, 1.19, 0.92),
+# Voices that belong to nobody: two made-up voices, how much of the second, and the pitch.
+VOICES = {
+    "hero": ("hm_omega", "am_puck", .35, 1.0), "krish": ("hm_psi", "am_fenrir", .4, 1.06), "anand": ("hm_omega", "hm_psi", .5, .97), "vedant": ("hm_psi", "am_puck", .45, 1.12), "raka": ("hm_omega", "am_onyx", .45, .86), "jadhav": ("hm_psi", "bm_george", .4, .92),
+    "old": ("hm_omega", "bm_george", .3, .88), "jugaad": ("hm_psi", "am_echo", .45, .98), "bot": ("hf_alpha", "af_heart", .4, 1.06), "mummy": ("hf_beta", "bf_emma", .35, .93), "didi": ("hf_beta", "af_bella", .35, 1.0),
 }
-lines, models, out = json.load(open(sys.argv[1])), sys.argv[2], sys.argv[3]
-os.makedirs(out, exist_ok=True)
-voices = {v: PiperVoice.load(f"{models}/{v}.onnx") for v in (MAN, WOMAN)}
-def make(l):
-    voice, pitch, slow = CAST[l["who"]]; tmp, end = f"{out}/{l['id']}.wav", f"{out}/{l['id']}.mp3"
-    with wave.open(tmp, "wb") as w: voices[voice].synthesize_wav(l["hi"], w, syn_config=SynthesisConfig(length_scale=slow * pitch, noise_scale=0.75, noise_w_scale=0.9))
-    # Reading it faster raises the voice, and it was spoken that much slower before.
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", tmp, "-af", f"asetrate={int(22050 * pitch)},aresample=24000,silenceremove=1:0:-50dB,loudnorm=I=-17:TP=-1.5", "-ac", "1", "-ar", "24000", "-b:a", "32k", "-map_metadata", "-1", end], check=True); os.remove(tmp)
-with ThreadPoolExecutor(3) as pool: list(pool.map(make, lines))
-keep = {l["id"] for l in lines}
-for f in os.listdir(out):
-    if f.endswith(".mp3") and f[:-4] not in keep: os.remove(f"{out}/{f}")
-json.dump(sorted(keep), open(f"{out}/list.json", "w"), separators=(",", ":"))
-print(len(lines), "voices")
+# Who speaks with which voice, and how much higher or lower.
+CAST = {
+    "You": ("hero", 1), "Krish": ("krish", 1), "Anand": ("anand", 1), "Vedant": ("vedant", 1), "Raka": ("raka", 1), "Inspector Jadhav": ("jadhav", 1), "Pizza wala": ("jadhav", 1), "Hawaldar Patil": ("old", 1.08), "Bunty": ("vedant", 1.1), "Pakya": ("krish", 1.06), "Seth": ("anand", .92), "Ramu kaka": ("old", 1), "Kadam kaka": ("old", .95), "Jugaad": ("jugaad", 1), "Kalia": ("raka", .96), "Chhotu": ("vedant", 1.15), "Unknown": ("raka", .88), "Driver": ("jugaad", .95), "Rickshaw": ("anand", 1.06), "Didi": ("didi", 1), "Doctor": ("didi", .96), "Mummy": ("mummy", 1), "Naik aunty": ("mummy", .95), "Meme": ("jugaad", 1.08), "Guard Sawant": ("jadhav", 1.05), "Guard More": ("jugaad", 1.03), "Bot": ("bot", 1), "Neel": ("anand", 1.03), "Shahbuddin": ("jadhav", 1.08), "Prathamesh": ("krish", .96), "Prashil": ("vedant", 1.05), "Rishiraj": ("hero", 1.06), "Keshav": ("anand", .97), "Ashish": ("vedant", .96), "Santosh": ("jugaad", .92), "Sahil": ("krish", 1.1), "Pandit ji": ("old", .9), "DJ Bunty": ("krish", .92), "Trainer Rocky": ("raka", 1.04), "Coach Rane": ("jadhav", .95), "Joel": ("hero", .95), "Imran": ("jugaad", 1), "Farhan": ("krish", 1.03), "Omkar": ("hero", .92), "Dhruv": ("vedant", 1.02), "Tara": ("bot", .96), "Sneha": ("bot", 1.07), "Riya": ("didi", 1.04), "Pooja": ("didi", 1.08), "Kavya": ("bot", 1.1)
+}
+# How strong the feeling is, how closely the words are kept, and which of the three samples leads.
+FEEL = {"h": (.9, .4, "up"), "t": (.75, .4, "up"), "a": (1.05, .35, "hot"), "f": (1.05, .35, "up"), "s": (.85, .35, "low"), "l": (.7, .35, "low"), "c": (.55, .45, "low")}
+SAMPLES = {
+    "up": ("अरे वाह! क्या बात है यार, मज़ा आ गया! आज तो पार्टी बनती है! सुन ना, जल्दी आ, जल्दी!", 1.15, .35),
+    "hot": ("क्या बोला तू? हिम्मत कैसे हुई तेरी! अभी के अभी निकल यहाँ से! समझा क्या? निकल!", 1.3, .3),
+    "low": ("सुन ना... मुझे कुछ कहना है। पता नहीं कैसे बोलूँ... तेरे बिना कुछ अच्छा नहीं लगता।", .9, .3),
+}
+HELLO = "नमस्ते दोस्तों! कैसे हो सब लोग? आज मौसम कितना अच्छा है ना? चलो, कहीं घूमने चलते हैं! बहुत मज़ा आएगा, सच में!"
+RATE = 24000
+
+
+def speaker(work):
+    import torch
+    from chatterbox.mtl_tts import ChatterboxMultilingualTTS
+    m = ChatterboxMultilingualTTS.from_local(Path(work, "model"), "cpu"); flow, sound = m.s3gen.flow.inference, m.s3gen.inference
+    def half(*a, **k):  # half precision for the slow part, which newer processors do quickly
+        with torch.autocast("cpu", torch.bfloat16): r = flow(*a, **k)
+        return (r[0].float(), *r[1:]) if isinstance(r, tuple) else r.float()
+    m.s3gen.flow.inference = half; m.s3gen.inference = lambda *a, **k: sound(*a, **{**k, "n_cfm_timesteps": 8}); return m
+
+
+def cast(work):
+    import librosa, numpy as np, soundfile as sf, torch
+    from kokoro_onnx import Kokoro
+    load = lambda v: np.fromfile(f"{work}/kokoro/{v}.bin", dtype=np.float32).reshape(-1, 1, 256)
+    with open(f"{work}/mix.bin", "wb") as f: np.savez(f, **{n: load(a) * (1 - w) + load(b) * w for n, (a, b, w, _) in VOICES.items()})
+    first, m = Kokoro(f"{work}/kokoro/model.onnx", f"{work}/mix.bin"), speaker(work); os.makedirs(f"{work}/cast", exist_ok=True)
+    for n, (_, _, _, pitch) in VOICES.items():
+        base = f"{work}/cast/{n}.wav"; a, sr = first.create(HELLO, voice=n, speed=1.05, lang="hi"); sf.write(base, librosa.resample(a, orig_sr=int(sr * pitch), target_sr=RATE), RATE)
+        for name, (text, strong, close) in SAMPLES.items(): torch.manual_seed(1); sf.write(f"{work}/cast/{n}_{name}.wav", m.generate(text, "hi", audio_prompt_path=base, exaggeration=strong, cfg_weight=close).squeeze().numpy(), RATE)
+
+
+def say(work, lines, part, parts):
+    import librosa, soundfile as sf, torch
+    from faster_whisper import WhisperModel
+    lines, moods = json.load(open(lines)), json.load(open(Path(__file__).with_name("moods.json"))); m, ears = speaker(work), WhisperModel(f"{work}/ears", device="cpu", compute_type="int8"); os.makedirs(f"{work}/out", exist_ok=True)
+    plain = lambda s: re.sub(r"[^\u0900-\u0963\u0966-\u097fa-z0-9]", "", s.lower().replace("ँ", "ं").replace("़", "")); led = None
+    order = sorted(range(len(lines)), key=lambda i: (CAST[lines[i]["who"]][0], FEEL[moods.get(lines[i]["id"], "h")][2], i))
+    for i in [i for k, i in enumerate(order) if k * int(parts) // len(order) == int(part)]:
+        l = lines[i]; end = f"{work}/out/{l['id']}.wav"
+        if os.path.exists(end): continue
+        strong, close, name = FEEL[moods.get(l["id"], "h")]; lead = (f"{work}/cast/{CAST[l['who']][0]}_{name}.wav", strong)
+        if lead != led: m.prepare_conditionals(lead[0], exaggeration=strong); led = lead
+        best = (-1, None)
+        for k in range(3):  # until the words can be understood
+            torch.manual_seed(i * 10 + k); w = m.generate(l["hi"], "hi", exaggeration=strong, cfg_weight=close, temperature=.8 if k < 2 else .65).squeeze().numpy()
+            heard = "".join(s.text for s in ears.transcribe(librosa.resample(w, orig_sr=RATE, target_sr=16000), language="hi", beam_size=2, condition_on_previous_text=False)[0])
+            score = difflib.SequenceMatcher(None, plain(l["hi"]), plain(heard)).ratio() - (.25 if len(w) / RATE > max(2.2, len(l["hi"]) * .13 + 1.6) else 0)
+            if score > best[0]: best = (score, w)
+            if score > .72: break
+        sf.write(end + ".tmp", best[1], RATE, format="WAV"); os.replace(end + ".tmp", end); print(l["who"], round(best[0], 2), l["hi"], flush=True)
+
+
+def pack(work, lines, out):
+    lines = json.load(open(lines)); os.makedirs(out, exist_ok=True)
+    def one(l):
+        p = CAST[l["who"]][1]; trim = "silenceremove=1:0:-45dB"
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", f"{work}/out/{l['id']}.wav", "-af", f"{trim},areverse,{trim},areverse,asetrate={int(RATE * p)},aresample={RATE},atempo={1 / p:.4f},loudnorm=I=-16:TP=-1.5:LRA=14", "-ac", "1", "-ar", str(RATE), "-b:a", "40k", "-map_metadata", "-1", f"{out}/{l['id']}.mp3"], check=True)
+    with ThreadPoolExecutor(3) as pool: list(pool.map(one, lines))
+    keep = {l["id"] for l in lines}
+    for f in os.listdir(out):
+        if f.endswith(".mp3") and f[:-4] not in keep: os.remove(f"{out}/{f}")
+    json.dump(sorted(keep), open(f"{out}/list.json", "w"), separators=(",", ":")); print(len(lines), "voices")
+
+
+if __name__ == "__main__": {"cast": cast, "say": say, "pack": pack}[sys.argv[1]](*sys.argv[2:])
