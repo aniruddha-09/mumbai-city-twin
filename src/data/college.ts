@@ -40,6 +40,8 @@ export const SCOLDING = ["What is going on here? Stop it, both of you!", "Final 
 
 /** Everyone else in the college gets a random name out of these. */
 export const FIRST = "Aarav Aditi Aditya Akash Akshay Amey Amruta Ananya Aniket Anjali Arjun Arya Atharva Bhavesh Chinmay Darshan Deepak Devika Dhruv Diya Gaurav Gauri Harsh Hrithik Isha Ishaan Janhvi Jay Kabir Karan Kartik Kavya Ketan Kiran Komal Kunal Lakshmi Madhura Mahesh Manasi Manav Meera Mihir Mrunal Nakul Neha Nidhi Nishant Omkar Pallavi Pooja Prachi Pranav Prathamesh Priya Rahul Riddhi Riya Rohan Rohit Rutuja Sagar Sakshi Samarth Sanika Sanket Shivam Shruti Shubham Siddhi Sneha Soham Sonal Sumit Swapnil Tanmay Tanvi Tejas Tushar Vaibhav Varun Vidhi Vikas Vinay Viraj Vishal Yukta Zoya".split(" ");
+/** The names of girls among them, for how somebody is drawn. */
+export const GIRLS = new Set("Aditi Amruta Ananya Anjali Devika Diya Gauri Isha Janhvi Kavya Komal Lakshmi Madhura Manasi Meera Mrunal Neha Nidhi Pallavi Pooja Prachi Priya Riddhi Riya Rutuja Sakshi Sanika Shruti Siddhi Sneha Sonal Tanvi Vidhi Yukta Zoya".split(" "));
 export const LAST = "Patil Shinde Jadhav Pawar More Kadam Chavan Bhosale Gaikwad Naik Sawant Raut Mhatre Vaity Koli Tandel Gharat Joshi Kulkarni Deshpande Shah Mehta Patel Desai Yadav Singh Gupta Mishra Sharma Verma Khan Shaikh Pereira Dsouza Lopes Nair Iyer Shetty Pillai Reddy".split(" ");
 
 /** Small talk with anyone in the college. */
