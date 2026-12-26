@@ -10,7 +10,7 @@ export type Around = { me: Point & { height: number } | null; flow: Float32Array
 
 const GAP = 0.03, CYCLE = 17;
 /** How far the lanes are from the middle of the road. */
-export const lanes = (half: number, count: number) => Array.from({ length: count }, (_, k) => ((k + 0.5) * half) / count);
+export const lanes = (half: number, count: number, /** Taken by pillars. */ middle = 0) => Array.from({ length: count }, (_, k) => middle + ((k + 0.5) * (half - middle)) / count);
 
 /** Traffic around one person: it keeps left, stays in its lane, keeps its distance, turns along a curve and stops at signals. */
 export class Traffic {
@@ -44,7 +44,7 @@ export class Traffic {
     const [l, w] = SIZES[kind], pace = 0.3 + this.random() * 0.16 + (kind === 4 ? 0.06 : kind === 3 ? -0.05 : 0);
     this.cars.push({ id: this.made++, kind, road, from, at, lane, off, ...p, y: this.rise(road, from, at), pitch: 0, angle: this.way(road, from), long: l, wide: w, pace, speed: pace * 0.7, brake: false, paint: Math.floor(this.random() * 997), next: this.choose(road, from), turn: null, waited: 0 });
   }
-  private offset(road: number, lane: number, kind: Kind) { const half = this.town.half(road), l = lanes(half, this.town.city.roads[road][3]); return Math.min(half - SIZES[kind][1] - 0.004, l[Math.min(l.length - 1, lane)]); }
+  private offset(road: number, lane: number, kind: Kind) { const half = this.town.half(road), l = lanes(half, this.town.city.roads[road][3], this.town.middle(road)); return Math.min(half - SIZES[kind][1] - 0.004, l[Math.min(l.length - 1, lane)]); }
   private choose(road: number, from: number) { const node = this.end(road, from), ways = this.town.out[node].filter(([, r]) => r !== road); if (!ways.length) return road; const n = this.town.city.roadNodes, face = this.way(road, from), w = ways.map(([to, r]) => (1.15 + Math.cos(Math.atan2(n[to * 2 + 1] - n[node * 2 + 1], n[to * 2] - n[node * 2]) - face)) * (1 + this.town.city.roads[r][3])); let k = this.random() * w.reduce((a, b) => a + b, 0); for (let i = 0; i < w.length; i++) if ((k -= w[i]) <= 0) return ways[i][1]; return ways[0][1]; }
 
   /** Whether something in front keeps a vehicle from driving on: the free space before it. */

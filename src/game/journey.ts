@@ -44,6 +44,7 @@ export type Start = { time: number; money: number; deadline: number; /** Nothing
 export type Vehicle = Box & { speed: number };
 export type Noise = "horn" | "thud" | "hit" | "whistle" | "coin" | "paper" | "bark" | "engine" | "beep" | "bell" | "dhol" | "splash";
 
+type Rolls = { top: number; fast: number; pull: number; turn: number; off: number; long: number; car: boolean };
 /** One morning as one person: from the front door to work. Only rules live here, no drawing. */
 export class Journey {
   x: number; z: number; heading: number; yaw: number; /** Steps taken, for the legs. */ stride = 0; pace = 0; height = 0;
@@ -232,7 +233,11 @@ export class Journey {
     if (!this.quietGoal && !this.stays && this.steps[this.step].kind === "walk" && this.far() < 0.3 && Math.abs(this.speed) < 0.75) { this.dismount(); const t = this.target(); if (this.far() < 0.45) { this.x = t.x; this.z = t.z; } }
   }
   /** One moment behind the wheel or on a saddle: forward and back for speed, left and right to steer. Tells whether something was hit hard. */
-  protected roll(dt: number, input: Input, s: { top: number; fast: number; pull: number; turn: number; off: number; long: number; car: boolean }, view: View): boolean {
+  protected roll(dt: number, input: Input, s: Rolls, view: View): boolean {
+    // In small steps, so that nothing thin is jumped over at high speed or on a slow device.
+    const n = Math.max(1, Math.min(8, Math.ceil((Math.abs(this.speed) * dt) / 0.02))); let bad = false; for (let i = 0; i < n; i++) if (this.rollOn(dt / n, input, s, view)) bad = true; return bad;
+  }
+  private rollOn(dt: number, input: Input, s: Rolls, view: View): boolean {
     const body = s.car ? 0.034 : 0.03, near = body - 0.006, road = this.town.onRoad(this.x, this.z), top = (input.run ? s.fast : s.top) * (road ? 1 : s.off) * (this.wet() ? 0.6 : 1), want = input.y > 0.1 ? top * Math.min(1, input.y) : input.y < -0.1 ? -0.35 : 0; let bad = false; this.speed += (want - this.speed) * Math.min(1, dt * (want < this.speed ? 3.2 : s.pull));
     // At high speed the wheel turns less.
     this.heading += (input.x * dt * s.turn * Math.max(this.scrape > 0 ? 0.8 : 0, Math.min(1, Math.abs(this.speed) * 4)) * (this.speed < 0 ? -1 : 1)) / Math.max(1, Math.abs(this.speed) / 1.4); this.scrape -= dt; this.yaw += turn(this.heading - this.yaw) * Math.min(1, dt * 4);

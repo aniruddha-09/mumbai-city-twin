@@ -98,10 +98,12 @@ export class Town {
   deck(x: number, z: number, h = 0): number {
     if (!this.high.size) return 0; let best = 0, off = Infinity, over = false; const n = this.city.roadNodes, near = this.roadsNear(x, z, 0.35); if (!near.some((r) => this.high.has(r))) return 0;
     for (const r of near) { const [a, b] = this.city.roads[r], ax = n[a * 2], az = n[a * 2 + 1], q = toLine(x, z, ax, az, n[b * 2], n[b * 2 + 1]); if (q.d > this.half(r) + 0.095) continue; const y = this.high.has(r) ? this.bridges.rise(r, q.t * Math.hypot(n[b * 2] - ax, n[b * 2 + 1] - az)) : 0; if (y > 0.12) over = true; if (Math.abs(y - h) < off) { off = Math.abs(y - h); best = y; } }
-    return over && h < 0.12 && this.byRails(x, z, 0.5) ? 0 : best;
+    return (over && h < 0.12 && this.byRails(x, z, 0.5)) || (h < 0.05 && this.under(x, z, 0.08)) ? 0 : best;
   }
+  /** Whether a footpath to a station runs here. It goes under the slopes of the bridges. */
+  under(x: number, z: number, room: number) { return this.lanes.some((l) => Math.abs(l.x0 - x) < 12 && Math.abs(l.z0 - z) < 12 && toLine(x, z, l.x0, l.z0, l.x1, l.z1).d < room); }
   /** Whether somebody is up on a road bridge, and not in the station below it. */
-  onDeck(p: Point & { height?: number }) { const h = p.height ?? 0; if (h < 0.12) return false; const d = this.deck(p.x, p.z, h); return d > 0.12 && Math.abs(d - h) < 0.045; }
+  onDeck(p: Point & { height?: number }) { const h = p.height ?? 0; if (h < 0.03) return false; const d = this.deck(p.x, p.z, h); return d > 0.03 && Math.abs(d - h) < 0.045; }
   /** Whether the railway is this close. */
   byRails(x: number, z: number, room: number) { return this.bridges.crossings.some((c) => { if (Math.abs(c.x - x) > 3 || Math.abs(c.z - z) > 3) return false; return this.city.lines.some((l) => l.kind === "local" && l.path.some((_, i, p) => i % 2 === 0 && i + 3 < p.length && Math.abs(p[i] - x) < 14 && Math.abs(p[i + 1] - z) < 14 && toLine(x, z, p[i], p[i + 1], p[i + 2], p[i + 3]).d < room)); }); }
   /** A place on the footpath closest to a point. */
@@ -144,10 +146,44 @@ export class Town {
   }
 
   /** One step on foot. Walls stop it, or make it slide along them. */
-  slide(from: Point, to: Point, r: number): Point {
+  slide(from: Point & { height?: number }, to: Point, r: number): Point {
+    const p = this.along(from, to, r); if (from.height === undefined || !this.high.size) return p; this.railing(from as Point & { height: number }, p, r); return p;
+  }
+  private along(from: Point, to: Point, r: number): Point {
     const p = { ...to }; if (!this.clear(p, r) || !this.clear(p, r) || !this.clear(p, r)) return p;
     return this.clear({ ...from }, r * 0.5) ? p : from;
   }
+  /** The walls of the road bridges. Nobody drives over the edge from above, or through the wall from outside. Vehicles do not fit between the pillars either. */
+  private railing(from: Point & { height: number }, p: Point, r: number) {
+    const near = this.roadsNear(p.x, p.z, 0.4); if (!near.some((k) => this.high.has(k))) return; const n = this.city.roadNodes, h = from.height; const car = r > 0.025, all = near.map((k) => {
+      const [a, b] = this.city.roads[k], x0 = n[a * 2], z0 = n[a * 2 + 1], x1 = n[b * 2], z1 = n[b * 2 + 1], long = Math.hypot(x1 - x0, z1 - z0), q = toLine(p.x, p.z, x0, z0, x1, z1), was = toLine(from.x, from.z, x0, z0, x1, z1), high = this.high.has(k); return { k, x0, z0, x1, z1, q, was, out: this.half(k) + 0.09, y: high ? this.bridges.rise(k, q.t * long) : 0, y0: high ? this.bridges.rise(k, was.t * long) : 0 }; });
+    if (h > 0.02 && all.some((o) => o.was.d <= o.out && Math.abs(o.y0 - h) < 0.05)) { // up on the road
+      // Where roads meet on a slope their heights differ a little, and the corner between them is open.
+      const meets = new Set(all.flatMap((o) => this.city.roads[o.k].slice(0, 2) as number[]).filter((e) => this.out[e].length > 1 && Math.hypot(n[e * 2] - p.x, n[e * 2 + 1] - p.z) < 0.55));
+      let best = all[0], most = Infinity; for (const o of all) { const over = o.q.d - (o.out - r), [a, b] = this.city.roads[o.k]; if ((Math.abs(o.y - h) < 0.07 || meets.has(a) || meets.has(b)) && over < most) { most = over; best = o; } } if (most <= 0 || most === Infinity) return;
+      const mx = best.x0 + (best.x1 - best.x0) * best.q.t, mz = best.z0 + (best.z1 - best.z0) * best.q.t, k = (best.out - r) / best.q.d; p.x = mx + (p.x - mx) * k; p.z = mz + (p.z - mz) * k; return;
+    }
+    if (h > 0.02 || (!car && this.under(p.x, p.z, 0.1))) return;
+    for (const o of all) { // down beside it
+      const wall = o.out + 0.008, d = Math.hypot(p.x - (o.x0 + (o.x1 - o.x0) * o.q.t), p.z - (o.z0 + (o.z1 - o.z0) * o.q.t)); if (o.y < 0.012 || o.was.d < wall - 0.004 || d >= wall + r || d < 1e-6 || o.q.t <= 0 || o.q.t >= 1) continue; if (o.y >= 0.17 && !car) continue;
+      const mx = o.x0 + (o.x1 - o.x0) * o.q.t, mz = o.z0 + (o.z1 - o.z0) * o.q.t, ux = (p.x - mx) / d, uz = (p.z - mz) / d, edge = this.half(o.k) + 0.045; if (this.crossing(mx + ux * edge, mz + uz * edge, o.k, 0.02)) continue; p.x = mx + ux * (wall + r); p.z = mz + uz * (wall + r);
+    }
+  }
+  private stood: (Point & { angle: number; road: number })[] | null = null; private readonly split = new Set<number>();
+  /** The pillars of the metro. On a road they stand in the middle, and never on a junction. */
+  get piers() {
+    if (this.stood) return this.stood; this.stood = []; const p = [0, 0, 0], n = this.city.roadNodes;
+    for (const l of this.city.lines) if (l.kind === "metro" && !l.underground) { const t = new Track(l.path); for (let d = 0.2; d < t.length; d += 0.8) { t.point(d, p); if (this.byRails(p[0], p[1], 0.3) || this.stops.some((s) => Math.hypot(s.x - p[0], s.z - p[1]) < 0.9)) continue; const c = Math.cos(p[2]), k = Math.sin(p[2]);
+      // The closest place that stands in nobody's lane: off the road, or right in the middle of one.
+      for (let i = 0, off = 0; i < 15; i++, off = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.02) {
+        let q: Point = { x: p[0] - k * off, z: p[1] + c * off }, road = -1; const own = this.nearestRoad(q.x, q.z); if (own.road >= 0 && own.d < this.half(own.road) + 0.025) { road = own.road; q = { x: own.x, z: own.z }; if (Math.hypot(q.x - p[0], q.z - p[1]) > 0.16) continue; }
+        if (this.roadsNear(q.x, q.z, 0.5).some((r) => { const [a, b] = this.city.roads[r]; if (r === road) return [a, b].some((e) => Math.hypot(n[e * 2] - q.x, n[e * 2 + 1] - q.z) < (this.out[e].length > 2 ? 0.42 : 0.1)); return toLine(q.x, q.z, n[a * 2], n[a * 2 + 1], n[b * 2], n[b * 2 + 1]).d < this.half(r) + 0.025; })) continue;
+        if (road >= 0) this.split.add(road); this.stood.push({ ...q, angle: p[2], road }); break;
+      } } }
+    return this.stood;
+  }
+  /** How much of the middle of a road the metro takes. */
+  middle(road: number) { return this.piers.length && this.split.has(road) ? 0.032 : 0; }
   /** Moves a point out of any building it is inside. The camera looks over low walls. */
   clear(p: Point, r: number, low = true) {
     let hit = false; const s = this.society, h = this.villa; if (h && Math.abs(p.x - h.from.x) < 3 && Math.abs(p.z - h.from.z) < 3) for (const o of h.blocks) if ((low || !o.low) && push(p, o.x, o.z, o.w / 2 + r, o.d / 2 + r, o.angle)) hit = true;
