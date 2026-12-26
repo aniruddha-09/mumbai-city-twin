@@ -50,7 +50,7 @@ export class Matter {
     for (const f of this.flee) {
       const b = g.scooters[f.bike], who = f.on.map((n) => g.cast.find((a) => a.name === n)!);
       if (!f.off) { let all = true; for (const a of who) if (a.pose !== 1) { if (go(a, b, 0.36, dt) < 0.02) a.pose = 1; else all = false; } if (all) { f.off = true; b.on = f.on; } continue; }
-      if (!f.path.length) continue; if (go(b, f.path[0], 1.45, dt) < 0.03) f.path.shift(); for (const a of who) { a.x = b.x; a.z = b.z; a.heading = b.heading; }
+      if (!f.path.length) continue; if (go(b, f.path[0], 1.2, dt) < 0.03) f.path.shift(); for (const a of who) { a.x = b.x; a.z = b.z; a.heading = b.heading; }
       if (Math.hypot(b.x - g.x, b.z - g.z) > 5 || !f.path.length) { f.path.length = 0; this.park(f.bike, who); }
     }
   }
@@ -58,7 +58,7 @@ export class Matter {
   private park(i: number, who: Actor[]) { const s = this.game.town.society!, b = this.game.scooters[i]; Object.assign(b, s.at(HALL.mid + (i % 2 ? 0.2 : -0.2) + (i > 2 ? (i % 2 ? 0.1 : -0.1) : 0), 0.33), { heading: s.out + Math.PI, on: [] }); for (const a of who) { const n = this.fighters.findIndex((f) => f.who === a); Object.assign(a, s.at(HALL.mid - 0.13 + n * 0.037, 0.32 + (n % 2) * 0.035), { pose: 0, pace: 0, heading: s.out + Math.PI }); } }
   private drive(dt: number) {
     const g = this.game, j = this.jeep!, chase = this.phase === "chase", last = this.track.at(-1); if (chase && (!last || Math.hypot(last.x - g.x, last.z - g.z) > 0.04)) this.track.push({ x: g.x, z: g.z });
-    let gap = 0, p: Point = j; for (const q of this.track) { gap += Math.hypot(q.x - p.x, q.z - p.z); p = q; } this.gap = gap; const want = chase ? 0.87 + Math.max(-0.08, Math.min(0.4, (gap - 1.4) * 0.13)) : (5 / WAIT) * 1.1; j.pace += (want - j.pace) * Math.min(1, dt * 2);
+    let gap = 0, p: Point = j; for (const q of this.track) { gap += Math.hypot(q.x - p.x, q.z - p.z); p = q; } this.gap = gap; const want = chase ? 0.69 + Math.max(-0.08, Math.min(0.3, (gap - 1.4) * 0.1)) : (5 / WAIT) * 1.1; j.pace += (want - j.pace) * Math.min(1, dt * 2);
     let step = j.pace * dt; while (this.track.length && step > 0) { const q = this.track[0], d = Math.hypot(q.x - j.x, q.z - j.z); if (d > 0.004) j.heading += turn(Math.atan2(q.z - j.z, q.x - j.x) - j.heading) * Math.min(1, dt * 9); if (d <= step) { j.x = q.x; j.z = q.z; step -= d; this.track.shift(); } else { j.x += ((q.x - j.x) / d) * step; j.z += ((q.z - j.z) / d) * step; step = 0; } }
     if (chase) { const near = gap < 0.7; if ((this.told -= dt) < 0) { if (near) { this.told = 5; g.say(LINES.close[Math.floor(this.random() * 3)], 2.4); } else if (gap > 3) { this.told = 9; g.say(LINES.away, 2.4); } } }
     if (Math.hypot(j.x - g.x, j.z - g.z) < 0.13 || (!chase && !this.track.length)) this.take();
