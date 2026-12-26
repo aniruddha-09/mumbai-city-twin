@@ -280,3 +280,4 @@ kbd { font: 700 16px/1 Mukta, system-ui, sans-serif; background: var(--ink); col
 /* In a photo or on a date, the words are over the picture and not in front of the people. */
 @media (min-width: 900px) { .cine .talk, .cine .talk:has(~ .answers) { bottom: auto; top: 34px; } }
 @media (max-width: 899px) and (min-height: 700px) { .cine .talk, .cine .talk:has(~ .answers) { bottom: auto; top: 268px; } }
+.phone .plan { background: #ffe9ee; border: 1.5px solid #e0365f; border-radius: 6px; padding: 2px 14px 12px; margin: 14px 0 2px; } .phone .plan h3 { font-size: 20px; margin: 10px 0 2px; } .phone .plan .follow { margin-top: 10px; }
