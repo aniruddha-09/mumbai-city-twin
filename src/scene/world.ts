@@ -1,4 +1,5 @@
 import * as THREE from "three";
+export { loadPeople } from "./people";
 import { MapControls } from "three/addons/controls/MapControls.js";
 import type { City } from "../sim/city";
 import { MARATHI } from "../data/station-names";

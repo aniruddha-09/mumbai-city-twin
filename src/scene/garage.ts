@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import { clothes } from "../data/goregaon";
 import type { Kind } from "../data/garage";
 import { build, type Part } from "./models";
 import { paint } from "./real";
@@ -55,11 +54,10 @@ const dirt = (): Part[] => [
 const BIKES = { bullet, racer, dirt };
 /** Lifts a rider to the seat and leans them forward: how high, how far. */
 const POSE = { bullet: [0.05, 0.02], racer: [0.05, 0.34], dirt: [0.14, 0.1] } as const;
-type Rider = (shirt: string, trousers: string, x: number, holds: boolean, bag: string | null) => Part[];
+type Riders = (on: string[], x: number, up?: number, lean?: number) => THREE.Object3D[];
 
 /** One of the vehicles of the garage with whoever sits on it. An empty name is the player. */
-export function vehicle(kind: Exclude<Kind, "scooty">, on: string[], rider: Rider) {
-  let parts: Part[]; if (kind === "suv" || kind === "super") parts = kind === "suv" ? suv() : supercar();
-  else { const [up, lean] = POSE[kind]; parts = [...BIKES[kind](), ...on.flatMap((n, i) => { const f = n ? clothes(n) : null; return rider(f?.shirt ?? "#ffc917", f?.trousers ?? "#2c4f7c", i ? -0.42 : -0.1, i === 0, f ? null : "#a3262b").map((p) => ({ ...p, at: [p.at[0] + Math.max(0, p.at[1] - 0.5) * lean * (i ? 0.5 : 1), p.at[1] + (p.at[1] > 0.2 ? up : up * 0.6), p.at[2]] as [number, number, number] })); })]; }
-  const m = new THREE.Mesh(build(parts), paint()); m.castShadow = true; m.scale.setScalar(kind === "suv" ? CAR * 1.04 : kind === "super" ? CAR * 1.02 : PERSON * 1.02); return m;
+export function vehicle(kind: Exclude<Kind, "scooty">, on: string[], riders: Riders) {
+  const car = kind === "suv" || kind === "super", parts = kind === "suv" ? suv() : kind === "super" ? supercar() : BIKES[kind]();
+  const m = new THREE.Mesh(build(parts), paint()); m.castShadow = true; m.scale.setScalar(kind === "suv" ? CAR * 1.04 : kind === "super" ? CAR * 1.02 : PERSON * 1.02); if (!car) { const [up, lean] = POSE[kind as keyof typeof POSE]; for (const r of riders(on, -0.1, up, lean)) m.add(r); } return m;
 }

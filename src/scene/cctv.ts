@@ -35,11 +35,11 @@ export class Cctv {
     for (const p of clip.trains) { const g = new THREE.Group(); for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(MODELS.coach(), lit()); (m.material as THREE.MeshLambertMaterial).color.set(p.colour).lerp(new THREE.Color("#ffffff"), 0.55); m.scale.set(8, 7.2, 8); m.position.set((i - 2.5) * 8.2, -1.05, 0); g.add(m); } g.position.z = -4.8; g.visible = false; this.scene.add(g); this.trains.push(g); }
   }
   private person(b: Body): One {
-    const f = figure(b.shirt, b.trousers, b.bag), trunk = f.body.children[0], extra = (parts: Part[], on: THREE.Object3D) => { const m = new THREE.Mesh(build(parts), lit()); on.add(m); return m; }; f.body.scale.setScalar(BIG * b.tall);
-    if (b.cap) extra([{ size: [0.29, 0.13, 0.3], at: [-0.01, 1.2, 0], colour: b.cap, shape: "ball" }, { size: [0.17, 0.03, 0.22], at: [0.18, 1.18, 0], colour: b.cap }], trunk);
-    if (b.box) extra([{ size: [0.2, 0.15, 0.2], at: [0.04, -0.46, 0], colour: "#e8b21c" }], f.limbs[2]); let coat: THREE.Group | null = null;
-    if (b.coat !== undefined) { coat = new THREE.Group(); extra([{ size: [0.3, 0.62, 0.5], at: [0, 0.62, 0], colour: "#8a9097", taper: [0.9, 1] }, { size: [0.3, 0.22, 0.3], at: [-0.03, 1.15, 0], colour: "#8a9097", shape: "ball" }], coat); coat.visible = false; trunk.add(coat); }
-    else if (b.who === "krish" && !b.box) extra([{ size: [0.3, 0.62, 0.5], at: [0, 0.62, 0], colour: b.shirt, taper: [0.9, 1] }], trunk);
+    const f = figure(b.shirt, b.trousers, b.bag, false, typeof b.who === "string" ? b.who : b.shirt), trunk = f.body, extra = (parts: Part[], on: THREE.Object3D) => { const m = new THREE.Mesh(build(parts), lit()); on.add(m); return m; }; f.body.scale.setScalar(BIG * b.tall);
+    if (b.cap) extra([{ size: [0.19, 0.1, 0.155], at: [0.015, 1.19, 0], colour: b.cap, shape: "orb" }, { size: [0.1, 0.014, 0.12], at: [0.13, 1.175, 0], colour: b.cap, shape: "soft" }], trunk);
+    if (b.box) extra([{ size: [0.2, 0.15, 0.2], at: [0.04, -0.3, 0], colour: "#e8b21c" }], f.limbs[2].low); let coat: THREE.Group | null = null;
+    if (b.coat !== undefined) { coat = new THREE.Group(); extra([{ size: [0.26, 0.66, 0.42], at: [0, 0.7, 0], colour: "#8a9097", shape: "tube", taper: [0.85, 0.85] }, { size: [0.21, 0.19, 0.18], at: [-0.012, 1.135, 0], colour: "#8a9097", shape: "orb" }], coat); coat.visible = false; trunk.add(coat); }
+    else if (b.who === "krish" && !b.box) extra([{ size: [0.24, 0.6, 0.36], at: [0, 0.66, 0], colour: b.shirt, shape: "tube", taper: [0.85, 0.9] }], trunk);
     const hit = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 2.1, 8).translate(0, 1.05, 0), new THREE.MeshBasicMaterial({ visible: false })); this.scene.add(f.body, hit); return { body: b, figure: f, hit, coat, stride: Math.random() * 9 };
   }
 

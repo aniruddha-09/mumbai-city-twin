@@ -47,6 +47,8 @@ const standings = (s: Saga): Turf[] => GANGS.map((g) => { const own = s.own.incl
 const nextLevel = () => { try { return Math.max(1, Math.min(5, Number(keep()?.getItem("missing:level")) || 1)); } catch { return 1; } };
 type Wind = { done: number; time: number; to: number };
 
+/** Straight alpha: the edges of hair are cut out, not blended. */
+const picture = (b: Blob) => createImageBitmap(b, { premultiplyAlpha: "none", colorSpaceConversion: "none" });
 export function App() {
   const stage = useRef<HTMLDivElement>(null), overlay = useRef<HTMLDivElement>(null), world = useRef<World | null>(null), worker = useRef<Worker | null>(null);
   const [city, setCity] = useState<City | null>(null), [areas, setAreas] = useState<string[]>([]), [trainLines, setTrainLines] = useState<number[]>([]);
@@ -94,9 +96,9 @@ export function App() {
     (async () => {
       try {
         const get = async (url: string) => { const r = await fetch(url); if (!r.ok) throw new Error(url); return r; };
-        const [map, blocks, trees, local, scene] = await Promise.all([get("/city.json").then((r) => r.json() as Promise<City>), get("/buildings.bin").then((r) => r.arrayBuffer()), get("/trees.bin").then((r) => r.arrayBuffer()), get("/places.json").then((r) => r.json() as Promise<Place[]>), import("../scene/world")]);
+        const [map, blocks, trees, local, scene, folk, skins] = await Promise.all([get("/city.json").then((r) => r.json() as Promise<City>), get("/buildings.bin").then((r) => r.arrayBuffer()), get("/trees.bin").then((r) => r.arrayBuffer()), get("/places.json").then((r) => r.json() as Promise<Place[]>), import("../scene/world"), get("/people.bin").then((r) => r.arrayBuffer()), get("/people.webp").then((r) => r.blob()).then(picture)]);
         if (gone) return;
-        const found = seatSights(map, project);
+        scene.loadPeople(folk, skins); const found = seatSights(map, project);
         try {
           world.current = new scene.World(stage.current!, overlay.current!, map, unpack(blocks, 7), unpack(trees, 3), found, {
             person: () => {}, train: (t) => hear.current?.("train", t), station: (i) => hear.current?.("station", i), put: () => {}, place: () => {}, sight: (s) => hear.current?.("sight", s.name), mark: (id) => hear.current?.("mark", id), turf: (id) => pickTurf.current(id),

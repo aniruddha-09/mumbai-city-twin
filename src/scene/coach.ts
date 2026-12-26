@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { COACH } from "../game/coach";
 import type { Journey, View } from "../game/journey";
 import { build, type Part } from "./models";
-import { dressed, lookalikes } from "./real";
+import { dressed, group, POSES } from "./people";
 import { board, PERSON } from "./street";
 
 /** Tube lights: it is never dark in a coach. */
@@ -31,8 +31,8 @@ export class CoachView {
     }
     const add = (parts: Part[], to: THREE.Group) => { const m = new THREE.Mesh(build(parts), lit()); m.castShadow = m.receiveShadow = true; to.add(m); }; add(solid, this.group); add(shut, this.shut); this.group.add(this.shut);
     const many = (g: THREE.BufferGeometry, n: number) => { const cloth = dressed(); cloth.emissive.set("#2b2822"); const m = new THREE.InstancedMesh(g, cloth, n); m.frustumCulled = false; m.castShadow = true; for (let i = 0; i < n; i++) m.setColorAt(i, SHIRTS[(i * 7) % SHIRTS.length]); this.group.add(m); return m; };
-    const sat = many(lookalikes("sitting", seats.length), seats.length); seats.forEach((p, i) => { this.o.position.set(p.a - Math.cos(p.turn) * 0.003, y - 0.002, -p.s); this.o.rotation.set(0, p.turn, 0); this.o.scale.setScalar(PERSON * 0.96); this.o.updateMatrix(); sat.setMatrixAt(i, this.o.matrix); });
-    this.people = many(lookalikes("holding", 70), 70); this.sign = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.0125), new THREE.MeshBasicMaterial()); this.sign.position.set(-0.15, 0.1055, -W + 0.0026); this.group.add(this.sign); this.mark = new THREE.Mesh(new THREE.ConeGeometry(0.007, 0.014, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: "#ffc917", depthTest: false, transparent: true })); this.mark.renderOrder = 20; this.group.add(this.mark); this.group.visible = false;
+    const sat = many(group("shirt", seats.length, 1, POSES.bench), seats.length); seats.forEach((p, i) => { this.o.position.set(p.a - Math.cos(p.turn) * 0.003, y - 0.002, -p.s); this.o.rotation.set(0, p.turn, 0); this.o.scale.setScalar(PERSON * 0.96); this.o.updateMatrix(); sat.setMatrixAt(i, this.o.matrix); });
+    this.people = many(group("tee", 70, 1, POSES.handle), 70); this.sign = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.0125), new THREE.MeshBasicMaterial()); this.sign.position.set(-0.15, 0.1055, -W + 0.0026); this.group.add(this.sign); this.mark = new THREE.Mesh(new THREE.ConeGeometry(0.007, 0.014, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: "#ffc917", depthTest: false, transparent: true })); this.mark.renderOrder = 20; this.group.add(this.mark); this.group.visible = false;
   }
   update(j: Journey, view: View, eyes: boolean) {
     const c = j.coach; this.group.visible = !!c; if (!c) { this.told = ""; return; } this.group.position.set(j.coachAt.x, 0, j.coachAt.z); this.group.rotation.y = -j.coachAt.angle; this.shut.visible = eyes; this.mark.visible = !eyes; this.mark.position.set(c.me.a, COACH.floor + 0.072 + Math.sin(performance.now() / 180) * 0.002, -c.me.s);
