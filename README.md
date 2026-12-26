@@ -2,13 +2,11 @@
 
 **Live: [mumbai-city-twin.vercel.app](https://mumbai-city-twin.vercel.app)**
 
-A game in a live 3D Mumbai where 30,000 simulated people commute. Live ten days up to visarjan, fight a gang war, find a missing friend on the cameras, or just get to work on time. Or leave the games and break the city itself: shut a station, flood a road, and see which areas get stuck.
+A game in a live 3D Mumbai where 30,000 simulated people commute. Live ten days up to visarjan, fight a gang war, find a missing friend on the cameras, or just get to work on time.
 
 ![The title screen: a comic poster of Mumbai](docs/title.jpg)
 
 ![Choosing a mission, with Gang war open](docs/missions.jpg)
-
-![Eight flooded places in the morning rush. Violet vehicles changed route and red ones are stuck.](docs/cloudburst.jpg)
 
 ## Ten days to visarjan
 
@@ -49,8 +47,11 @@ The free roleplay, without missions. Ani's Villa is a house of two floors next t
 - **The garage.** A black SUV, an orange supercar, a Bullet, a racing bike and an off-road bike. Each has its own speed, grip and sound. Any of them can come along on a mission.
 - **Songs while you drive.** Five Hindi songs, written for this game in the style of film songs and made with [`scripts/songs.py`](scripts/songs.py). Players can add songs from their own device, which stay there.
 - **Memes.** Now and then, when you bump into something, miss a train or win. More of them hang over the big roads. The pictures are drawn for this game. Players can add their own, which never leave their device.
+- **The map.** Press M, or tap the small map. A heart marks Bot's home, and the villa, cafes, food, gym, club, beach, waterpark, shops and stations have their own pictures. Tap one to be taken there.
 - **The phone.** Press P for places, people, the diary, songs and memes. Hearts, money and the diary are kept in the browser for the next day.
 - **BEST Colony and around.** The colony with its shops, Vasu's Sandwich, Tatu's, Sai Kripa, Prabodhan, Filmistan and the Ayyappa temple. They are drawn after what is public about them and are not copies of the buildings.
+
+![The map, with a heart on Bot's home and a picture for every place](docs/map.jpg)
 
 ![A date at Ani's Beach](docs/beach.jpg)
 
@@ -93,7 +94,7 @@ Pick **Reach work on time** and you are one person on the street. It is 8:30 am,
 - **Pick a day.** On a normal day there is a fight on your road. On a bad day your train also breaks down, and you can wait or climb down and walk. On a rainy day the roads are flooded.
 - **Choose any home and any workplace.** You get one to three stars for time and money left, or a half day if you are late.
 
-Walk with the arrow keys or WASD, or with the stick on a phone. The view can be from behind or through the person's eyes.
+Walk with the arrow keys or WASD, or with the stick on a phone. At the wheel a phone shows arrows to steer, Gas and Brake, and the car stays calm until you press Fast. The view can be from behind or through the person's eyes.
 
 ### My life
 
@@ -126,7 +127,7 @@ Names, places, questions and what everyone says are in [`src/data/my-life.ts`](s
 
 ## The gang war
 
-Win the matter and Malad is yours. Win the revenge night and the rest of the city opens. The live map then shows all of Mumbai in the colours of twelve gangs, from Virar to Colaba.
+Win the matter and Malad is yours. Win the revenge night and the rest of the city opens. The map then shows all of Mumbai in the colours of twelve gangs, from Virar to Colaba.
 
 ![The map of Mumbai in the colours of the gangs](docs/gang-war.jpg)
 
@@ -150,26 +151,6 @@ Krish went out in the evening and did not come back. The game records all of Mum
 - **Get him out** in a fight on their ground.
 
 The route, times, vehicles, liars, house and kidnapper are new every night, and there are five levels. The game plays each night once by itself before showing it, and throws away any that cannot be solved in time.
-
-## What you can do on the map
-
-- **Find your own area.** Search 3,900 local names and 118 stations, from Oshiwara BEST Colony to Hutatma Chowk, and zoom down to the street.
-- **Make trouble there.** Start a street fight, an accident, a fire or a morcha, dig up the road, or break down a train. The road is blocked or slowed. The police van, ambulance or fire engine has to drive there through the same traffic before it clears.
-- **Visit famous places and colleges.** 24 sights and 32 colleges have their own model, from Wankhede and Siddhivinayak to IIT Bombay and Patkar College. A short tour flies you round the best known ones.
-- **Call a crowd.** Start or end a match, let a college out or fill a temple. Hundreds of extra people travel there and back on the same trains and roads as everyone else.
-- **Ask for directions.** Compare train and car between any two places. The answer changes while you watch if something shuts on the way.
-- **See travel times.** Every road is coloured by how long it takes to reach a place from there.
-- **Shut a station, stop a line or flood a road.** Or pick a ready-made situation: a July cloudburst, the Western line stopped, Dadar shut, or the Sea Link shut.
-- **See who has to change route.** They turn violet. People who get stuck turn red.
-- **See where it hurts.** Areas are ranked by stuck people and compared with a normal day.
-- **Follow one person** from their platform to their door, and watch their arrival time slip when you shut something in front of them.
-- **Move through the day** on the timeline, from 5 am to midnight. The lights come on in the evening.
-
-![A street fight in Goregaon, with the police arriving](docs/fight.jpg)
-
-![Wankhede Stadium after a match, with the crowd heading home](docs/match.jpg)
-
-![Following one person home at night](docs/night.jpg)
 
 ## How it works
 
