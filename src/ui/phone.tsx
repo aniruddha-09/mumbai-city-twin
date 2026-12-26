@@ -5,27 +5,30 @@ import { metres } from "../game/journey";
 import type { Roam } from "../game/roam";
 import { RealFriends } from "./friends";
 import { Cross } from "./cross";
+import { InstaPage } from "./insta";
+import type { Draft } from "./insta-store";
 import { shelf, type Item } from "./shelf";
 import { sound } from "./sound";
 
-const TABS = ["Places", "Friends", "Diary", "Songs", "Memes"] as const;
-type Tab = (typeof TABS)[number];
+const TABS = ["Places", "Friends", "Insta", "Diary", "Songs", "Memes"] as const;
+export type Tab = (typeof TABS)[number];
 const GROUPS = ["Mine", "Goregaon", "Dates", "Shops", "Around Mumbai"];
 const useShelf = (kind: Item["kind"]) => { const all = useSyncExternalStore(shelf.subscribe, shelf.snapshot); useEffect(() => { void shelf.load(); }, []); return all.filter((i) => i.kind === kind); };
 /** Everybody who can be called. */
 const PEOPLE: [string, string[]][] = [["Your love", [BOT.name]], ["Home", ["Mummy", "Guard Sawant", "Guard More"]], ["Goregaon", GANG], ["College", COLLEGE], ["The club", [...GUESTS, ...STAFF].map((p) => p.name)]];
 
 /** The phone of the player: where to go, who comes along, and what is still to do. */
-export function Phone({ roam, onClose }: { roam: Roam; onClose: () => void }) {
-  const [tab, setTab] = useState<Tab>("Places"), [, again] = useState(0), act = (f: () => void) => { f(); again((n) => n + 1); }, m = roam.memory;
+export function Phone({ roam, first, news, draft, onPhoto, onDone, onClose }: { roam: Roam; /** Where it opens. */ first: Tab; /** Comments nobody has read. */ news: number; draft: Draft | null; onPhoto: (selfie: boolean) => void; onDone: () => void; onClose: () => void }) {
+  const [tab, setTab] = useState<Tab>(first), [, again] = useState(0), act = (f: () => void) => { f(); again((n) => n + 1); }, m = roam.memory;
   useEffect(() => { const id = setInterval(() => again((n) => n + 1), 500), key = (e: KeyboardEvent) => { if (e.code === "Escape" || (e.code === "KeyP" && !(e.target as HTMLElement).matches("input"))) { e.preventDefault(); e.stopImmediatePropagation(); onClose(); } }; window.addEventListener("keydown", key, true); return () => { clearInterval(id); window.removeEventListener("keydown", key, true); }; }, [onClose]);
   return (
     <div className="over"><section className="card phone" role="dialog" aria-label="Phone">
       <header><h2>Day {m.day}</h2><p>{m.hearts} of 100 hearts with Bot</p><button type="button" className="x" aria-label="Close the phone" onClick={onClose}><Cross /></button></header>
-      <div className="tabs" role="tablist">{TABS.map((t) => <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{t}</button>)}</div>
+      <div className="tabs" role="tablist">{TABS.map((t) => <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{t}{t === "Insta" && tab !== t && news > 0 && <i>{news}</i>}</button>)}</div>
       <div className="page" role="tabpanel" aria-label={tab}>
         {tab === "Places" && <>{roam.aim && <button type="button" className="row" onClick={() => { roam.goTo(""); onClose(); }}><b>No plan</b><small>Stop showing the way to {roam.aim.name}</small></button>}{GROUPS.map((g) => <section key={g}><h3>{g}</h3><ul>{roam.places.filter((p) => p.group === g).sort((a, b) => Math.hypot(a.x - roam.x, a.z - roam.z) - Math.hypot(b.x - roam.x, b.z - roam.z)).map((p) => <li key={p.id}><button type="button" className="row" aria-current={roam.aim?.id === p.id} onClick={() => { roam.goTo(p.id); onClose(); }}><b>{p.name}</b><i>{metres(Math.hypot(p.x - roam.x, p.z - roam.z))}</i><small>{p.note}</small></button></li>)}</ul></section>)}</>}
         {tab === "Friends" && <><RealFriends roam={roam} onClose={onClose} /><p className="fine">{ROOM} people can come along. Call them, or stand next to them and say "Come with me".</p>{PEOPLE.map(([g, l]) => <section key={g}><h3>{g}</h3><ul>{l.map((n) => { const on = roam.company.with(n), soon = roam.company.waiting(n); return <li key={n} className="friend"><span style={{ background: clothes(n).shirt }}>{n[0]}</span><b>{n}</b><button type="button" disabled={soon || !roam.canCall} aria-pressed={on} onClick={() => act(() => roam.call(n))}>{on ? "Send home" : soon ? "On the way" : "Call"}</button></li>; })}</ul></section>)}</>}
+        {tab === "Insta" && <InstaPage roam={roam} draft={draft} onPhoto={onPhoto} onDone={onDone} />}
         {tab === "Diary" && <><Big roam={roam} onClose={onClose} /><progress value={m.hearts} max={100} aria-label="Hearts with Bot" /><section><h3>Your bag</h3>{m.bag.length ? <ul>{m.bag.map((b, i) => <li key={i} className="friend"><b>{b}</b><button type="button" disabled={!roam.nearBot || roam.mode !== "walk"} onClick={() => { if (roam.give(b)) onClose(); }}>{roam.nearBot ? `Give to Bot, +${PRESENTS[b] ?? 5}` : "Bot is not here"}</button></li>)}</ul> : <p className="fine">Empty. Phool Aur Bot has flowers and Dil Se Gifts has presents.</p>}</section><section><h3>{m.diary.length} of {DIARY.length} done</h3><ul>{DIARY.map(([id, text]) => <li key={id} className={`todo ${m.diary.includes(id) ? "done" : ""}`}>{text}</li>)}</ul></section><button type="button" className="follow light" onClick={() => { roam.endDay(); onClose(); }}>End the day</button></>}
         {tab === "Songs" && <Songs />}
         {tab === "Memes" && <Memes />}
