@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { BOOKS, chapter, type Chapter, type Drama } from "../game/drama";
 import type { Line } from "../game/lines";
 import { clock } from "./normal";
-import { Cross } from "./person-card";
+import { Cross } from "./cross";
 import { sound } from "./sound";
 
 export const SoundButton = ({ className = "" }: { className?: string }) => { const [off, setOff] = useState(sound.muted); return <button type="button" className={className} aria-pressed={!off} onClick={() => { sound.setMuted(!off); setOff(!off); }}>{off ? "Sound off" : "Sound on"}</button>; };

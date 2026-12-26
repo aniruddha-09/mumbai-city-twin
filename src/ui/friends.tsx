@@ -3,7 +3,7 @@ import { metres } from "../game/journey";
 import type { Roam } from "../game/roam";
 import { DARES, SHIRTS } from "../game/together";
 import { room } from "./room";
-import { Cross } from "./person-card";
+import { Cross } from "./cross";
 
 const useRoom = () => useSyncExternalStore(room.subscribe, room.snapshot);
 const nameOf = (id: string) => DARES.find((d) => d.id === id)!.name;

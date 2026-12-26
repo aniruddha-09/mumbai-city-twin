@@ -13,7 +13,7 @@ import type { Cctv } from "../scene/cctv";
 import { Track, type City } from "../sim/city";
 import type { Leg } from "../sim/simulation";
 import type { Mark, Place, World } from "../scene/world";
-import { Cross } from "./person-card";
+import { Cross } from "./cross";
 import { Search } from "./places";
 
 type Tab = "notes" | "place" | "six" | "find";

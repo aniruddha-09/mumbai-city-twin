@@ -3,7 +3,7 @@ import { GANGS, gangOf, OURS } from "../data/gangs";
 import { CIRCLES, DAYS_LEFT, ENDINGS, MERCY, SKY, WEEK } from "../data/ten-days";
 import type { DayKind } from "../game/journey";
 import { angry, cards, CIRCLE_IDS, endingOf, epilogue, INVITE, krishAway, skyOf, weekday, type Bed, type Card, type EndingSeen, type Saga } from "../game/saga";
-import { Cross } from "./person-card";
+import { Cross } from "./cross";
 
 const Sky = ({ kind }: { kind: DayKind }) => <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">{kind === "normal" ? <><circle cx="12" cy="12" r="4.5" fill="currentColor" stroke="none" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" /></> : kind === "rain" ? <><path d="M7 14a4 4 0 1 1 .7-7.9A5 5 0 0 1 17.4 8 3 3 0 0 1 17 14z" fill="currentColor" stroke="none" /><path d="M8 17l-1 4M12.5 17l-1 4M17 17l-1 4" /></> : <><rect x="6" y="3" width="12" height="13" rx="2" /><path d="M6 10h12M8 20l2-4M16 20l-2-4" /><path d="M3 21L21 3" strokeWidth="2.5" /></>}</svg>;
 const Hearts = ({ n }: { n: number }) => <span className="hearts" role="img" aria-label={`${n} of 3`}>{[1, 2, 3].map((i) => <svg key={i} viewBox="0 0 20 18" width="17" height="15" className={i <= n ? "full" : ""}><path d="M10 17S1.5 11.5 1.5 6A4.3 4.3 0 0 1 10 4.2 4.3 4.3 0 0 1 18.5 6C18.5 11.5 10 17 10 17Z" /></svg>)}</span>;

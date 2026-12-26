@@ -5,7 +5,7 @@ import { GANGS } from "../data/gangs";
 import type { War } from "../game/war";
 import type { Saga } from "../game/saga";
 
-export type Item = "villa" | "undercover" | "crore" | "story" | "war" | "krish" | "life" | "trip" | "city";
+export type Item = "villa" | "undercover" | "crore" | "story" | "war" | "krish" | "life" | "trip";
 
 /** One picture of the poster: which drawing, the shape it is cut to, and where the drawing lies behind it. */
 type Cut = [art: string, shape: string, x: number, y: number, height: number];
@@ -67,7 +67,6 @@ export function Missions({ saga, war, level, dramas, onPlay, onBack }: { saga: S
     { id: "krish", art: "missing", name: "Finding friend", note: "Somebody took Krish. Rewind the city, follow him on the cameras, and be there before the first local.", state: `Level ${level} of 5` },
     { id: "life", art: "chai", name: "One day of my life", note: "VCET with Rishiraj, the packed local, aarti in the building, chai on the Malad back road.", state: "Seven days to pick from" },
     { id: "trip", art: "local", name: "Reach work on time", note: "₹200, one packed train and a boss who looks at the clock. From any home to any office.", state: "Three kinds of days" },
-    { id: "city", art: "sealink", name: "Live city", note: "No mission. Watch 30,000 people travel, then shut a station or flood a road and see who gets stuck.", state: "Free play" },
   ];
   useEffect(() => { if (window.matchMedia("(pointer: fine)").matches) list.current?.querySelector("button")?.focus({ preventScroll: true }); }, []);
   /** The arrow keys go along the row, as in any game. */

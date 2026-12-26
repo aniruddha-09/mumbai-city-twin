@@ -4,7 +4,7 @@ import { ROOM } from "../game/company";
 import { metres } from "../game/journey";
 import type { Roam } from "../game/roam";
 import { RealFriends } from "./friends";
-import { Cross } from "./person-card";
+import { Cross } from "./cross";
 import { shelf, type Item } from "./shelf";
 import { sound } from "./sound";
 

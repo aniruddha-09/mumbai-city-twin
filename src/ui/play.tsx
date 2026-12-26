@@ -30,7 +30,7 @@ import type { Incident } from "../sim/simulation";
 import type { Place, World } from "../scene/world";
 import { clock } from "./normal";
 import { SoundButton } from "./drama";
-import { Cross } from "./person-card";
+import { Cross } from "./cross";
 import { Search } from "./places";
 import { sound } from "./sound";
 

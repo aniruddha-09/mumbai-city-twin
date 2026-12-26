@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { GANGS, gangOf, OURS } from "../data/gangs";
 import { attacker, standing, won, type Standing, type War } from "../game/war";
-import { Cross } from "./person-card";
+import { Cross } from "./cross";
 
 const WORDS: Record<Standing, string> = { own: "Yours", attacked: "Under attack", open: "Ready to fight", locked: "Locked" };
 /** The panel next to the map of the gang war: whose area is whose, and the next fight. */
