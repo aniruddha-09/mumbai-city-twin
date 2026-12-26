@@ -32,7 +32,7 @@ Two stories in chapters, in Hindi and Marathi as friends really talk, with Engli
 - **One crore.** Vedant finds a bag in a rickshaw. Krish wants a DJ set, Anand wants the police, Vedant has a loan nobody knows about, and Jugaad wants the bag back. The friend you listen to least is the one who disappears with it.
 - **What you do.** Follow somebody without being noticed, run from people on foot, ride with somebody behind you, talk your way out, and fight at the end. A chapter that goes wrong costs trust and is played again. Five endings each.
 - **Everything is solid.** Nobody walks through buses, autos, cars, standing trains, stalls or people. Drivers have something to say about it.
-- **Sound.** Horns, engines, rain, trains and dhol are made in the browser. The voices are 447 small files, made with `scripts/voices.py`.
+- **Sound.** Horns, engines, rain, trains and dhol are made in the browser. The voices are 488 small files, made with `scripts/voices.py`.
 
 ## Ani's Life
 
@@ -44,6 +44,7 @@ The free roleplay, without missions. Ani's Villa is a house of two floors next t
 - **Ani's Beach.** A private beach near Goregaon with a big red heart of roses, dolphins in the sea and a cafe on the sand. Eat by the water, and take a photo at the heart.
 - **Ani's Waterpark.** Three big slides you really go down, into the pool. A wave pool, a tube race, water volleyball, a balloon fight and a rain dance. And a food court.
 - **Dates with Bot.** At the beach, the waterpark or any of the cafes, with flowers and gifts from the shops.
+- **The big question.** At 100 hearts you can buy a ring, plan it in secret with Mummy and Krish, and ask Bot at the heart at sunset. Then comes the wedding: you ride there on the Bullet, dance in your own baraat, walk seven rounds round the fire and stand for the family photo. Nothing of it has to be done.
 - **Ani's Club.** A swimming race over two lengths, table tennis, badminton, carrom with real collisions, a dance floor on the beat, and a kitchen with eight cuisines. **Ani's Gym** has a bench, dumbbells and a treadmill.
 - **The garage.** A black SUV, an orange supercar, a Bullet, a racing bike and an off-road bike. Each has its own speed, grip and sound. Any of them can come along on a mission.
 - **Songs while you drive.** Five Hindi songs, written for this game in the style of film songs and made with [`scripts/songs.py`](scripts/songs.py). Players can add songs from their own device, which stay there.
@@ -58,6 +59,24 @@ The free roleplay, without missions. Ani's Villa is a house of two floors next t
 The rules are in [`src/game/house.ts`](src/game/house.ts) and [`src/game/roam.ts`](src/game/roam.ts). The places are in [`src/data/goregaon.ts`](src/data/goregaon.ts) and the sports in [`src/game/sports.ts`](src/game/sports.ts). The tests walk up the stairs, drive with all five vehicles, reach every place, ride every slide, win and lose every game, ask every person along and take Bot on a date.
 
 ![A swimming race in Ani's Club](docs/club.jpg)
+
+![Seven rounds round the fire at the wedding](docs/wedding.jpg)
+
+## Play with real friends
+
+In Ani's Life, open the phone, choose Friends, open a room and send the link. Up to 7 friends join your Mumbai as themselves, with their own name and colour.
+
+![A real friend in the same Mumbai](docs/friends.jpg)
+
+- Walk and drive in the same city, go to a friend with one press, sit in their car, and write to each other.
+- Throw water balloons at each other. The one who is hit decides that it was a hit, so both always agree.
+- Ask a friend for a race: three slides, the waves, the rain dance or the dance floor. Both start with the same dice and the better score wins.
+
+The browsers talk straight to each other over WebRTC, with [PeerJS](https://peerjs.com). A public PeerJS server introduces them. The one who opened the room passes on what the others say and puts the right sender on it, and the room closes when they leave. Each player sends their place ten times a second, and the others are drawn smoothly in between.
+
+[`src/game/together.ts`](src/game/together.ts) has the rules, with no network in them, so the tests can let several players meet in one process. Every message is checked before it is used. [`src/ui/room.ts`](src/ui/room.ts) has the connection.
+
+What it does not do: every player has their own traffic and crowd, and there is no protection against a friend who cheats. Players in a room can see each other's internet address. Some company and college networks block such connections.
 
 ![A date in a cafe](docs/date.jpg)
 
@@ -196,7 +215,7 @@ npm run dev
 
 `npm test` checks the routing against a second algorithm, that everybody gets home at the end of the day, that no train carries more than it can hold, that every kind of trouble plays out and clears, that closures really move people, that a crowd gets there and home again, and that the game can be won. For that, a simple player that follows the dots has to reach work on time on all three kinds of day on seven other trips across the city, and on the four days of My life.
 
-Built with TypeScript, React, Three.js and Vite. There is no server.
+Built with TypeScript, React, Three.js and Vite. There is no server of its own. Only rooms for friends use the public PeerJS server.
 
 <details>
 <summary>Rebuild the map</summary>
