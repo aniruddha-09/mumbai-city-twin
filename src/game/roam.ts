@@ -13,7 +13,7 @@ import { CARROM, COURT, HEART, TABLES, TENNIS, VOLLEY, type Lot, type Spot } fro
 import { SLIDES } from "./slides";
 import { Balloons, Board, Dance, Gym, Rally, SlideRide, Swim, Tubes, Waves, type Sport } from "./sports";
 import type { Point, Town } from "./town";
-import type { Together } from "./together";
+import { coat, type Together } from "./together";
 import { RING, Vows } from "./wedding";
 
 /** Somewhere to go, as it is in the phone. */
@@ -57,7 +57,7 @@ export class Roam extends Journey {
   // ---- Every frame ----------------------------------------------------------------------------------------------
   protected more(dt: number, input: Input) {
     super.more(dt, input); this.memory.money = this.money; this.lock -= dt; this.together?.update(dt); if (this.together?.seat) { this.company.update(dt, []); return; }
-    const playing = this.sport ? this.opponents : this.table ? this.company.party.filter((a) => a.pose === 3) : []; if (this.vows.stage) playing.push(this.company.bot); this.company.update(dt, playing); if (this.mode === "drive" && this.together) { const w = this.wheels!, on = [...this.together.friends.values()].filter((f) => f.to.m === "hide" && Math.hypot(f.x - this.x, f.z - this.z) < 0.15); if (on.length && w.on.length < 2) w.on = [w.on[0] ?? "", on[0].colour]; } if (this.sport) { this.sport.update(dt, input); if (this.sport.over && !this.cheered) this.finished(); this.vows.update(dt); return; }
+    const playing = this.sport ? this.opponents : this.table ? this.company.party.filter((a) => a.pose === 3) : []; if (this.vows.stage) playing.push(this.company.bot); this.company.update(dt, playing); if (this.mode === "drive" && this.together) { const w = this.wheels!, on = [...this.together.friends.values()].filter((f) => f.to.m === "hide" && Math.hypot(f.x - this.x, f.z - this.z) < 0.15); if (on.length && w.on.length < 2) w.on = [w.on[0] ?? "", coat(on[0])]; } if (this.sport) { this.sport.update(dt, input); if (this.sport.over && !this.cheered) this.finished(); this.vows.update(dt); return; }
     if (this.table && this.mode === "walk" && Math.hypot(input.x, input.y) > 0.3) this.stand(); if (this.lot?.wet(this) && this.mode === "walk") this.arms = this.pace ? [this.stride * 40, this.stride * 40 + Math.PI] : [1.3, 1.3]; else if (this.arms && !this.sport) this.arms = null;
     if (this.shot > 0 && (this.shot -= dt) <= 0) { this.arms = null; this.company.gather(); }
     if (this.talk) { this.left -= dt; const who = this.company.people.get(this.talk.who); if (who && this.mode === "act" && !this.sitting) this.heading += Math.atan2(Math.sin(Math.atan2(who.z - this.z, who.x - this.x) - this.heading), Math.cos(Math.atan2(who.z - this.z, who.x - this.x) - this.heading)) * Math.min(1, dt * 5); if (this.left < 0 && (!this.speaking || this.left < -6)) this.next(); this.vows.update(dt); return; }

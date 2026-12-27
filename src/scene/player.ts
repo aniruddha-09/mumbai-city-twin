@@ -6,7 +6,7 @@ import { PLATFORM, type Town } from "../game/town";
 import { bend, figure, hold, SIT } from "./cast";
 import { build } from "./models";
 import type { Limb } from "./people";
-import { SHERWANI } from "./party";
+import { LEHENGA, SHERWANI } from "./party";
 import { paint, REAL } from "./real";
 import { CAR } from "./street";
 
@@ -16,7 +16,7 @@ export const NEAR = 0.006;
 
 /** The person being played, the vehicle they sit in, and the camera behind them. */
 export class Player {
-  readonly group = new THREE.Group(); private body: THREE.Group; private limbs: Limb[]; private readonly stick: THREE.Object3D; private readonly own: ReturnType<typeof figure>; private groom: ReturnType<typeof figure> | null = null; private readonly rides: Record<"auto" | "taxi" | "bus", THREE.Mesh>;
+  readonly group = new THREE.Group(); private body: THREE.Group; private limbs: Limb[]; private readonly stick: THREE.Object3D; private readonly own: ReturnType<typeof figure>; private readonly others = new Map<string, ReturnType<typeof figure>>(); private readonly rides: Record<"auto" | "taxi" | "bus", THREE.Mesh>;
   /** Through the person's own eyes. */ eyes = false; pitch = 0.3; private back = 0.3; private readonly from = new THREE.Vector3(); private readonly look = new THREE.Vector3(); private fresh = true; private swing = 0; private steep = 0; private shot = false; private readonly aim = new THREE.Vector3();
 
   constructor(private readonly town: Town, private readonly game: Journey) {
@@ -25,9 +25,14 @@ export class Player {
     this.rides = { auto: ride(REAL.auto(), CAR * 0.8), taxi: ride(REAL.taxi(), CAR), bus: ride(REAL.bus(), CAR * 1.25) };
   }
 
+  /** The player as a woman, or in wedding clothes. */
+  private other(woman: boolean, wed: boolean) {
+    const key = `${woman}${wed}`; let f = this.others.get(key); if (f) return f; f = woman ? figure(wed ? "#c4152f" : "#ffc917", wed ? "#c4152f" : "#2c4f7c", wed ? null : "#a3262b", true, "#ffc917w") : figure("#f6ecd2", "#f6ecd2", null, false, "Groom");
+    if (wed) { const m = new THREE.Mesh(build(woman ? LEHENGA : SHERWANI), paint()); m.castShadow = true; f.body.add(m); } this.others.set(key, f); this.group.add(f.body); return f;
+  }
   update(dt: number, camera: THREE.PerspectiveCamera, away: number) {
     const g = this.game, riding = g.mode === "auto" || g.mode === "bus", train = g.mode === "train", wheels = g.mode === "scooty" || g.mode === "drive", car = g.mode === "drive" && SPECS[g.wheels!.kind!].car, kind = g.mode === "bus" ? "bus" : g.z > 66 ? "taxi" : "auto";
-    if (g.dressed && !this.groom) { this.groom = figure("#f6ecd2", "#f6ecd2", null, false, "Groom"); const m = new THREE.Mesh(build(SHERWANI), paint()); m.castShadow = true; this.groom.body.add(m); this.group.add(this.groom.body); } const wear = g.dressed ? this.groom! : this.own; if (wear.body !== this.body) { this.body.visible = false; this.body = wear.body; this.limbs = wear.limbs; }
+    const wear = g.dressed || g.woman ? this.other(g.woman, g.dressed) : this.own; if (wear.body !== this.body) { this.body.visible = false; this.body = wear.body; this.limbs = wear.limbs; }
     for (const k of ["auto", "taxi", "bus"] as const) { const m = this.rides[k]; m.visible = riding && k === kind; if (m.visible) { const c = Math.cos(g.heading) * 0.05, k = Math.sin(g.heading) * 0.05, tilt = Math.atan2(this.town.deck(g.x + c, g.z + k, g.height) - this.town.deck(g.x - c, g.z - k, g.height), 0.1); m.position.set(g.x, 0.003 + g.height, g.z); m.rotation.set(0, -g.heading, 0); m.rotateZ(tilt); } }
     this.body.visible = !riding && !this.eyes && !wheels && !g.unseen; const step = Math.sin(g.stride * 62), want = g.pace > 0 ? Math.min(1, 0.45 + g.pace * 1.3) : 0; this.swing += (want - this.swing) * Math.min(1, dt * 10); const s = this.swing;
     this.limbs[0].rotation.z = step * 0.62 * s; this.limbs[1].rotation.z = -step * 0.62 * s; this.limbs[2].rotation.z = -step * 0.55 * s; this.limbs[3].rotation.z = train && !g.pace ? 2.6 : step * 0.55 * s; // holding on in the train
