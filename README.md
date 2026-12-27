@@ -78,7 +78,11 @@ In Ani's Life, open the phone, choose Friends, open a room and send the link. Up
 
 The browsers talk straight to each other over WebRTC, with [PeerJS](https://peerjs.com). A public PeerJS server introduces them. The one who opened the room passes on what the others say and puts the right sender on it, and the room closes when they leave.
 
-When somebody's network drops they keep their place, and the game connects again on its own. They come back as the same person with the same score, also after loading the page again, and get what was written in the meantime. Only after three minutes without a word are they taken out. Each player sends their place ten times a second, and the others are drawn smoothly in between.
+When somebody's network drops they keep their place, and the game connects again on its own. They come back as the same person with the same score, also after loading the page again, and get what was written in the meantime. Only after three minutes without a word are they taken out.
+
+### New Year's Eve
+
+A huge tree with lights and presents stands on Ani's Beach at the end of December. On the 31st the sky counts down to midnight in India, in the same second for everybody in the room. Then the presents open, the names of the players light up between the fireworks, and the photos from `public/newyear` come together as a heart. "Try midnight now" in the phone plays it on any other day. To use your own photos, put them in that folder and name them in `src/data/newyear.ts`. Each player sends their place ten times a second, and the others are drawn smoothly in between.
 
 [`src/game/together.ts`](src/game/together.ts) has the rules, with no network in them, so the tests can let several players meet in one process. Every message is checked before it is used. [`src/ui/room.ts`](src/ui/room.ts) has the connection.
 
