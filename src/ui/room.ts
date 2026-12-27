@@ -1,5 +1,6 @@
 import type { DataConnection, Peer } from "peerjs";
 import type { Roam } from "../game/roam";
+import { album, type Post } from "./album";
 import { MOST, SHIRTS, Together, type Message } from "../game/together";
 
 /** A room for real friends. The computers talk straight to each other. The one who opened it passes on what the others say.
@@ -15,12 +16,14 @@ const asked = () => { const c = new URLSearchParams(location.search).get("room")
 /** For tests on one computer: ?peer=9000 uses a meeting point on this machine. */
 const local = () => { const p = new URLSearchParams(location.search).get("peer"); return p && /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? { host: "127.0.0.1", port: Number(p), path: "/", secure: false } : {}; };
 
+/** A piece of a photo is longer than anything else. */ const LONG = 16000;
 type Line = { c: DataConnection; heard: number };
-type Envelope = { from?: unknown; to?: unknown; m?: unknown; gone?: unknown; key?: unknown; bye?: unknown; over?: unknown; full?: unknown };
+type Envelope = { from?: unknown; to?: unknown; m?: unknown; gone?: unknown; key?: unknown; bye?: unknown; over?: unknown; full?: unknown; host?: unknown; pic?: unknown };
 class Room {
   state: RoomState = OFF; /** From a link somebody sent. */ invite = asked(); /** To be joined as soon as the game begins. */ pending = ""; together: Together | null = null;
   private Peer: typeof Peer | null = null; private peer: Peer | null = null; private readonly lines = new Map<string, Line>(); /** What was written to people who are away for a moment. */ private readonly mail = new Map<string, string[]>(); private readonly watchers = new Set<() => void>(); private roam: Roam | null = null;
   private turn = 0; private attempt = 0; private busy = false; private fails = 0; private next = 0; private timer = 0; private ticked = 0; private beat = 0; private key = tab.get("room-key"); private id = ""; private was: { code: string; host: boolean } | null = null; private back = false;
+  /** For guests: who the host is. */ private owner = "";
   subscribe = (f: () => void) => { this.watchers.add(f); return () => { this.watchers.delete(f); }; }; snapshot = () => this.state;
   private set(s: Partial<RoomState>) { this.state = { ...this.state, ...s }; for (const f of this.watchers) f(); }
   get name() { try { return localStorage.getItem("name") ?? ""; } catch { return ""; } }
@@ -40,13 +43,13 @@ class Room {
   }
   /** The game is over, so the player leaves the room too. */
   detach() { if (this.state.status !== "off") this.leave(); this.roam = null; }
-  leave() { this.goodbye(); this.stop(); tab.set("room", ""); this.set(OFF); }
+  leave() { this.goodbye(); this.stop(); album.end(true); tab.set("room", ""); this.set(OFF); }
   open() { return this.start(letters(10), true); }
   /** Back to the room that was lost. */
   retry() { if (this.was) void this.start(this.was.code, this.was.host, true); }
   /** So that nobody stands around as a ghost. The host may only be loading the page again, so the others wait for them. */
   goodbye(closing = false) { if (this.state.host && closing) return; for (const l of this.lines.values()) this.post(l.c, this.state.host ? { over: true } : { bye: true }); }
-  private stop() { this.turn++; this.attempt++; clearInterval(this.timer); const p = this.peer; this.peer = null; this.busy = false; this.fails = 0; this.next = 0; this.lines.clear(); this.mail.clear(); this.together?.end(); if (this.roam) this.roam.together = null; this.together = null; if (p) setTimeout(() => p.destroy(), 300); } // time for the last word to get out
+  private stop() { this.turn++; this.attempt++; clearInterval(this.timer); const p = this.peer; this.peer = null; this.busy = false; this.fails = 0; this.next = 0; this.lines.clear(); this.mail.clear(); this.owner = ""; album.end(); this.together?.end(); if (this.roam) this.roam.together = null; this.together = null; if (p) setTimeout(() => p.destroy(), 300); } // time for the last word to get out
   private giveUp(note: string, again: boolean) { this.stop(); if (!again) tab.set("room", ""); this.set({ ...OFF, status: "error", note, again }); }
 
   private async start(code: string, host: boolean, back = false) {
@@ -92,25 +95,32 @@ class Room {
     let id = host ? "" : HOST, asking = false, count = 0, second = 0; const early: Envelope[] = [];
     const enter = (who: string) => {
       if (turn !== this.turn || !c.open) return; const old = this.lines.get(who); if (who === this.id || (!old && this.lines.size >= MOST - 1)) { this.post(c, { full: true }); setTimeout(() => c.close(), 300); return; }
-      id = who; this.lines.set(who, { c, heard: performance.now() }); old?.c.close(); this.together?.hello(who); const mail = this.mail.get(who) ?? []; this.mail.delete(who); if (mail.length) setTimeout(() => { for (const m of mail) this.post(c, JSON.parse(m) as object); }, BEAT + 500); // when they know everybody again
+      id = who; this.lines.set(who, { c, heard: performance.now() }); old?.c.close(); this.post(c, { host: this.id }); this.together?.hello(who); album.offer(who); const mail = this.mail.get(who) ?? []; this.mail.delete(who); if (mail.length) setTimeout(() => { for (const m of mail) this.post(c, JSON.parse(m) as object); }, BEAT + 500); // when they know everybody again
       for (const e of early.splice(0)) take(e);
     };
     const take = (e: Envelope) => {
       const line = this.lines.get(id); if (line?.c !== c) return; line.heard = performance.now();
+      if (e.pic !== undefined) { const from = host ? id : this.owner; if (from) album.take(from, e as Record<string, unknown>); return; }
+      if (!host && typeof e.host === "string" && /^[a-f0-9]{24}$/.test(e.host)) { this.owner = e.host; album.offer(e.host); return; }
       if (!host) { if (e.over === true) this.giveUp("Your friend closed the room.", false); else if (e.full === true) this.giveUp("The room is full.", true); else if (typeof e.gone === "string") this.together?.gone(e.gone); else if (typeof e.from === "string" && e.from.length < 80) this.together?.receive(e.from, e.m); return; }
-      if (e.bye === true) { this.lines.delete(id); this.together?.gone(id); for (const l of this.lines.values()) this.post(l.c, { gone: id }); c.close(); return; }
+      if (e.bye === true) { this.lines.delete(id); album.gone(id); this.together?.gone(id); for (const l of this.lines.values()) this.post(l.c, { gone: id }); c.close(); return; }
       if (typeof e.m !== "string") return; const to = typeof e.to === "string" ? e.to : "", me = this.id; if (!to || to === me) this.together?.receive(id, e.m); if (to !== me) this.pass(id, e.m, to);
     };
     c.on("data", (d) => {
-      if (turn !== this.turn || typeof d !== "string" || d.length > 1400) return; const now = Math.floor(performance.now() / 1000); if (now !== second) { second = now; count = 0; } if (++count > (host ? RATE : RATE * MOST)) return; let e: Envelope; try { e = JSON.parse(d) as Envelope; } catch { return; } if (!e || typeof e !== "object") return;
+      if (turn !== this.turn || typeof d !== "string" || d.length > (id && d.startsWith('{"pic"') ? LONG : 1400)) return; const now = Math.floor(performance.now() / 1000); if (now !== second) { second = now; count = 0; } if (++count > (host ? RATE : RATE * MOST)) return; let e: Envelope; try { e = JSON.parse(d) as Envelope; } catch { return; } if (!e || typeof e !== "object") return;
       if (id) { take(e); return; } if (early.length < 60 && e.key === undefined) early.push(e); if (asking) return; asking = true; if (typeof e.key === "string" && /^[a-z0-9]{32}$/.test(e.key)) void idOf(e.key).then(enter); else enter(c.peer);
     });
     if (host) setTimeout(() => { if (!id) c.close(); }, WAIT); const over = () => { if (turn === this.turn && id) this.drop(id, c); }; c.on("close", over); c.on("error", over); c.on("iceStateChanged", (s) => { if (s === "failed" || s === "closed") over(); });
   }
   /** From the host to everybody else, or to one. Those who are away get what was written once they are back. */
   private pass(from: string, m: string, to = "") { for (const [id, l] of this.lines) if (id !== from && (!to || to === id)) this.post(l.c, { from, m }); if (m.startsWith('{"t":"say"')) for (const [id, list] of this.mail) if (id !== from && list.push(JSON.stringify({ from, m })) > 20) list.shift(); }
+  // ---- Photos go over the line between two devices, never through a third --------------------------------------------
+  private direct(id: string) { return this.lines.get(this.state.host ? id : id === this.owner ? HOST : "")?.c ?? null; }
+  /** Whether there is a line of its own to this friend. */
+  canShow(id: string) { return !!this.direct(id); }
+  readonly photos: Post = { send: (to, p) => { const c = this.direct(to); if (!c?.open) return false; this.post(c, p); return true; }, waiting: (to) => this.direct(to)?.dataChannel?.bufferedAmount ?? 0 };
   private post(c: DataConnection, e: object) { if (c.open) void c.send(JSON.stringify(e)); }
   private send(m: Message, to?: string) { const text = JSON.stringify(m); if (this.state.host) { this.pass(this.id, text, to); return; } const l = this.lines.get(HOST); if (l) this.post(l.c, { to, m: text }); else if (m.t === "say") { const list = this.mail.get(HOST) ?? []; list.push(text); this.mail.set(HOST, list.slice(-20)); } }
 }
-export const room = new Room();
+export const room = new Room(); album.connect(room.photos);
 if (typeof window !== "undefined") { window.addEventListener("pagehide", () => room.goodbye(true)); window.addEventListener("online", () => room.wake(true)); window.addEventListener("pageshow", () => room.wake(false)); document.addEventListener("visibilitychange", () => { if (!document.hidden) room.wake(false); }); }
