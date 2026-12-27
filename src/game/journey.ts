@@ -42,7 +42,7 @@ export type Scooter = Point & { heading: number; /** Names of who sits on it, th
 export type Start = { time: number; money: number; deadline: number; /** Nothing blocks the way. */ quiet: boolean };
 
 export type Vehicle = Box & { speed: number };
-export type Noise = "horn" | "thud" | "hit" | "whistle" | "coin" | "paper" | "bark" | "engine" | "beep" | "bell" | "dhol" | "splash";
+export type Noise = "horn" | "thud" | "hit" | "whistle" | "coin" | "paper" | "bark" | "engine" | "beep" | "bell" | "dhol" | "splash" | "tick" | "boom" | "auld";
 
 type Rolls = { top: number; fast: number; pull: number; turn: number; off: number; long: number; car: boolean };
 /** One morning as one person: from the front door to work. Only rules live here, no drawing. */

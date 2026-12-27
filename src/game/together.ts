@@ -7,7 +7,7 @@ import { Dance, SlideRide, Waves, type Dot, type Sport } from "./sports";
 /** Real people in the same Mumbai. Every message comes from another computer, so nothing in it is believed before it was checked. */
 export type How = "walk" | "sit" | "drive" | "hide";
 export type Seen = { x: number; z: number; h: number; d: number; p: number; s: number; m: How; k: Kind | ""; a: [number, number] | null; l: number; w: boolean };
-export type Message = { t: "me"; n: string; c: number; /** A woman. */ w: boolean } | ({ t: "at" } & Seen) | { t: "say"; text: string } | { t: "ball"; x: number; z: number; y: number; d: number } | { t: "wet"; by: string } | { t: "dare"; g: string } | { t: "yes"; g: string; seed: number } | { t: "no" } | { t: "score"; g: string; n: number; time: number };
+export type Message = { t: "me"; n: string; c: number; /** A woman. */ w: boolean } | ({ t: "at" } & Seen) | { t: "say"; text: string } | { t: "ball"; x: number; z: number; y: number; d: number } | { t: "wet"; by: string } | { t: "dare"; g: string } | { t: "yes"; g: string; seed: number } | { t: "no" } | /** Midnight for a try, in so many seconds. */ { t: "eve"; n: number } | { t: "score"; g: string; n: number; time: number };
 export const SHIRTS = ["#ffc917", "#1f9fe0", "#e0365f", "#2fa35a", "#8f5bff", "#ff7a1a", "#17a398", "#c98a4a"], MOST = 8;
 export const TEXT = 160; const NAME = 16;
 /** What can be played against each other, at the same time. */
@@ -27,7 +27,7 @@ export function read(raw: unknown): Message | null {
     }
     case "say": { const text = clean(o.text, TEXT); return text ? { t: "say", text } : null; }
     case "ball": { const { x, z } = spot(), y = num(o.y, -1, 3), d = num(o.d, -1e4, 1e4); return x === null || z === null || y === null || d === null ? null : { t: "ball", x, z, y, d }; }
-    case "wet": { const by = clean(o.by, 64); return by ? { t: "wet", by } : null; } case "no": return { t: "no" };
+    case "wet": { const by = clean(o.by, 64); return by ? { t: "wet", by } : null; } case "no": return { t: "no" }; case "eve": { const n = num(o.n, 5, 60); return n === null ? null : { t: "eve", n }; }
     case "dare": case "yes": { if (!DARES.some((q) => q.id === o.g)) return null; if (o.t === "dare") return { t: "dare", g: o.g as string }; const seed = num(o.seed, 1, 2 ** 31); return seed === null ? null : { t: "yes", g: o.g as string, seed: Math.floor(seed) }; }
     case "score": { const n = num(o.n, 0, 1e5), time = num(o.time, 0, 1e4); return n === null || time === null || !DARES.some((q) => q.id === o.g) ? null : { t: "score", g: o.g as string, n, time }; }
     default: return null;
@@ -60,6 +60,7 @@ export class Together {
     switch (m.t) {
       case "at": { const { t: _, ...to } = m; void _; f.to = to; f.age = 0; if (!f.here || Math.hypot(to.x - f.x, to.z - f.z) > 0.8) Object.assign(f, to); f.here = true; break; }
       case "say": this.write(f.name, m.text); this.g.noises.push("bell"); this.news(`${f.name}: ${m.text}`); break;
+      case "eve": if (this.g.eve.begin(m.n)) { this.news(`${f.name} started the countdown. Go to the New Year tree!`); this.g.noises.push("bell"); } break;
       case "ball": this.fly(from, m); break;
       case "wet": if (m.by === this.me.id) { f.hits++; this.news(`Splash! You hit ${f.name}.`); this.g.noises.push("splash"); } else { const by = this.friends.get(m.by); if (by) this.news(`${by.name} hit ${f.name}.`); } break;
       case "dare": this.asked = { from, g: m.g }; this.news(`${f.name} wants to play ${DARES.find((d) => d.id === m.g)!.name}.`); this.g.noises.push("bell"); break;
@@ -74,10 +75,11 @@ export class Together {
 
   // ---- What the player can do --------------------------------------------------------------------------------------
   say(text: string) { const t = clean(text, TEXT); if (!t) return; this.write("You", t); this.send({ t: "say", text: t }); }
-  get free() { const { g } = this; return !g.sport && !g.talk && !g.menu && !g.vows.stage && (g.mode === "walk" || g.mode === "drive" || !!this.seat); }
+  get free() { const { g } = this; return !g.sport && !g.talk && !g.menu && !g.vows.stage && !g.eve.on && (g.mode === "walk" || g.mode === "drive" || !!this.seat); }
   /** Stands next to somebody, wherever they are in the city. */
   goTo(id: string) { const f = this.friends.get(id), { g } = this; if (!f?.here || !this.free) return false; if (this.seat) this.getOut(); g.freeHands(); const away = f.d + Math.PI * 0.75, p = g.town.slide(f, { x: f.x + Math.cos(away) * 0.12, z: f.z + Math.sin(away) * 0.12 }, 0.016); Object.assign(g, { x: p.x, z: p.z, storey: 0, height: 0, heading: away + Math.PI, yaw: away + Math.PI }); g.company.gather(); this.news(`You are with ${f.name}.`); return true; }
-  get canThrow() { const { g } = this; return this.friends.size > 0 && !g.sport && !g.talk && !g.menu && !g.vows.stage && !this.seat && g.mode === "walk" && !g.sitting; }
+  /** Midnight for a try, for everybody. */ count(n: number) { this.send({ t: "eve", n }); }
+  get canThrow() { const { g } = this; return this.friends.size > 0 && !g.sport && !g.talk && !g.menu && !g.vows.stage && !g.eve.on && !this.seat && g.mode === "walk" && !g.sitting; }
   throw() { if (!this.canThrow || this.rest > 0) return false; const { g } = this, m = { x: g.x, z: g.z, y: g.height + 0.05, d: g.yaw }; this.rest = 0.55; g.heading = g.yaw; this.fly(this.me.id, m); this.send({ t: "ball", ...m }); g.noises.push("paper"); return true; }
   private fly(by: string, m: { x: number; z: number; y: number; d: number }) { if (this.balls.length > 40) this.balls.shift(); this.balls.push({ by, x: m.x + Math.cos(m.d) * 0.02, z: m.z + Math.sin(m.d) * 0.02, y: m.y, vx: Math.cos(m.d) * SPEED, vz: Math.sin(m.d) * SPEED, vy: UP, t: 0, size: 0.018, colour: this.friends.get(by)?.colour ?? SHIRTS[this.me.colour] }); }
   dare(id: string, g: string) { const f = this.friends.get(id); if (!f || this.waiting || !DARES.some((d) => d.id === g)) return false; this.waiting = { who: id, g }; this.send({ t: "dare", g }, id); this.news(`You asked ${f.name}. Waiting.`); return true; }
