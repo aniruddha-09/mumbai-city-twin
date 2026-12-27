@@ -68,15 +68,17 @@ The rules are in [`src/game/house.ts`](src/game/house.ts) and [`src/game/roam.ts
 
 ## Play with real friends
 
-In Ani's Life, open the phone, choose Friends, open a room and send the link. Up to 7 friends join your Mumbai as themselves, with their own name and colour.
+In Ani's Life, open the phone, choose Friends, open a room and send the link. Up to 7 friends join your Mumbai as themselves, with their own name, colour and character: male or female.
 
 ![A real friend in the same Mumbai](docs/friends.jpg)
 
-- Walk and drive in the same city, go to a friend with one press, sit in their car, and write to each other.
+- Walk and drive in the same city, go to a friend with one press, sit in their car, and chat while you play (press T).
 - Throw water balloons at each other. The one who is hit decides that it was a hit, so both always agree.
 - Ask a friend for a race: three slides, the waves, the rain dance or the dance floor. Both start with the same dice and the better score wins.
 
-The browsers talk straight to each other over WebRTC, with [PeerJS](https://peerjs.com). A public PeerJS server introduces them. The one who opened the room passes on what the others say and puts the right sender on it, and the room closes when they leave. Each player sends their place ten times a second, and the others are drawn smoothly in between.
+The browsers talk straight to each other over WebRTC, with [PeerJS](https://peerjs.com). A public PeerJS server introduces them. The one who opened the room passes on what the others say and puts the right sender on it, and the room closes when they leave.
+
+When somebody's network drops they keep their place, and the game connects again on its own. They come back as the same person with the same score, also after loading the page again, and get what was written in the meantime. Only after three minutes without a word are they taken out. Each player sends their place ten times a second, and the others are drawn smoothly in between.
 
 [`src/game/together.ts`](src/game/together.ts) has the rules, with no network in them, so the tests can let several players meet in one process. Every message is checked before it is used. [`src/ui/room.ts`](src/ui/room.ts) has the connection.
 
