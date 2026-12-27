@@ -10,6 +10,9 @@ const KEY = "sound", SILENT: Bed = { street: 0, rain: 0, engine: 0, revs: 0, tra
 /** What the dance floor plays. Sixteen steps to a bar. A dot is a rest, a digit a note. */
 const BEAT = { bpm: 116, swing: 0.12, roots: [50, 50, 55, 50], scale: [0, 2, 4, 7, 9, 12, 14, 16], kick: "x..x..x.x..x..x.", snare: "..x..x.x..x.xx.x", hat: "x.x.x.x.x.x.x.x.", bass: "0..0..0.7..7..0.", tune: ["5.4.3.4.5..43...", "3.2.1.2.3..21...", "4.5.6.5.4.3.2...", "2.3.4.32.1.0...."], long: 1.7, bright: 1100 };
 
+/** Auld Lang Syne, a folk tune: note and beats. */
+const AULD = [[67, 1], [72, 1.5], [72, 0.5], [72, 1], [76, 1], [74, 1.5], [72, 0.5], [74, 1], [76, 1], [72, 1.5], [72, 0.5], [76, 1], [79, 1], [81, 3], [81, 1], [79, 1.5], [76, 0.5], [76, 1], [72, 1], [74, 1.5], [72, 0.5], [74, 1], [76, 1], [72, 1.5], [69, 0.5], [69, 1], [67, 1], [72, 3]];
+
 /** Every sound of the game is made here in the browser, except the voices and the songs, which are files. */
 class Sound {
   private ctx: AudioContext | null = null; private out!: GainNode; private low!: GainNode; private air!: AudioBuffer; private loops!: { street: GainNode; rain: GainNode; train: GainNode; engine: GainNode; motor: OscillatorNode }; private bed: Bed = SILENT; private next = 0; private beat = 0;
@@ -55,6 +58,9 @@ class Sound {
       case "engine": this.puff(500, 0, 0.3, 0.3, "bandpass"); for (let i = 0; i < 5; i++) this.tone(70, 60, i * 0.09, 0.08, 0.3, "sawtooth"); this.tone(60, 170, 0.45, 0.5, 0.22, "sawtooth"); break;
       case "beep": for (const f of [392, 494]) this.tone(f, f, 0, 0.32, 0.1, "square"); break;
       case "bell": this.sting("bell"); break;
+      case "tick": this.tone(1050, 1045, 0, 0.12, 0.2, "triangle"); this.tone(92, 50, 0, 0.2, 0.4); break;
+      case "boom": this.tone(700, 1500, 0, 0.35, 0.025); this.puff(170, 0.38, 0.9, 0.75); this.tone(90, 32, 0.38, 0.5, 0.4); this.puff(3600, 0.5, 0.8, 0.12, "highpass"); break;
+      case "auld": { let at = 0.9; for (const [n, long] of AULD) { const f = 440 * 2 ** ((n - 69) / 12); this.tone(f, f, at, long * 0.62 + 0.5, 0.15, "triangle"); this.tone(f * 2, f * 2, at, 0.5, 0.05); at += long * 0.5; } break; }
       case "coin": this.tone(1560, 1550, 0, 0.16, 0.13); this.tone(2090, 2080, 0.07, 0.3, 0.12); break;
       case "paper": this.puff(3200, 0, 0.12, 0.2, "highpass"); break;
       case "splash": this.puff(1500, 0, 0.5, 0.6, "bandpass"); this.puff(3400, 0.05, 0.45, 0.3, "highpass"); this.tone(150, 60, 0, 0.18, 0.3); break;

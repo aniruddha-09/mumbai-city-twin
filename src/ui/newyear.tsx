@@ -1,0 +1,36 @@
+import { useEffect, useState } from "react";
+import { PHOTOS, photoUrl } from "../data/newyear";
+import { clock } from "../game/newyear";
+import type { Roam } from "../game/roam";
+import { Cross } from "./cross";
+
+/** Places on a heart, from 0 to 100, beginning at the top in the middle. */
+function heart(n: number) {
+  const line = Array.from({ length: 241 }, (_, i) => { const a = (i / 240) * Math.PI * 2, x = 16 * Math.sin(a) ** 3, y = 13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a); return { left: 50 + x * 2.6, top: 43 - y * 2.85 }; }), far = [0]; for (let i = 1; i < line.length; i++) far.push(far[i - 1] + Math.hypot(line[i].left - line[i - 1].left, line[i].top - line[i - 1].top));
+  return Array.from({ length: n }, (_, i) => line[far.findIndex((d) => d >= (i / n) * far[240])]);
+}
+const and = (names: string[]) => (names.length === 2 ? names.join(" ♥ ") : names.join(", "));
+
+/** All photos in the shape of a heart. One that is tapped gets big. */
+export function Album({ roam, onClose }: { roam: Roam; onClose: () => void }) {
+  const [big, setBig] = useState(-1), spots = heart(PHOTOS.length), { year } = roam.eve;
+  useEffect(() => { const key = (e: KeyboardEvent) => { if (e.code !== "Escape") return; e.preventDefault(); e.stopImmediatePropagation(); if (big >= 0) setBig(-1); else onClose(); }; window.addEventListener("keydown", key, true); return () => window.removeEventListener("keydown", key, true); }, [big, onClose]);
+  return <div className="album" role="dialog" aria-label="Our photos">
+    <div className="hearts" aria-hidden="true">{Array.from({ length: 14 }, (_, i) => <i key={i} style={{ left: `${(i * 37) % 100}%`, animationDelay: `${(i * 0.83) % 7}s`, fontSize: 14 + ((i * 5) % 4) * 6 }}>♥</i>)}</div>
+    <div className="heart">{PHOTOS.map((p, i) => <button key={p.file} type="button" className="snapshot" style={{ left: `${spots[i].left}%`, top: `${spots[i].top}%`, rotate: `${Math.sin(i * 5) * 9}deg`, animationDelay: `${0.15 + i * 0.28}s` }} aria-label={`${p.text}, make it big`} onClick={() => setBig(i)}><img src={photoUrl(p.file)} alt="" draggable={false} /><span>{p.text}</span></button>)}
+      <p className="wish">Happy New Year<b>{year}</b>{and(roam.eve.names)}</p></div>
+    {big >= 0 && <button type="button" className="bigger" aria-label="Make it small again" onClick={() => setBig(-1)}><span className="snapshot"><img src={photoUrl(PHOTOS[big].file)} alt={PHOTOS[big].text} /><span>{PHOTOS[big].text}</span></span></button>}
+    <button type="button" className="x" aria-label="Close the photos" onClick={onClose}><Cross /></button></div>;
+}
+
+/** Over the game: the way to the tree on the night, and the photos after midnight. */
+export function EveBar({ roam, paused }: { roam: Roam; paused: boolean }) {
+  const { eve } = roam, [seen, setSeen] = useState(eve.album), [again, setAgain] = useState(false), open = again || eve.album > seen, close = () => { setSeen(eve.album); setAgain(false); }; if (paused) return null; if (open) return <Album roam={roam} onClose={close} />; if (!eve.night || eve.on) return null;
+  return <div className="evebar">{!eve.here && <button type="button" className="call" onClick={() => eve.go()}>{eve.left > 0 ? <>New Year tree <small>{clock(eve.left)}</small></> : "New Year tree"}</button>}{eve.here && eve.left > 0 && <button type="button" className="call" onClick={() => eve.gaze()}>{eve.look ? "Walk around" : "Look at the sky"}</button>}{eve.here && eve.left < 0 && <button type="button" className="call" onClick={() => setAgain(true)}>Our photos</button>}</div>;
+}
+
+/** In the phone. */
+export function EveCard({ roam, onClose }: { roam: Roam; onClose: () => void }) {
+  const { eve } = roam; if (!eve.tree) return null; const { left } = eve;
+  return <section className="plan newyear"><h3>New Year {eve.year}</h3><p>{left > 0 ? `${left > 86400 ? `${Math.floor(left / 86400)} days and ${Math.floor((left % 86400) / 3600)} hours` : clock(left)} to go. ` : ""}The big tree is on Ani's Beach. At midnight on 31 December the sky counts down for everybody in the room.</p><button type="button" className="follow" onClick={() => { if (eve.go()) onClose(); }}>Go to the tree</button>{eve.canTry && <button type="button" className="follow light" onClick={() => { if (eve.rehearse()) onClose(); }}>Try midnight now</button>}</section>;
+}

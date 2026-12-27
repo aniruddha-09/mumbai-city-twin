@@ -8,6 +8,7 @@ import { ownPictures } from "../scene/meme-art";
 import { life } from "./life";
 import { MemeCard } from "./meme";
 import { RoomBar } from "./friends";
+import { EveBar } from "./newyear";
 import { BigMap, drawCity, marksOf } from "./map";
 import { Pedals } from "./pedals";
 import { MenuCard, Phone, type Tab } from "./phone";
@@ -124,13 +125,14 @@ export function Game({ world, journey, choice, tell, onTrouble, onOver, onWar, o
   const done = useRef(false), ended = useRef(onOver); useEffect(() => { if (over && !done.current) { done.current = true; ended.current(!!won); const m = meme[won ? 0 : 1]; sound.play(won ? "win" : "lose"); const a = setTimeout(() => sound.sting(m.sting), 700), b = setTimeout(() => void sound.say(m.line), 1200); return () => { clearTimeout(a); clearTimeout(b); }; } }, [over, won, meme]);
   const wheels = hud?.mode === "drive" || hud?.mode === "scooty", story = journey instanceof Story ? journey : null, roam = journey instanceof Roam ? journey : null, garage = !roam && !!journey.town.villa && (!story || story.canBring), rescue = !!choice.rescue, saga = !!choice.saga, war = !!(story?.battle || story?.matter), left = hud ? Math.max(0, Math.ceil((hud.deadline - hud.time) / 60)) : 0;
   return (
-    <div className={`game ${roam && !roam.sport && roam.camera() ? "cine" : ""} ${touch && wheels ? "driving" : ""}`}>
+    <div className={`game ${roam && !roam.sport && roam.camera() ? "cine" : ""} ${roam?.eve.on ? "eve" : roam?.eve.look ? "gaze" : ""} ${touch && wheels ? "driving" : ""}`}>
       <div className="look" ref={look} />
       {hud && !over && <>
         <section className="task" aria-live="polite"><h2>{hud.task}</h2><p>{[hud.far, hud.riding].filter(Boolean).join(" · ")}</p></section>
         <dl className="stats"><div className={hud.deadline > 0 && left <= 10 ? "late" : ""}><dt>Time</dt><dd>{clock(choice.rescue ? (choice.rescue + hud.time - 21 * 3600) % 86400 : hud.time)}</dd><dd className="sub">{hud.deadline < 0 ? (story?.act ? "do not stop" : "police behind") : hud.deadline ? (left ? `${left} min left` : "late") : story?.battle ? "tonight" : "no hurry"}</dd></div><div><dt>Money</dt><dd>₹{hud.money}</dd></div><div className="energy"><dt>Energy</dt><dd><progress value={hud.energy} max={100} aria-label="Energy" /></dd></div></dl>
         <canvas className="minimap" ref={map} width={320} height={320} aria-label="Small map" role="img" />{roam && !roam.sport && !roam.menu && <button type="button" className="minimap open" aria-label="Open the map" onClick={() => setAtlas(true)}>{!touch && <kbd>M</kbd>}</button>}
         <div className="menu"><button type="button" onClick={() => world.changeEyes()}>Change view</button><SoundButton />{music(hud.mode) && <button type="button" onClick={() => { sound.wake(); sound.tune(); }}>Song: {song}</button>}<button type="button" onClick={() => setPaused(true)}>Pause</button></div>
+        {roam && !roam.menu && <EveBar roam={roam} paused={paused || !!phone || atlas} />}
         {roam && !roam.menu && <RoomBar touch={touch} paused={paused || !!phone || atlas} />}
         {roam && !roam.sport && !roam.menu && <div className="calls"><button type="button" className="call" onClick={() => setPhone(fresh ? "Insta" : "Places")}>{!touch && <kbd>P</kbd>}Phone<small>{hud.mode === "act" ? "" : fresh ? `${fresh} new comment${fresh > 1 ? "s" : ""}` : `${roam.memory.hearts} hearts`}</small></button>{(hud.mode === "walk" || hud.mode === "drive" || hud.mode === "train") && <button type="button" className="call snap" onClick={() => photo(true)}>{!touch && <kbd>C</kbd>}Selfie</button>}</div>}{flash > 0 && <div key={flash} className="flash" />}
         {roam?.sport instanceof Board && !roam.sport.over && <CarromBoard sport={roam.sport} touch={touch} />}{roam?.sport instanceof Dance && !roam.sport.over && <DancePad sport={roam.sport} />}{roam?.menu && <MenuCard roam={roam} />}
