@@ -1,8 +1,11 @@
-import { useEffect, useState } from "react";
-import { PHOTOS, photoUrl } from "../data/newyear";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { photos } from "../data/newyear";
 import { clock } from "../game/newyear";
 import type { Roam } from "../game/roam";
+import { album, FULL, WORDS } from "./album";
 import { Cross } from "./cross";
+import { room } from "./room";
+import { shelf } from "./shelf";
 
 /** Places on a heart, from 0 to 100, beginning at the top in the middle. */
 function heart(n: number) {
@@ -13,13 +16,13 @@ const and = (names: string[]) => (names.length === 2 ? names.join(" ♥ ") : nam
 
 /** All photos in the shape of a heart. One that is tapped gets big. */
 export function Album({ roam, onClose }: { roam: Roam; onClose: () => void }) {
-  const [big, setBig] = useState(-1), spots = heart(PHOTOS.length), { year } = roam.eve;
+  const [big, setBig] = useState(-1), [list] = useState(photos.list), spots = heart(list.length), { year } = roam.eve;
   useEffect(() => { const key = (e: KeyboardEvent) => { if (e.code !== "Escape") return; e.preventDefault(); e.stopImmediatePropagation(); if (big >= 0) setBig(-1); else onClose(); }; window.addEventListener("keydown", key, true); return () => window.removeEventListener("keydown", key, true); }, [big, onClose]);
   return <div className="album" role="dialog" aria-label="Our photos">
     <div className="hearts" aria-hidden="true">{Array.from({ length: 14 }, (_, i) => <i key={i} style={{ left: `${(i * 37) % 100}%`, animationDelay: `${(i * 0.83) % 7}s`, fontSize: 14 + ((i * 5) % 4) * 6 }}>♥</i>)}</div>
-    <div className="heart">{PHOTOS.map((p, i) => <button key={p.file} type="button" className="snapshot" style={{ left: `${spots[i].left}%`, top: `${spots[i].top}%`, rotate: `${Math.sin(i * 5) * 9}deg`, animationDelay: `${0.15 + i * 0.28}s` }} aria-label={`${p.text}, make it big`} onClick={() => setBig(i)}><img src={photoUrl(p.file)} alt="" draggable={false} /><span>{p.text}</span></button>)}
+    <div className="heart">{list.map((p, i) => <button key={i} type="button" className="snapshot" style={{ left: `${spots[i].left}%`, top: `${spots[i].top}%`, rotate: `${Math.sin(i * 5) * 9}deg`, animationDelay: `${0.15 + i * 0.28}s` }} aria-label={`${p.text || `Photo ${i + 1}`}, make it big`} onClick={() => setBig(i)}><img src={p.url} alt="" draggable={false} /><span>{p.text}</span></button>)}
       <p className="wish">Happy New Year<b>{year}</b>{and(roam.eve.names)}</p></div>
-    {big >= 0 && <button type="button" className="bigger" aria-label="Make it small again" onClick={() => setBig(-1)}><span className="snapshot"><img src={photoUrl(PHOTOS[big].file)} alt={PHOTOS[big].text} /><span>{PHOTOS[big].text}</span></span></button>}
+    {big >= 0 && <button type="button" className="bigger" aria-label="Make it small again" onClick={() => setBig(-1)}><span className="snapshot"><img src={list[big].url} alt={list[big].text} /><span>{list[big].text}</span></span></button>}
     <button type="button" className="x" aria-label="Close the photos" onClick={onClose}><Cross /></button></div>;
 }
 
@@ -29,8 +32,17 @@ export function EveBar({ roam, paused }: { roam: Roam; paused: boolean }) {
   return <div className="evebar">{!eve.here && <button type="button" className="call" onClick={() => eve.go()}>{eve.left > 0 ? <>New Year tree <small>{clock(eve.left)}</small></> : "New Year tree"}</button>}{eve.here && eve.left > 0 && <button type="button" className="call" onClick={() => eve.gaze()}>{eve.look ? "Walk around" : "Look at the sky"}</button>}{eve.here && eve.left < 0 && <button type="button" className="call" onClick={() => setAgain(true)}>Our photos</button>}</div>;
 }
 
+/** The player's own photos, and who may see them. */
+function Ours({ roam }: { roam: Roam }) {
+  useSyncExternalStore(shelf.subscribe, shelf.snapshot); useSyncExternalStore(album.subscribe, album.snapshot); useEffect(() => { void shelf.load(); }, []); const [note, setNote] = useState(""), [busy, setBusy] = useState(false), { mine } = album, friends = [...(roam.together?.friends.values() ?? [])];
+  return <div className="ours"><h4>Our photos</h4><p className="fine">They stay on this phone. Nobody sees them, only a friend you choose here, and only while you are in the room together.</p>
+    {mine.length > 0 && <ul>{mine.map((i) => <li key={i.key}><img src={i.url} alt="" /><input defaultValue={i.name} maxLength={WORDS} aria-label="Words under the photo" placeholder="Words under it" onBlur={(e) => void shelf.rename(i.key, e.target.value.trim())} /><button type="button" className="x" aria-label="Remove the photo" onClick={() => void shelf.remove(i.key)}><Cross /></button></li>)}</ul>}
+    {mine.length < FULL && <label className="follow pick">{busy ? "Adding..." : mine.length ? "Add more photos" : "Add your photos"}<input type="file" multiple accept="image/*" disabled={busy} onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; if (!f.length) return; setBusy(true); void album.add(f).then(setNote).finally(() => setBusy(false)); }} /></label>}{note && <p className="fine" role="alert">{note}</p>}
+    {mine.length > 0 && friends.map((f) => { const o = album.shows(f.id); return <div key={f.id} className="may"><button type="button" className={o ? "follow light" : "follow"} disabled={!o && !room.canShow(f.id)} onClick={() => album.show(f.id, !o)}>{o ? `Stop showing ${f.name}` : `Show them to ${f.name}`}</button>{o && <p className="fine" role="status">{o.sent >= o.n ? `${f.name} has them for midnight.` : `Sending ${o.sent} of ${o.n}`}</p>}</div>; })}{mine.length > 0 && !friends.length && <p className="fine">When your friend is in the room, you can let them see these.</p>}</div>;
+}
+
 /** In the phone. */
 export function EveCard({ roam, onClose }: { roam: Roam; onClose: () => void }) {
   const { eve } = roam; if (!eve.tree) return null; const { left } = eve;
-  return <section className="plan newyear"><h3>New Year {eve.year}</h3><p>{left > 0 ? `${left > 86400 ? `${Math.floor(left / 86400)} days and ${Math.floor((left % 86400) / 3600)} hours` : clock(left)} to go. ` : ""}The big tree is on Ani's Beach. At midnight on 31 December the sky counts down for everybody in the room.</p><button type="button" className="follow" onClick={() => { if (eve.go()) onClose(); }}>Go to the tree</button>{eve.canTry && <button type="button" className="follow light" onClick={() => { if (eve.rehearse()) onClose(); }}>Try midnight now</button>}</section>;
+  return <section className="plan newyear"><h3>New Year {eve.year}</h3><p>{left > 0 ? `${left > 86400 ? `${Math.floor(left / 86400)} days and ${Math.floor((left % 86400) / 3600)} hours` : clock(left)} to go. ` : ""}The big tree is on Ani's Beach. At midnight on 31 December the sky counts down for everybody in the room.</p><button type="button" className="follow" onClick={() => { if (eve.go()) onClose(); }}>Go to the tree</button>{eve.canTry && <button type="button" className="follow light" onClick={() => { if (eve.rehearse()) onClose(); }}>Try midnight now</button>}<Ours roam={roam} /></section>;
 }
