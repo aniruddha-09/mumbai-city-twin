@@ -82,7 +82,7 @@ When somebody's network drops they keep their place, and the game connects again
 
 ### New Year's Eve
 
-A huge tree with lights and presents stands on Ani's Beach at the end of December. On the 31st the sky counts down to midnight in India, in the same second for everybody in the room. Then the presents open, the names of the players light up between the fireworks, and the photos from `public/newyear` come together as a heart. "Try midnight now" in the phone plays it on any other day. To use your own photos, put them in that folder and name them in `src/data/newyear.ts`. Each player sends their place ten times a second, and the others are drawn smoothly in between.
+A huge tree with lights and presents stands on Ani's Beach at the end of December. On the 31st the sky counts down to midnight in India, in the same second for everybody in the room. Then the presents open, the names of the players light up between the fireworks, and photos come together as a heart. "Try midnight now" in the phone plays it on any other day. Players add their own photos in the phone. These stay in their browser and go straight to a friend they pick, over the encrypted line between the two devices, and are thrown away there when the room is over. Everybody else sees drawings. Each player sends their place ten times a second, and the others are drawn smoothly in between.
 
 [`src/game/together.ts`](src/game/together.ts) has the rules, with no network in them, so the tests can let several players meet in one process. Every message is checked before it is used. [`src/ui/room.ts`](src/ui/room.ts) has the connection.
 
