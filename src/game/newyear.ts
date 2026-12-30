@@ -1,3 +1,4 @@
+import { COUPLE } from "../data/newyear";
 import type { Hud } from "./journey";
 import type { Lot } from "./lots";
 import type { Roam } from "./roam";
@@ -28,8 +29,8 @@ export class NewYear {
   get rockets() { return this.night && this.left <= 0 && this.left > (this.trying ? -60 : -300); }
   get here() { return this.g.lot === this.beach; }
   /** The hour of the day for the light. */ get hour(): number | null { return this.night ? 22.5 : null; }
-  /** Whose names are in the sky. */
-  get names() { const all = this.g.together; return all ? [all.me, ...[...all.friends.values()].filter((f) => f.here)].sort((a, b) => (a.id < b.id ? -1 : 1)).map((p) => p.name) : ["Ani"]; }
+  /** Whose names are in the sky and in the heart, whoever is in the room. */
+  readonly names = COUPLE;
 
   private place(i: number, n: number, ahead = 0) { const side = (i - (n - 1) / 2) * 0.05, far = STAND - ahead; return this.beach.at(TREE.v - SIDE * far + SIDE * side, TREE.u - SIDE * far - SIDE * side); }
   private get facing() { return this.beach.angle + Math.PI / 4; }

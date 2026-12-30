@@ -19,7 +19,7 @@ test("midnight is midnight in India, and every photo is there", () => {
 });
 test("on the 31st both stand at the tree, and the photos open just after midnight", () => {
   const { games: [a, b], run, heard } = pair(60); expect(a.eve.night).toBe(true); expect(a.hour).toBe(22.5); expect(a.eve.go()).toBe(true); expect(b.eve.go()).toBe(true); run(20); expect(a.eve.on).toBe(false); run(12); expect(a.eve.on && b.eve.on).toBe(true); expect(a.camera()).not.toBeNull(); expect(a.options(view)).toEqual([null, null]);
-  const gap = Math.hypot(a.x - b.x, a.z - b.z); expect(gap).toBeGreaterThan(0.03); expect(gap).toBeLessThan(0.08); expect(a.eve.names).toEqual(["Ani", "Riya"]); expect(b.eve.names).toEqual(["Ani", "Riya"]); expect(a.hud(view).task).toMatch(/^New Year in \d+$/);
+  const gap = Math.hypot(a.x - b.x, a.z - b.z); expect(gap).toBeGreaterThan(0.03); expect(gap).toBeLessThan(0.08); expect(a.eve.names).toEqual(["Ani", "Pari"]); expect(b.eve.names).toEqual(["Ani", "Pari"]); expect(a.hud(view).task).toMatch(/^New Year in \d+$/);
   run(20); expect(heard.has("tick")).toBe(true); expect(a.eve.album).toBe(0); run(12.5); expect(a.eve.left).toBeLessThan(-3); expect([a.eve.album, b.eve.album]).toEqual([1, 1]); expect(heard.has("auld")).toBe(true); expect(a.eve.rockets).toBe(true); expect(a.hud(view).task).toBe("Happy New Year!"); run(20); expect(a.eve.on).toBe(false); expect(a.mode).toBe("walk"); expect(a.arms).toBeNull(); expect(a.eve.album).toBe(1);
 });
 test("midnight can be tried on another day, for everybody, and never spoils the real one", () => {

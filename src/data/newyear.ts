@@ -8,3 +8,5 @@ const DRAWN: Photo[] = PHOTOS.map((p) => ({ url: `${import.meta.env.BASE_URL}new
 let now = DRAWN;
 /** What appears at midnight: the player's own photos and those a friend shows them, or else the drawings. */
 export const photos = { get list() { return now; }, use(l: Photo[]) { now = l.length ? l : DRAWN; } };
+/** The names in the sky and in the heart of photos. */
+export const COUPLE = ["Ani", "Pari"];
