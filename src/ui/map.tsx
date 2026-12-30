@@ -21,11 +21,12 @@ const ART = {
   hall: ["#1b4f9c", "M4 3H20V6H22C22 10 20.500 12 17.500 12.300A6 6 0 0 1 13.200 15.500V18.500H17V21H7V18.500H10.800V15.500A6 6 0 0 1 6.500 12.300C3.500 12 2 10 2 6H4Z"],
   temple: ["#e07b00", "M11.200 2H12.800V4.500C16 7 17.500 9.500 17.500 12H20V21H14.500V16H9.500V21H4V12H6.500C6.500 9.500 8 7 11.200 4.500Z"],
   studio: ["#45474c", "M3 6H15V10L21 6.500V17.500L15 14V18H3Z"],
+  house: ["#ff2e88", "M12 5C17 5 21 8.500 23 12 21 15.500 17 19 12 19S3 15.500 1 12C3 8.500 7 5 12 5ZM12 8A4 4 0 1 0 12 16 4 4 0 0 0 12 8ZM12 10.300A1.700 1.700 0 1 1 12 13.700 1.700 1.700 0 0 1 12 10.300Z"],
   college: ["#1f4fd0", "M12 4 1.500 9.500 12 15 19.500 11V17H21.500V9.500ZM5.500 13.200V17C8.500 20 15.500 20 18.500 17V13.200L12 16.600Z"],
   sight: ["#b58900", "M12 2.500 14.900 8.900 21.800 9.600 16.600 14.200 18.100 21 12 17.500 5.900 21 7.400 14.200 2.200 9.600 9.100 8.900Z"],
 } as const;
 type Icon = keyof typeof ART;
-const NAMES: [Icon, string][] = [["heart", "Bot"], ["home", "Your villa"], ["gang", "Your gang"], ["cafe", "Cafe"], ["eat", "Food"], ["gym", "Gym"], ["club", "Club"], ["beach", "Beach"], ["park", "Waterpark"], ["flower", "Flowers"], ["gift", "Gifts"], ["hall", "Sports"], ["temple", "Temple"], ["studio", "Film studio"], ["college", "College"], ["sight", "Famous place"]];
+const NAMES: [Icon, string][] = [["heart", "Bot"], ["home", "Your villa"], ["gang", "Your gang"], ["cafe", "Cafe"], ["eat", "Food"], ["gym", "Gym"], ["club", "Club"], ["beach", "Beach"], ["park", "Waterpark"], ["flower", "Flowers"], ["gift", "Gifts"], ["hall", "Sports"], ["temple", "Temple"], ["studio", "Film studio"], ["house", "Bada Boss"], ["college", "College"], ["sight", "Famous place"]];
 const SHAPES = new Map<Icon, Path2D>(), shape = (i: Icon) => { let p = SHAPES.get(i); if (!p) { p = new Path2D(ART[i][1]); SHAPES.set(i, p); } return p; };
 type Mark = { id: string; name: string; x: number; z: number; icon: Icon };
 const OWN: Record<string, Icon> = { villa: "home", college: "college", flowers: "flower", gifts: "gift", bot: "heart" };

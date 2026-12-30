@@ -5,7 +5,7 @@ import { FRIENDS, type Friend } from "./my-life";
 /** The places of the roleplay. lon and lat are where the real one is, or where it would be. The nearest free piece of road gets it. */
 export type Dish = { name: string; price: number };
 export type Menu = { kitchen: string; dishes: Dish[] };
-export type Kind = "colony" | "eat" | "cafe" | "shop" | "gym" | "club" | "hall" | "temple" | "studio" | "beach" | "park" | "home";
+export type Kind = "colony" | "eat" | "cafe" | "shop" | "gym" | "club" | "hall" | "temple" | "studio" | "beach" | "park" | "home" | "house";
 export type PlaceInfo = { id: string; name: string; /** On the board, if it is written in another way. */ sign?: string; note: string; kind: Kind; lon: number; lat: number; group: "Mine" | "Goregaon" | "Dates" | "Shops"; colour: string; ink?: string; menu?: Menu[] };
 const m = (kitchen: string, ...dishes: [string, number][]): Menu => ({ kitchen, dishes: dishes.map(([name, price]) => ({ name, price })) });
 
@@ -19,6 +19,7 @@ export const PLACES_OF_MINE: PlaceInfo[] = [
   { id: "saikripa", name: "Sai Kripa Restaurant", sign: "SAI KRIPA RESTAURANT", note: "New Link Road", kind: "eat", lon: 72.8353, lat: 19.1608, group: "Goregaon", colour: "#a3131c", menu: [m("South Indian", ["Masala dosa", 95], ["Idli vada sambar", 80], ["Onion uttapam", 100]), m("Punjabi", ["Paneer butter masala", 210], ["Dal khichdi", 160], ["Butter naan", 45]), m("Chinese", ["Veg fried rice", 170], ["Hakka noodles", 170])] },
   { id: "prabodhan", name: "Prabodhan Krida Bhavan", sign: "PRABODHAN GOREGAON", note: "The sports ground in Siddharth Nagar", kind: "hall", lon: 72.8412, lat: 19.1592, group: "Goregaon", colour: "#1b4f9c" },
   { id: "filmistan", name: "Filmistan Studio", sign: "FILMISTAN", note: "The old film studio on S.V. Road", kind: "studio", lon: 72.8455, lat: 19.1572, group: "Goregaon", colour: "#5a2d82" },
+  { id: "bada", name: "Bada Boss House", sign: "BADA BOSS", note: "Film City. Eight housemates, and only you can go in", kind: "house", lon: 72.8785, lat: 19.163, group: "Goregaon", colour: "#1a1030", ink: "#ffd35a" },
   { id: "ayyappa", name: "Ayyappa Temple, Bangur Nagar", sign: "SHREE AYYAPPA TEMPLE", note: "Eighteen steps and quiet bells", kind: "temple", lon: 72.8342, lat: 19.1637, group: "Goregaon", colour: "#c98a1b" },
   { id: "gym", name: "Ani's Gym", sign: "ANI'S GYM", note: "Private. Bench press, treadmill and dumbbells", kind: "gym", lon: 72.8398, lat: 19.1537, group: "Mine", colour: "#111317", ink: "#ffc917" },
   { id: "club", name: "Ani's Club", sign: "ANI'S CLUB", note: "Pool, table tennis, badminton, carrom, food and a dance bar", kind: "club", lon: 72.8378, lat: 19.1512, group: "Mine", colour: "#0d2b45", ink: "#ffd976", menu: [

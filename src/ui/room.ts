@@ -49,7 +49,7 @@ class Room {
   retry() { if (this.was) void this.start(this.was.code, this.was.host, true); }
   /** So that nobody stands around as a ghost. The host may only be loading the page again, so the others wait for them. */
   goodbye(closing = false) { if (this.state.host && closing) return; for (const l of this.lines.values()) this.post(l.c, this.state.host ? { over: true } : { bye: true }); }
-  private stop() { this.turn++; this.attempt++; clearInterval(this.timer); const p = this.peer; this.peer = null; this.busy = false; this.fails = 0; this.next = 0; this.lines.clear(); this.mail.clear(); this.owner = ""; album.end(); this.together?.end(); if (this.roam) this.roam.together = null; this.together = null; if (p) setTimeout(() => p.destroy(), 300); } // time for the last word to get out
+  private stop() { this.turn++; this.attempt++; clearInterval(this.timer); const p = this.peer; this.peer = null; this.busy = false; this.fails = 0; this.next = 0; this.lines.clear(); this.mail.clear(); this.owner = ""; album.end(); this.together?.end(); if (this.roam) { this.roam.together = null; this.roam.guest = false; } this.together = null; if (p) setTimeout(() => p.destroy(), 300); } // time for the last word to get out
   private giveUp(note: string, again: boolean) { this.stop(); if (!again) tab.set("room", ""); this.set({ ...OFF, status: "error", note, again }); }
 
   private async start(code: string, host: boolean, back = false) {
@@ -68,7 +68,7 @@ class Room {
     }, clock = setTimeout(() => failed(host ? "The meeting point does not answer. Try again." : "Nobody answers. Ask your friend to open the room again."), WAIT);
     const ready = () => {
       clearTimeout(clock); up = true; this.busy = false; this.fails = 0; tab.set("room", `${code}:${host ? "host" : "guest"}`); if (!host) this.post(this.lines.get(HOST)!.c, { key: this.key });
-      if (this.together) this.together.hello(); else { this.together = new Together(this.roam!, { id: this.id, name: this.name || "Friend", colour: host ? 0 : 1 + (parseInt(this.id.slice(0, 6), 16) % (SHIRTS.length - 1)), woman: this.woman }, (m, to) => this.send(m, to)); this.roam!.together = this.together; }
+      if (this.together) this.together.hello(); else { this.together = new Together(this.roam!, { id: this.id, name: this.name || "Friend", colour: host ? 0 : 1 + (parseInt(this.id.slice(0, 6), 16) % (SHIRTS.length - 1)), woman: this.woman }, (m, to) => this.send(m, to)); this.roam!.together = this.together; this.roam!.guest = !host; }
       this.set({ status: "open", lost: false }); if (!host) { for (const m of this.mail.get(HOST) ?? []) this.post(this.lines.get(HOST)!.c, { m }); this.mail.clear(); }
     };
     made.on("error", (e) => { if (!up) failed(e.type === "peer-unavailable" ? "This room is closed. Ask your friend for a new link." : "Could not connect. Try again."); });

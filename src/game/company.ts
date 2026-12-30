@@ -12,6 +12,7 @@ type Home = Point & { heading: number; pose: Actor["pose"]; arms?: [number, numb
 /** Everybody of the roleplay: Bot, Mummy, the gang, the college friends, the guards, and the people at the club. All of them can come along. Whoever comes along walks behind the player, sits on the back seat, or takes an auto. */
 export class Company {
   readonly party: Actor[] = []; readonly people = new Map<string, Actor>(); readonly guests: Actor[] = []; private readonly homes = new Map<Actor, Home>(); private readonly coming: { who: Actor; left: number }[] = []; private readonly trail: Point[] = []; private hidden = false; private beat = 0;
+  /** Where somebody waits when only the player may go in. */ gate: (i: number) => (Point & { heading: number }) | null = () => null;
   constructor(private readonly game: Journey, /** Bot lives at the villa. */ married = false) {
     const h = game.household!; for (const a of [h.mummy, ...h.guards]) { this.people.set(a.name, a); this.homes.set(a, { x: a.x, z: a.z, heading: a.heading, pose: a.pose }); } h.out = (a) => this.party.includes(a);
     const { town } = game, lot = (id: string) => town.lots.find((l) => l.id === id), add = (name: string, h: Home) => { const a: Actor = { name, dog: false, x: h.x, z: h.z, heading: h.heading, pace: 0, stride: 0, pose: h.pose, ball: false, look: clothes(name), soft: true, arms: h.arms ?? null }; game.cast.push(a); this.people.set(name, a); this.homes.set(a, h); return a; };
@@ -39,7 +40,7 @@ export class Company {
   /** After a game: friends stand next to the player again, everybody else goes back. */
   tidy(who: Actor[]) { for (const a of who) if (this.party.includes(a)) { Object.assign(a, { pose: 0, y: 0, lean: 0, arms: null }); } else this.home(a); this.gather(); }
   /** Everybody around the player, when they get out of something. */
-  gather() { const g = this.game; this.trail.length = 0; this.party.forEach((a, i) => { const w = g.heading + Math.PI + (i % 2 ? 0.7 : -0.7) * (1 + Math.floor(i / 2)), p = g.town.slide(g, { x: g.x + Math.cos(w) * 0.07, z: g.z + Math.sin(w) * 0.07 }, 0.012); Object.assign(a, { x: p.x, z: p.z, heading: g.heading, pose: 0, y: 0, pace: 0 }); }); }
+  gather() { const g = this.game; this.trail.length = 0; this.party.forEach((a, i) => { const wait = this.gate(i); if (wait) { Object.assign(a, wait, { pose: 0, y: 0, pace: 0 }); return; } const w = g.heading + Math.PI + (i % 2 ? 0.7 : -0.7) * (1 + Math.floor(i / 2)), p = g.town.slide(g, { x: g.x + Math.cos(w) * 0.07, z: g.z + Math.sin(w) * 0.07 }, 0.012); Object.assign(a, { x: p.x, z: p.z, heading: g.heading, pose: 0, y: 0, pace: 0 }); }); }
   /** Who the others are when only one can ride along. */
   get byAuto() { const g = this.game, k = g.wheels?.kind; return !k ? [] : this.party.slice(SPECS[k].car ? (k === "suv" ? 4 : 1) : 1); }
 
@@ -52,7 +53,7 @@ export class Company {
     if (this.hidden) { this.hidden = false; this.gather(); }
     const end = this.trail.at(-1); if (!end || Math.hypot(end.x - g.x, end.z - g.z) > GAP) { this.trail.push({ x: g.x, z: g.z }); if (this.trail.length > 40) this.trail.shift(); }
     this.party.forEach((a, i) => {
-      if (playing.includes(a)) return; const lot = g.town.lots.find((l) => l.on(a, 0.1)); a.y = g.storey ? g.height : lot?.wet(a) ? -0.026 : 0; const far = Math.hypot(a.x - g.x, a.z - g.z), want = APART * (i * 0.75 + 1), goal = this.trail[Math.max(0, this.trail.length - 1 - Math.round(want / GAP))];
+      if (playing.includes(a)) return; const wait = this.gate(i); if (wait) { a.pose = 0; a.y = 0; if (go(a, wait, 0.3, dt) < 0.01) a.heading += turn(wait.heading - a.heading) * Math.min(1, dt * 4); return; } const lot = g.town.lots.find((l) => l.on(a, 0.1)); a.y = g.storey ? g.height : lot?.wet(a) ? -0.026 : 0; const far = Math.hypot(a.x - g.x, a.z - g.z), want = APART * (i * 0.75 + 1), goal = this.trail[Math.max(0, this.trail.length - 1 - Math.round(want / GAP))];
       if (far > 1.6 || !goal) { if (far > 1.6) this.gather(); return; } if (a.pose === 3 && g.pace < 0.01) return; a.pose = 0; const side = i % 2 ? 0.022 : -0.022, h = Math.atan2(g.z - a.z, g.x - a.x), to = { x: goal.x - Math.sin(h) * side, z: goal.z + Math.cos(h) * side }, left = Math.hypot(to.x - a.x, to.z - a.z);
       if (far > want * 0.9 && left > 0.02) go(a, to, far > want + 0.12 ? 0.46 : 0.21, dt); else { a.pace = 0; a.heading += turn(Math.atan2(g.z - a.z, g.x - a.x) - a.heading) * Math.min(1, dt * 4); }
     });
