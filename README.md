@@ -30,7 +30,7 @@ Two stories in chapters, in Hindi and Marathi as friends really talk, with Engli
 - **One crore.** Vedant finds a bag in a rickshaw. Krish wants a DJ set, Anand wants the police, Vedant has a loan nobody knows about, and Jugaad wants the bag back. The friend you listen to least is the one who disappears with it.
 - **What you do.** Follow somebody without being noticed, run from people on foot, ride with somebody behind you, talk your way out, and fight at the end. A chapter that goes wrong costs trust and is played again. Five endings each.
 - **Everything is solid.** Nobody walks through buses, autos, cars, standing trains, stalls or people. Drivers have something to say about it.
-- **Sound.** Horns, engines, rain, trains and dhol are made in the browser. The voices are 488 small files, made with `scripts/voices.py`. Every line has a mood, from shy to furious, in `scripts/moods.json`.
+- **Sound.** Horns, engines, rain, trains and dhol are made in the browser. The voices are 574 small files, made with `scripts/voices.py`. Every line has a mood, from shy to furious, in `scripts/moods.json`.
 
 ## Ani's Life
 
@@ -65,6 +65,14 @@ The rules are in [`src/game/house.ts`](src/game/house.ts) and [`src/game/roam.ts
 ![A swimming race in Ani's Club](docs/club.jpg)
 
 ![Seven rounds round the fire at the wedding](docs/wedding.jpg)
+
+### The house of Bada Boss
+
+A parody of reality shows, in Film City, Goregaon. Eight housemates live in a house with a pool, a jail, a small room for secrets and a big eye that sees everything. Each has a look, a voice and a temper of their own. Ask one of them who they can't stand, carry the tale to the other one, and watch what happens: pour in some ghee, or calm them down. Cushions fly until Bada Boss has had enough. In the small room you decide who goes home, and they come back as a wild card.
+
+Only Ani goes in. Whoever comes along waits with the guard, and so does a friend who joined by link. The show, the people and every line are made up. No real contestant is shown and no real voice is used. The rules are in [`src/game/bada.ts`](src/game/bada.ts) and the words in [`src/data/bada.ts`](src/data/bada.ts).
+
+![A fight in the house of Bada Boss](docs/bada-boss.jpg)
 
 ## Play with real friends
 
