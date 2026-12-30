@@ -17,9 +17,12 @@ warnings.filterwarnings("ignore"); logging.disable(50)
 VOICES = {
     "hero": ("hm_omega", "am_puck", .35, 1.0), "krish": ("hm_psi", "am_fenrir", .4, 1.06), "anand": ("hm_omega", "hm_psi", .5, .97), "vedant": ("hm_psi", "am_puck", .45, 1.12), "raka": ("hm_omega", "am_onyx", .45, .86), "jadhav": ("hm_psi", "bm_george", .4, .92),
     "old": ("hm_omega", "bm_george", .3, .88), "jugaad": ("hm_psi", "am_echo", .45, .98), "bot": ("hf_alpha", "af_heart", .4, 1.06), "mummy": ("hf_beta", "bf_emma", .35, .93), "didi": ("hf_beta", "af_bella", .35, 1.0),
+    # The house of Bada Boss.
+    "chamko": ("hf_alpha", "af_nova", .4, 1.12), "jumbo": ("hm_omega", "am_michael", .4, .88), "zulfi": ("hm_psi", "bm_lewis", .45, .95), "vibhu": ("hm_psi", "am_liam", .5, 1.1), "kanta": ("hf_beta", "bf_isabella", .3, .9), "vakil": ("hf_alpha", "bf_alice", .45, .95), "golu": ("hm_omega", "am_adam", .4, 1.12), "shanti": ("hf_beta", "af_nicole", .4, 1.05), "boss": ("hm_omega", "bm_george", .4, .78),
 }
 # Who speaks with which voice, and how much higher or lower.
 CAST = {
+    "Chamko": ("chamko", 1), "Jumbo": ("jumbo", 1), "Zulfi": ("zulfi", 1), "Vibhu": ("vibhu", 1), "Kanta Tai": ("kanta", 1), "Vakil Madam": ("vakil", 1), "Golu": ("golu", 1), "Shanti": ("shanti", 1), "Bada Boss": ("boss", .94), "Guard": ("jadhav", 1),
     "You": ("hero", 1), "Krish": ("krish", 1), "Anand": ("anand", 1), "Vedant": ("vedant", 1), "Raka": ("raka", 1), "Inspector Jadhav": ("jadhav", 1), "Pizza wala": ("jadhav", 1), "Hawaldar Patil": ("old", 1.08), "Bunty": ("vedant", 1.1), "Pakya": ("krish", 1.06), "Seth": ("anand", .92), "Ramu kaka": ("old", 1), "Kadam kaka": ("old", .95), "Jugaad": ("jugaad", 1), "Kalia": ("raka", .96), "Chhotu": ("vedant", 1.15), "Unknown": ("raka", .88), "Driver": ("jugaad", .95), "Rickshaw": ("anand", 1.06), "Didi": ("didi", 1), "Doctor": ("didi", .96), "Mummy": ("mummy", 1), "Naik aunty": ("mummy", .95), "Meme": ("jugaad", 1.08), "Guard Sawant": ("jadhav", 1.05), "Guard More": ("jugaad", 1.03), "Bot": ("bot", 1), "Neel": ("anand", 1.03), "Shahbuddin": ("jadhav", 1.08), "Prathamesh": ("krish", .96), "Prashil": ("vedant", 1.05), "Rishiraj": ("hero", 1.06), "Keshav": ("anand", .97), "Ashish": ("vedant", .96), "Santosh": ("jugaad", .92), "Sahil": ("krish", 1.1), "Pandit ji": ("old", .9), "DJ Bunty": ("krish", .92), "Trainer Rocky": ("raka", 1.04), "Coach Rane": ("jadhav", .95), "Joel": ("hero", .95), "Imran": ("jugaad", 1), "Farhan": ("krish", 1.03), "Omkar": ("hero", .92), "Dhruv": ("vedant", 1.02), "Tara": ("bot", .96), "Sneha": ("bot", 1.07), "Riya": ("didi", 1.04), "Pooja": ("didi", 1.08), "Kavya": ("bot", 1.1)
 }
 # How strong the feeling is, how closely the words are kept, and which of the three samples leads.
@@ -50,7 +53,9 @@ def cast(work):
     with open(f"{work}/mix.bin", "wb") as f: np.savez(f, **{n: load(a) * (1 - w) + load(b) * w for n, (a, b, w, _) in VOICES.items()})
     first, m = Kokoro(f"{work}/kokoro/model.onnx", f"{work}/mix.bin"), speaker(work); os.makedirs(f"{work}/cast", exist_ok=True)
     for n, (_, _, _, pitch) in VOICES.items():
-        base = f"{work}/cast/{n}.wav"; a, sr = first.create(HELLO, voice=n, speed=1.05, lang="hi"); sf.write(base, librosa.resample(a, orig_sr=int(sr * pitch), target_sr=RATE), RATE)
+        base = f"{work}/cast/{n}.wav"
+        if os.path.exists(f"{work}/cast/{n}_low.wav"): continue
+        a, sr = first.create(HELLO, voice=n, speed=1.05, lang="hi"); sf.write(base, librosa.resample(a, orig_sr=int(sr * pitch), target_sr=RATE), RATE)
         for name, (text, strong, close) in SAMPLES.items(): torch.manual_seed(1); sf.write(f"{work}/cast/{n}_{name}.wav", m.generate(text, "hi", audio_prompt_path=base, exaggeration=strong, cfg_weight=close).squeeze().numpy(), RATE)
 
 
@@ -78,6 +83,7 @@ def say(work, lines, part, parts):
 def pack(work, lines, out):
     lines = json.load(open(lines)); os.makedirs(out, exist_ok=True)
     def one(l):
+        if os.path.exists(f"{out}/{l['id']}.mp3"): return
         p = CAST[l["who"]][1]; trim = "silenceremove=1:0:-45dB"
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", f"{work}/out/{l['id']}.wav", "-af", f"{trim},areverse,{trim},areverse,asetrate={int(RATE * p)},aresample={RATE},atempo={1 / p:.4f},loudnorm=I=-16:TP=-1.5:LRA=14", "-ac", "1", "-ar", str(RATE), "-b:a", "40k", "-map_metadata", "-1", f"{out}/{l['id']}.mp3"], check=True)
     with ThreadPoolExecutor(3) as pool: list(pool.map(one, lines))
