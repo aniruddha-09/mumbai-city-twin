@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mateOf, type Mate } from "../data/bada";
 import { clothes } from "../data/goregaon";
 import { HOUSEHOLD, PUPS } from "../data/bungalow";
 import { SPECS } from "../data/garage";
@@ -26,6 +27,22 @@ const limb = (parts: Part[], x: number, y: number, z: number) => { const pivot =
 export function figure(shirt: string, trousers: string, bag: string | null, woman = false, name = shirt) {
   const p = person(lookOf(name, woman), shirt, trousers), strap = (z: number): Part[] => [{ size: [0.05, 0.2, 0.03], at: [0.074, 0.85, z], colour: "#7c1c21", shape: "soft", lean: 0.1 }, { size: [0.05, 0.1, 0.03], at: [0.05, 0.965, z], colour: "#7c1c21", shape: "soft", lean: 0.5 }, { size: [0.12, 0.04, 0.03], at: [-0.02, 0.992, z], colour: "#7c1c21", shape: "soft", lean: 0.12 }];
   if (bag) p.body.add(mesh([{ size: [0.12, 0.33, 0.25], at: [-0.125, 0.82, 0], colour: bag, shape: "soft", taper: [0.86, 0.86] }, { size: [0.05, 0.15, 0.19], at: [-0.195, 0.75, 0], colour: "#7c1c21", shape: "soft" }, { size: [0.008, 0.006, 0.15], at: [-0.222, 0.8, 0], colour: "#d9c9a0" }, { size: [0.03, 0.04, 0.06], at: [-0.12, 0.995, 0], colour: "#4a1114", shape: "soft" }, ...strap(0.075), ...strap(-0.075)])); p.body.scale.setScalar(PERSON); return p;
+}
+/** A housemate of Bada Boss: skin, hair, height, and the things that make them easy to spot. */
+export function housemate(m: Mate) {
+  const p = person(m.look, m.shirt, m.trousers, m.skin), parts: Part[] = [], put = (w: Mate["wears"][number], ...l: Part[]) => { if (m.wears.includes(w)) parts.push(...l); }; p.tints.hair.set(m.hair);
+  put("shades", { size: [0.012, 0.03, 0.05], at: [0.106, 1.108, 0.031], colour: "#0f1114", shape: "soft" }, { size: [0.012, 0.03, 0.05], at: [0.106, 1.108, -0.031], colour: "#0f1114", shape: "soft" }, { size: [0.01, 0.006, 0.12], at: [0.104, 1.118, 0], colour: "#0f1114" }, ...[0.066, -0.066].map((z): Part => ({ size: [0.1, 0.006, 0.005], at: [0.055, 1.116, z], colour: "#0f1114" })));
+  put("band", { size: [0.19, 0.024, 0.152], at: [0.018, 1.15, 0], colour: "#ffd35a", shape: "tube" });
+  put("cap", { size: [0.19, 0.07, 0.156], at: [0.016, 1.178, 0], colour: "#d8322a", shape: "soft" }, { size: [0.1, 0.012, 0.13], at: [-0.1, 1.158, 0], colour: "#a3131c", shape: "soft", lean: 0.12 });
+  put("headphones", ...[0.082, -0.082].map((z): Part => ({ size: [0.05, 0.055, 0.02], at: [0.012, 1.098, z], colour: "#17181a", shape: "soft" })), { size: [0.02, 0.02, 0.17], at: [0.0, 1.216, 0], colour: "#17181a", shape: "soft" });
+  put("bun", { size: [0.09, 0.09, 0.09], at: [-0.09, 1.16, 0], colour: m.hair, shape: "orb" });
+  put("tie", { size: [0.014, 0.07, 0.022], at: [0.094, 0.945, 0.014], colour: "#ffffff", shape: "soft", lean: 0.1 }, { size: [0.014, 0.07, 0.022], at: [0.094, 0.945, -0.014], colour: "#ffffff", shape: "soft", lean: 0.1 });
+  put("chain", { size: [0.02, 0.03, 0.03], at: [0.092, 0.9, 0], colour: "#ffc917", shape: "orb" }, ...[0.03, -0.03].map((z): Part => ({ size: [0.012, 0.06, 0.008], at: [0.082, 0.94, z], colour: "#ffc917", shape: "soft", lean: 0.2 })));
+  put("shawl", ...[1, -1].flatMap((s): Part[] => [{ size: [0.03, 0.3, 0.036], at: [0.086, 0.83, s * 0.055], colour: "#e9d7a8", shape: "soft", lean: 0.05 }, { size: [0.13, 0.03, 0.045], at: [0.014, 0.99, s * 0.062], colour: "#e9d7a8", shape: "soft" }]), { size: [0.03, 0.05, 0.13], at: [-0.056, 0.985, 0], colour: "#e9d7a8", shape: "soft" });
+  put("beads", ...Array.from({ length: 13 }, (_, i): Part => { const k = (i / 12 - 0.5) * 2, z = k * 0.06; return { size: [0.017, 0.017, 0.017], at: [0.1 - Math.abs(k) * 0.03, 0.87 + k * k * 0.1, z], colour: i % 2 ? "#e07b00" : "#ffb21a", shape: "orb" }; }));
+  put("apron", { size: [0.03, 0.3, 0.17], at: [0.096, 0.72, 0], colour: "#ffffff", shape: "soft" }, { size: [0.014, 0.07, 0.09], at: [0.113, 0.7, 0], colour: "#ff7a1a", shape: "soft" });
+  put("beard", { size: [0.05, 0.05, 0.085], at: [0.07, 1.032, 0], colour: m.hair, shape: "orb" });
+  if (parts.length) p.body.add(mesh(parts)); p.body.scale.setScalar(PERSON * m.size); return p;
 }
 /** Bends the knees and elbows: when a leg swings forward, and when somebody sits. */
 export function bend(limbs: Limb[], phase: number, size: number) {
@@ -70,7 +87,7 @@ export class Cast {
   private readonly all: Actor[];
   constructor(town: Town, private readonly game: Journey) {
     this.all = [...game.cast, ...(game.household?.all ?? [])]; for (const a of this.all) {
-      const d = [...DOGS, ...PUPS].find((x) => x.name === a.name), look = a.floor === undefined ? undefined : LOOKS[a.name], rival = a.rival ?? RIVALS.some((r) => r.name === a.name), f = a.look ?? (look ? { shirt: look[0], trousers: look[1] } : [...FRIENDS, ...HOUSEHOLD, ...PEOPLE, ...NEIGHBOURS, ...RIVALS, INSPECTOR].find((x) => x.name === a.name)), made = d ? dog(d.coat, d.chest) : figure(f?.shirt ?? "#ffffff", f?.trousers ?? "#2f3540", null, a.name === "Mummy" || !!a.look?.woman, a.name); if (a.name.startsWith("Guard")) made.body.add(mesh([{ size: [0.185, 0.066, 0.15], at: [0.02, 1.182, 0], colour: "#1b2433", shape: "soft" }, { size: [0.09, 0.012, 0.125], at: [0.118, 1.157, 0], colour: "#0f1114", shape: "soft", lean: -0.15 }, { size: [0.01, 0.026, 0.03], at: [0.113, 1.187, 0], colour: "#f0c878", shape: "orb" }]));
+      const d = [...DOGS, ...PUPS].find((x) => x.name === a.name), look = a.floor === undefined ? undefined : LOOKS[a.name], enemy = a.rival ?? RIVALS.some((r) => r.name === a.name), f = a.look ?? (look ? { shirt: look[0], trousers: look[1] } : [...FRIENDS, ...HOUSEHOLD, ...PEOPLE, ...NEIGHBOURS, ...RIVALS, INSPECTOR].find((x) => x.name === a.name)), mate = mateOf(a.name), rival = !mate && enemy, made = mate ? housemate(mate) : d ? dog(d.coat, d.chest) : figure(f?.shirt ?? "#ffffff", f?.trousers ?? "#2f3540", null, a.name === "Mummy" || !!a.look?.woman, a.name); if (a.name.startsWith("Guard")) made.body.add(mesh([{ size: [0.185, 0.066, 0.15], at: [0.02, 1.182, 0], colour: "#1b2433", shape: "soft" }, { size: [0.09, 0.012, 0.125], at: [0.118, 1.157, 0], colour: "#0f1114", shape: "soft", lean: -0.15 }, { size: [0.01, 0.026, 0.03], at: [0.113, 1.187, 0], colour: "#f0c878", shape: "orb" }]));
       const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: board([{ text: a.name, size: a.name.length > 9 ? 70 : 88 }], rival || a.chief ? "#a3131c" : "#17181a", "#ffffff", 360, 120), depthTest: true })); if (a.floor === undefined) tag.scale.set(0.05, 0.0167, 1); else tag.scale.set(0.036, 0.012, 1); this.group.add(idle(made.body), tag); const stick = game instanceof Story && (game.tale.id === "matter" || game.battle) ? hold(made.limbs[3]) : undefined; if (a.chief) made.body.scale.multiplyScalar(1.22); const dress = a.name === "Bot" ? mesh(LEHENGA) : undefined; if (dress) { dress.visible = false; made.body.add(dress); } this.people.set(a, { ...made, tag, swing: 0, stick, rival, dress });
     }
     this.ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.0045, 1), new THREE.MeshLambertMaterial({ color: "#c8e03a" })); this.ball.castShadow = true; this.group.add(this.ball);
