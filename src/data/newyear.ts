@@ -1,4 +1,4 @@
-export type Photo = { url: string; text: string };
+export type Photo = { url: string; text: string; /** A clip, see ui/clip.ts. */ moves?: boolean };
 /** Drawings for everybody who has no photos of their own. Real photos never belong here, because this folder is public. */
 export const PHOTOS: { file: string; text: string }[] = [
   { file: "1.svg", text: "Cutting chai" }, { file: "2.svg", text: "By the sea" }, { file: "3.svg", text: "In the rain" }, { file: "4.svg", text: "Last local" }, { file: "5.svg", text: "Selfie time" },
